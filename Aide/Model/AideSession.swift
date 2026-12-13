@@ -25,12 +25,13 @@ final class AideSession {
         _ = dependencies.reminderState.takeOffered()
         let modelReply = await modelReply(to: text)
         let built = dependencies.replyBoard.take()
+        let asides = dependencies.replyBoard.takeAsides()
         let offered = dependencies.reminderState.takeOffered()
         let waiting = offered.flatMap { offered in
             dependencies.reminderState.pending?.id == offered.id ? offered.id : nil
         }
         return AideReply(
-            text: built.isEmpty ? modelReply : built.joined(separator: "\n\n"),
+            text: built.isEmpty ? modelReply : (asides + built).joined(separator: "\n\n"),
             confirmation: waiting
         )
     }

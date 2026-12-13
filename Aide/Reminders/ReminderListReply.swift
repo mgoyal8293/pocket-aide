@@ -1,5 +1,19 @@
 import Foundation
 
+/// Why Reminders could not be used, and how to allow it - shared by reading and changing.
+enum ReminderAccessText {
+    static func reason(_ access: ReminderAccess) -> String {
+        switch access {
+        case .granted:
+            return "Reminders did not answer. Please try again."
+        case .denied:
+            return "Aide is not allowed to use Reminders. You can allow it in \(ReminderListReply.settingsPath), choosing Full Access, and then ask again."
+        case .restricted:
+            return "access to Reminders is restricted on this iPhone, for example by Screen Time. It can be allowed in \(ReminderListReply.settingsPath) if Screen Time permits it."
+        }
+    }
+}
+
 /// The reply the owner sees for a reminder listing. It is built here, in code, from exactly what
 /// the store returned - the model never writes it.
 enum ReminderListReply {
@@ -12,13 +26,22 @@ enum ReminderListReply {
         items: [ReminderItem],
         earlierOverdue: Int,
         calendar: Calendar,
-        locale: Locale
+        locale: Locale,
+        now: Date? = nil
     ) -> String {
         var lines: [String] = []
         if items.isEmpty {
             lines.append(emptyLine(range, calendar: calendar, locale: locale))
         } else {
-            lines.append(countLine(range, count: items.count, calendar: calendar, locale: locale))
+            var header = countLine(range, count: items.count, calendar: calendar, locale: locale)
+            if case .overdue = range, let now {
+                let today = calendar.startOfDay(for: now)
+                let fromToday = items.filter { ($0.due?.date ?? .distantPast) >= today }.count
+                if fromToday > 0 {
+                    header = String(header.dropLast()) + " (\(fromToday) from earlier today):"
+                }
+            }
+            lines.append(header)
             for item in sorted(items) {
                 lines.append(line(for: item, range: range, calendar: calendar, locale: locale))
             }
@@ -31,14 +54,7 @@ enum ReminderListReply {
 
     /// Said when Reminders could not be read because access is off. Never says "none".
     static func accessProblem(_ access: ReminderAccess) -> String {
-        switch access {
-        case .granted:
-            return "I couldn't read your reminders. Please try again."
-        case .denied:
-            return "I couldn't read your reminders: Aide is not allowed to use Reminders. You can allow it in \(settingsPath), choosing Full Access, and then ask again."
-        case .restricted:
-            return "I couldn't read your reminders: access to Reminders is restricted on this iPhone, for example by Screen Time. It can be allowed in \(settingsPath) if Screen Time permits it."
-        }
+        "I couldn't read your reminders: \(ReminderAccessText.reason(access))"
     }
 
     /// Said when the read itself failed. Never says "none".

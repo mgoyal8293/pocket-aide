@@ -125,7 +125,7 @@ final class ListRemindersToolTests: XCTestCase {
             range: "overdue", date: nil, days: nil, includeCompleted: false)
         let shown = board.take().joined()
         let lines = shown.components(separatedBy: "\n")
-        XCTAssertEqual(lines[0], "3 overdue reminders:", shown)
+        XCTAssertEqual(lines[0], "3 overdue reminders (1 from earlier today):", shown)
         XCTAssertTrue(lines[1].contains("Renew licence"), shown)
         XCTAssertTrue(lines[2].contains("Return library books"), shown)
         XCTAssertTrue(lines[3].contains("Take pills"), shown)
@@ -170,6 +170,17 @@ final class ListRemindersToolTests: XCTestCase {
 }
 
 final class ToolReplyBoardTests: XCTestCase {
+    func testAsidesAreKeptApartAndClearedWithTheBoard() {
+        let board = ToolReplyBoard()
+        board.postAside("Created")
+        board.post("list")
+        XCTAssertEqual(board.take(), ["list"])
+        XCTAssertEqual(board.takeAsides(), ["Created"])
+        board.postAside("again")
+        board.clear()
+        XCTAssertEqual(board.takeAsides(), [])
+    }
+
     func testTakeReturnsEachPostOnceAndEmptiesTheBoard() {
         let board = ToolReplyBoard()
         board.post("a")

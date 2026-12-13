@@ -141,13 +141,11 @@ enum ReminderChangeReply {
     }
 
     static func accessProblem(_ access: ReminderAccess) -> String {
-        switch access {
-        case .granted:
-            return "I couldn't reach your reminders. Nothing was changed; please try again."
-        case .denied:
-            return "I couldn't change your reminders: Aide is not allowed to use Reminders. You can allow it in \(ReminderListReply.settingsPath), choosing Full Access, and then ask again. Nothing was changed."
-        case .restricted:
-            return "I couldn't change your reminders: access to Reminders is restricted on this iPhone, for example by Screen Time. Nothing was changed."
-        }
+        "I couldn't change your reminders: \(ReminderAccessText.reason(access)) Nothing was changed."
+    }
+
+    /// Said for a second delete or move in the same message: one Yes answers one change.
+    static func oneAtATime(_ item: ReminderItem) -> String {
+        "One change at a time: answer the question above first, then ask me about \"\(item.title)\" again. Nothing was changed for it."
     }
 }

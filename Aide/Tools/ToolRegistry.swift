@@ -30,7 +30,8 @@ enum ToolRegistry {
                 store: dependencies.reminderStore,
                 calendar: dependencies.calendar,
                 locale: dependencies.locale,
-                now: dependencies.now
+                now: dependencies.now,
+                board: dependencies.replyBoard
             ),
             ListRemindersTool(
                 store: dependencies.reminderStore,

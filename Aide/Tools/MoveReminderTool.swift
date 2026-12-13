@@ -59,7 +59,11 @@ struct MoveReminderTool: Tool {
 
         switch MoveTarget(calendar: calendar).resolve(original: item.due, newDate: newDate, newTime: newTime, now: now()) {
         case .valid(let due):
-            state.offer(PendingReminderChange(reminder: item, kind: .move(to: due)))
+            guard state.offer(PendingReminderChange(reminder: item, kind: .move(to: due))) else {
+                let shown = ReminderChangeReply.oneAtATime(item)
+                board.post(shown)
+                return ToolReplyText.shown(shown)
+            }
             let shown = ReminderChangeReply.confirmMove(item, to: due, calendar: calendar, locale: locale)
             board.post(shown)
             return ToolReplyText.confirmation(shown, change: "moved")

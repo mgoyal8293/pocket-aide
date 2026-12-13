@@ -86,6 +86,14 @@ final class CreateReminderToolTests: XCTestCase {
         XCTAssertTrue(reply.contains("no default Reminders list"), reply)
     }
 
+    func testOutcomeForTheOwnerDropsTheWordsMeantForTheModel() {
+        XCTAssertEqual(
+            CreateReminderTool.ownerText("Not created: the reminder has no title. Ask the owner what to remind them about."),
+            "Not created: the reminder has no title.")
+        let created = "Created the reminder \"Buy milk\" in the default Reminders list, with no due date."
+        XCTAssertEqual(CreateReminderTool.ownerText(created), created)
+    }
+
     func testRegistryHoldsTheReminderTools() {
         let dependencies = ToolRegistry.Dependencies(
             reminderStore: FakeReminderStore(),

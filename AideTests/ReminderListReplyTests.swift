@@ -42,6 +42,17 @@ final class ReminderListReplyTests: XCTestCase {
                        "No reminders due on Friday, December 18, 2026.")
     }
 
+    func testOverdueCountSaysHowManyAreFromEarlierToday() {
+        let text = ReminderListReply.listing(
+            .overdue,
+            items: [
+                timed("Take pills", TestClock.date(2026, 12, 14, 8, 0)),
+                timed("Renew licence", TestClock.date(2026, 12, 10, 10, 0)),
+            ],
+            earlierOverdue: 0, calendar: TestClock.calendar, locale: TestClock.locale, now: TestClock.now)
+        XCTAssertTrue(text.hasPrefix("2 overdue reminders (1 from earlier today):\n"), text)
+    }
+
     func testEarlierOverdueIsOneExtraLine() {
         let text = listing(.today, [], overdue: 2)
         let lines = text.components(separatedBy: "\n")

@@ -71,14 +71,16 @@ struct ListRemindersTool: Tool {
         let window = ReminderWindow(range, includeCompleted: includeCompleted, now: now(), calendar: calendar)
         do {
             let items = try await store.reminders(matching: window.query).filter(window.contains)
-            state.setLastListed(ReminderListReply.sorted(items))
             var earlierOverdue = 0
             if range.startsToday {
                 let overdue = try await store.reminders(matching: window.earlierOverdueQuery)
                 earlierOverdue = window.earlierOverdue(in: overdue).count
             }
+            // Remembered only once everything shown was read, so "the 1pm one" means one shown.
+            state.setLastListed(ReminderListReply.sorted(items))
             return ReminderListReply.listing(
-                range, items: items, earlierOverdue: earlierOverdue, calendar: calendar, locale: locale)
+                range, items: items, earlierOverdue: earlierOverdue,
+                calendar: calendar, locale: locale, now: window.now)
         } catch {
             return ReminderListReply.readFailure(error)
         }

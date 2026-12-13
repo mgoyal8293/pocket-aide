@@ -4,21 +4,19 @@ import XCTest
 /// Delete and move: finding the reminder, asking first, and changing it only on Yes.
 /// Now is Monday 14 December 2026, 09:05 in Toronto.
 final class ReminderChangeTests: XCTestCase {
-    private var store: FakeReminderStore!
-    private var state: ReminderConversationState!
-    private var board: ToolReplyBoard!
+    // A fresh instance per test, so each test starts from the same Reminders and no state.
+    private let store = ReminderChangeTests.makeStore()
+    private let state = ReminderConversationState()
+    private let board = ToolReplyBoard()
 
-    override func setUp() {
-        super.setUp()
-        store = FakeReminderStore(items: [
+    private static func makeStore() -> FakeReminderStore {
+        FakeReminderStore(items: [
             ReminderItem(id: "g", title: "Buy groceries", due: DueDate(date: TestClock.date(2026, 12, 14, 13, 0), hasTime: true)),
             ReminderItem(id: "d", title: "Call the dentist", due: DueDate(date: TestClock.date(2026, 12, 14, 16, 0), hasTime: true)),
             ReminderItem(id: "gi", title: "Buy gifts", due: DueDate(date: TestClock.date(2026, 12, 18), hasTime: false)),
             ReminderItem(id: "r", title: "Pay rent", due: DueDate(date: TestClock.date(2026, 12, 15, 13, 0), hasTime: true)),
             ReminderItem(id: "p", title: "Renew passport", due: DueDate(date: TestClock.date(2027, 1, 30, 13, 0), hasTime: true)),
         ])
-        state = ReminderConversationState()
-        board = ToolReplyBoard()
     }
 
     private var list: ListRemindersTool {
@@ -176,12 +174,28 @@ final class ReminderChangeTests: XCTestCase {
         await showToday()
         _ = await delete.perform(title: "groceries", time: nil)
         let first = try XCTUnwrap(state.pending?.id)
+        _ = state.takeOffered() // the next message
         _ = await delete.perform(title: "dentist", time: nil)
 
         let reply = await changes.confirm(first)
         XCTAssertEqual(reply, ReminderChanges.notWaiting)
         XCTAssertFalse(store.changedAnything)
         XCTAssertEqual(state.pending?.reminder.id, "d")
+    }
+
+    func testOnlyOneChangeIsOfferedPerReply() async throws {
+        // "delete the groceries one and the dentist one": one Yes can answer only one of them.
+        await showToday()
+        _ = await delete.perform(title: "groceries", time: nil)
+        _ = await delete.perform(title: "dentist", time: nil)
+
+        let shown = board.take()
+        XCTAssertEqual(shown.count, 2)
+        XCTAssertTrue(shown[0].hasPrefix("Delete this reminder?\n• Buy groceries"), shown[0])
+        XCTAssertTrue(shown[1].hasPrefix("One change at a time"), shown[1])
+        XCTAssertTrue(shown[1].contains("\"Call the dentist\""), shown[1])
+        XCTAssertEqual(state.pending?.reminder.id, "g")
+        XCTAssertFalse(store.changedAnything)
     }
 
     func testDeniedAccessOnYesChangesNothing() async throws {

@@ -34,7 +34,11 @@ struct DeleteReminderTool: Tool {
         let finder = ReminderFinder(store: store, state: state, calendar: calendar, now: now)
         switch await finder.find(title: title, time: time) {
         case .found(let item):
-            state.offer(PendingReminderChange(reminder: item, kind: .delete))
+            guard state.offer(PendingReminderChange(reminder: item, kind: .delete)) else {
+                let shown = ReminderChangeReply.oneAtATime(item)
+                board.post(shown)
+                return ToolReplyText.shown(shown)
+            }
             let shown = ReminderChangeReply.confirmDelete(item, calendar: calendar, locale: locale)
             board.post(shown)
             return ToolReplyText.confirmation(shown, change: "deleted")
@@ -51,16 +55,5 @@ struct DeleteReminderTool: Tool {
             board.post(shown)
             return ToolReplyText.shown(shown)
         }
-    }
-}
-
-/// What a tool tells the model about a reply the owner is shown as built.
-enum ToolReplyText {
-    static func shown(_ text: String) -> String {
-        "The owner is shown this text exactly as written below. Do not repeat, change or add to it; reply only with: OK.\n\n" + text
-    }
-
-    static func confirmation(_ text: String, change: String) -> String {
-        "The owner is shown this with Yes and Cancel buttons. Nothing has been \(change); it happens only if they tap Yes. Do not say it was \(change). Reply only with: Please confirm.\n\n" + text
     }
 }

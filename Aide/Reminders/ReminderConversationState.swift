@@ -45,10 +45,15 @@ final class ReminderConversationState: @unchecked Sendable {
     }
 
     /// Holds a change for confirmation, replacing any earlier one that was never answered.
-    func offer(_ change: PendingReminderChange) {
+    /// Only one change is offered per reply, since the reply carries one Yes; a second one in the
+    /// same turn is refused and returns false.
+    @discardableResult
+    func offer(_ change: PendingReminderChange) -> Bool {
         lock.lock(); defer { lock.unlock() }
+        guard _offeredThisTurn == nil else { return false }
         _pending = change
         _offeredThisTurn = change
+        return true
     }
 
     /// The change offered since the last call, so the chat can show its Yes and Cancel buttons.
