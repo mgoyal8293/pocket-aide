@@ -1,0 +1,117 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+
+# Read-only by default. Only the release job below may write, and only to releases.
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  build-and-test:
+    name: Build and test
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - name: Check out
+        uses: actions/checkout@v5
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate the Xcode project
+        run: xcodegen generate
+
+      - name: Build and run unit tests on the iOS simulator
+        run: |
+          set -o pipefail
+          xcodebuild test \
+            -project PocketAide.xcodeproj \
+            -scheme Aide \
+            -destination 'platform=iOS Simulator,name=iPhone 17' \
+            -resultBundlePath build/Tests.xcresult \
+            CODE_SIGNING_ALLOWED=NO \
+            | xcbeautify
+
+      - name: Archive for iPhone with signing disabled
+        run: |
+          set -o pipefail
+          xcodebuild archive \
+            -project PocketAide.xcodeproj \
+            -scheme Aide \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath build/Aide.xcarchive \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            | xcbeautify
+
+      - name: Package pocket-aide.ipa
+        run: |
+          set -euo pipefail
+          app="build/Aide.xcarchive/Products/Applications/Aide.app"
+          test -d "$app"
+          rm -rf build/ipa
+          mkdir -p build/ipa/Payload
+          cp -R "$app" build/ipa/Payload/Aide.app
+          (cd build/ipa && zip -qry ../../pocket-aide.ipa Payload)
+          unzip -l pocket-aide.ipa | grep -q 'Payload/Aide.app/Info.plist'
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$app/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print :NSRemindersFullAccessUsageDescription' "$app/Info.plist"
+          ls -l pocket-aide.ipa
+
+      - name: Keep the ipa for the release job
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: pocket-aide-ipa
+          path: pocket-aide.ipa
+          retention-days: 1
+          if-no-files-found: error
+
+  release:
+    name: Publish to the latest release
+    needs: build-and-test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    concurrency:
+      group: release-latest
+      cancel-in-progress: false
+    steps:
+      - name: Fetch the ipa
+        uses: actions/download-artifact@v4
+        with:
+          name: pocket-aide-ipa
+
+      - name: Replace the asset on the latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          # The tag stays where the first release put it; only the ipa is replaced, so the notes
+          # name the commit the ipa was built from and say the tag is not it.
+          notes="pocket-aide.ipa on this release is an unsigned build of Aide from commit ${GITHUB_SHA}. The latest tag and the source archives stay on the commit of the first release; only the ipa is replaced on each merge to main. Install it with AltStore - see the README."
+          if gh release view latest >/dev/null 2>&1; then
+            gh release upload latest pocket-aide.ipa --clobber
+            gh release edit latest --notes "$notes"
+          else
+            gh release create latest pocket-aide.ipa \
+              --target "$GITHUB_SHA" \
+              --title "Aide - latest build" \
+              --notes "$notes" \
+              --latest
+          fi
