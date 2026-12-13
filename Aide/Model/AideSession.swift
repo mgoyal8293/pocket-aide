@@ -18,6 +18,8 @@ final class AideSession {
     }
 
     private var state: ReminderConversationState { dependencies.reminderState }
+    private var medicineState: MedicineConversationState { dependencies.medicineState }
+    private var medicines: MedicineDesk { ToolRegistry.medicines(dependencies) }
 
     /// The reply shown to the owner. When a tool built its reply in code (a reminder listing, or a
     /// delete or move waiting for Yes), that text is shown as it is and the model's own words are
@@ -25,9 +27,13 @@ final class AideSession {
     /// Yes and Cancel buttons.
     func reply(to text: String) async -> AideReply {
         var startedFresh = state.noteMessage(at: dependencies.now())
+        if startedFresh {
+            medicineState.reset()
+        }
         var message = text
         if let rest = FreshStart.request(in: text) {
             state.reset()
+            medicineState.reset()
             startedFresh = true
             guard !rest.isEmpty else {
                 return AideReply(text: FreshStart.reply, confirmation: nil, startedFresh: true)
@@ -35,24 +41,72 @@ final class AideSession {
             message = rest
         }
 
+        // A medicine question's answer, "medicines", or "refill it with 30" is handled in code.
+        if let direct = await medicines.direct(message) {
+            state.setTopic("medicines")
+            state.recordTurn(owner: message, reply: direct.text)
+            return AideReply(direct, startedFresh: startedFresh)
+        }
+
         dependencies.replyBoard.clear()
         _ = state.takeOffered()
+        _ = medicineState.takeTurn()
         let modelReply = await modelReply(to: message)
         let built = dependencies.replyBoard.take()
         let asides = dependencies.replyBoard.takeAsides()
         let offered = state.takeOffered()
+        let medicineTurn = medicineState.takeTurn()
+        if medicineTurn != nil {
+            state.setTopic("medicines")
+        }
         let waiting = offered.flatMap { offered in
             state.pending?.id == offered.id ? offered.id : nil
-        }
+        } ?? medicineTurn?.confirmation
         let shown = built.isEmpty ? modelReply : (asides + built).joined(separator: "\n\n")
         state.recordTurn(owner: message, reply: shown)
-        return AideReply(text: shown, confirmation: waiting, startedFresh: startedFresh)
+        return AideReply(
+            text: shown,
+            confirmation: waiting,
+            startedFresh: startedFresh,
+            actions: built.isEmpty ? [] : medicineTurn?.actions ?? [],
+            asksNotificationPermission: medicineTurn?.asksNotificationPermission ?? false
+        )
+    }
+
+    /// The owner tapped a button under a reply (a medicine, Refill, Change dosage, Update
+    /// quantity). The reply is built in code.
+    func tap(_ action: ChatAction) async -> AideReply {
+        state.noteTap(at: dependencies.now())
+        let output = await medicines.tap(action.kind)
+        state.setTopic("medicines")
+        state.recordTurn(owner: "(tapped \(action.title))", reply: output.text)
+        return AideReply(output, startedFresh: false)
+    }
+
+    /// The line shown on opening Friday: medicines at their refill lead, or nil.
+    func lowStockLine() -> String? {
+        medicines.lowStockLine()
+    }
+
+    /// On opening: every refill notice is scheduled again from the current stock.
+    func rescheduleMedicineNotices() async {
+        await medicines.rescheduleAll()
+    }
+
+    /// Asks iOS for notifications, after the reply explaining why has been shown.
+    func requestNotificationPermission() async {
+        await medicines.requestNotificationPermission()
     }
 
     /// The owner tapped Yes: the change is made now, and the reply is built from Reminders.
     func confirm(_ id: UUID) async -> String {
         state.noteTap(at: dependencies.now())
-        let text = await ToolRegistry.changes(dependencies).confirm(id)
+        let text: String
+        if let removed = await medicines.confirmRemoval(id) {
+            text = removed
+        } else {
+            text = await ToolRegistry.changes(dependencies).confirm(id)
+        }
         state.recordTurn(owner: "(tapped Yes)", reply: text)
         return text
     }
@@ -60,7 +114,7 @@ final class AideSession {
     /// The owner tapped Cancel: nothing changes.
     func cancel(_ id: UUID) -> String {
         state.noteTap(at: dependencies.now())
-        let text = ToolRegistry.changes(dependencies).cancel(id)
+        let text = medicines.cancelRemoval(id) ?? ToolRegistry.changes(dependencies).cancel(id)
         state.recordTurn(owner: "(tapped Cancel)", reply: text)
         return text
     }
@@ -68,6 +122,7 @@ final class AideSession {
     /// The owner started a new conversation from the top bar: everything remembered is dropped.
     func startOver() {
         state.reset()
+        medicineState.reset()
     }
 
     private func modelReply(to text: String) async -> String {
@@ -103,7 +158,8 @@ final class AideSession {
     /// A new session for this message, its instructions carrying the summary of the thread.
     private func freshSession(now: Date) -> LanguageModelSession {
         let summary = ConversationSummary.text(
-            state, now: now, calendar: dependencies.calendar, locale: dependencies.locale)
+            state, now: now, calendar: dependencies.calendar, locale: dependencies.locale,
+            medicines: medicineState)
         let instructions = SessionInstructions.text(
             now: now,
             timeZone: dependencies.calendar.timeZone,

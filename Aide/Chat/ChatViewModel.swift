@@ -10,6 +10,8 @@ final class ChatViewModel {
     var draft = ""
     private(set) var isResponding = false
     private(set) var availabilityNotice: String?
+    /// "Metformin runs out in 8 days": medicines at their refill lead, shown at the top.
+    private(set) var lowStockNotice: String?
 
     @ObservationIgnored private let session: AideSession
     @ObservationIgnored let preferences: Preferences
@@ -22,6 +24,33 @@ final class ChatViewModel {
         self.preferences = preferences ?? Preferences()
         self.speaker = speaker ?? ReplySpeaker()
         refreshAvailability()
+        refreshLowStock()
+    }
+
+    /// Reads which medicines are at their refill lead, for the line at the top. It works whether
+    /// or not notifications are allowed.
+    func refreshLowStock() {
+        lowStockNotice = session.lowStockLine()
+    }
+
+    /// Friday was opened: the low-stock line is read again and every refill notice rescheduled
+    /// from the current stock.
+    func appBecameActive() async {
+        refreshAvailability()
+        refreshLowStock()
+        await session.rescheduleMedicineNotices()
+    }
+
+    /// The owner tapped a button under a reply. What was tapped shows as their message, and the
+    /// reply is built in code.
+    func tap(_ action: ChatAction) async {
+        guard !isResponding else { return }
+        speaker.stop()
+        messages.append(ChatMessage(role: .owner, text: action.title))
+        isResponding = true
+        defer { isResponding = false }
+        let reply = await session.tap(action)
+        await show(reply)
     }
 
     /// Centred box while nothing has been said; the conversation once something has.
@@ -85,15 +114,25 @@ final class ChatViewModel {
                 messages.insert(ChatMessage(role: .notice, text: FreshStart.notice), at: ownerIndex)
             }
         }
+        await show(reply)
+    }
+
+    private func show(_ reply: AideReply) async {
         if reply.confirmation != nil {
             expireWaitingConfirmations()
         }
         messages.append(ChatMessage(
             role: .aide,
             text: reply.text,
-            confirmation: reply.confirmation.map { ChatMessage.Confirmation(changeID: $0) }
+            confirmation: reply.confirmation.map { ChatMessage.Confirmation(changeID: $0) },
+            actions: reply.actions
         ))
         speakIfOn(reply.text)
+        refreshLowStock()
+        if reply.asksNotificationPermission {
+            // Asked only after the reply saying why is on screen.
+            await session.requestNotificationPermission()
+        }
     }
 
     /// Whether the top bar's new-conversation button can be used now.
@@ -129,6 +168,7 @@ final class ChatViewModel {
         }
         messages.append(ChatMessage(role: .aide, text: text))
         speakIfOn(text)
+        refreshLowStock()
     }
 
     private func speakIfOn(_ reply: String) {

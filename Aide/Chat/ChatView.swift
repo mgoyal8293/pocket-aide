@@ -29,14 +29,13 @@ struct ChatView: View {
             .animation(.spring(duration: 0.4), value: model.layout)
             .background(Theme.background.ignoresSafeArea())
             .safeAreaInset(edge: .top, spacing: 0) {
-                if let notice = model.availabilityNotice {
-                    Text(notice)
-                        .font(.footnote)
-                        .foregroundStyle(Theme.textPrimary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .background(Theme.noticeBackground)
+                VStack(spacing: 0) {
+                    if let notice = model.availabilityNotice {
+                        topNotice(notice)
+                    }
+                    if let lowStock = model.lowStockNotice {
+                        topNotice(lowStock)
+                    }
                 }
             }
             .navigationTitle("Friday")
@@ -55,15 +54,25 @@ struct ChatView: View {
         }
         .tint(Theme.accent)
         .task {
-            model.refreshAvailability()
+            await model.appBecameActive()
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
-                model.refreshAvailability()
+                Task { await model.appBecameActive() }
             } else if speech.isListening {
                 speech.stop()
             }
         }
+    }
+
+    private func topNotice(_ text: String) -> some View {
+        Text(text)
+            .font(.footnote)
+            .foregroundStyle(Theme.textPrimary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background(Theme.noticeBackground)
     }
 
     private var greeting: some View {
@@ -80,9 +89,11 @@ struct ChatView: View {
             ScrollView {
                 LazyVStack(spacing: 8) {
                     ForEach(model.messages) { message in
-                        MessageRow(message: message, canAnswer: !model.isResponding) { yes in
+                        MessageRow(message: message, canAnswer: !model.isResponding, onAnswer: { yes in
                             Task { await model.answer(messageID: message.id, yes: yes) }
-                        }
+                        }, onAction: { action in
+                            Task { await model.tap(action) }
+                        })
                         .id(message.id)
                     }
                     if model.isResponding {
@@ -302,6 +313,7 @@ private struct MessageRow: View {
     let message: ChatMessage
     let canAnswer: Bool
     let onAnswer: (Bool) -> Void
+    let onAction: (ChatAction) -> Void
 
     var body: some View {
         switch message.role {
@@ -318,6 +330,9 @@ private struct MessageRow: View {
                 }
                 if let confirmation = message.confirmation {
                     ConfirmationButtons(state: confirmation.state, enabled: canAnswer, onAnswer: onAnswer)
+                }
+                if !message.actions.isEmpty {
+                    ActionButtons(actions: message.actions, enabled: canAnswer, onAction: onAction)
                 }
             }
         case .notice:
@@ -374,5 +389,35 @@ private struct ConfirmationButtons: View {
             .font(.footnote)
             .foregroundStyle(Theme.textSecondary)
             .padding(.leading, 4)
+    }
+}
+
+/// Buttons under a reply: one per medicine in a list, or Refill, Change dosage and Update quantity
+/// under one medicine. They sit side by side when they fit, one under another when not.
+private struct ActionButtons: View {
+    let actions: [ChatAction]
+    let enabled: Bool
+    let onAction: (ChatAction) -> Void
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                buttons
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                buttons
+            }
+        }
+        .disabled(!enabled)
+        .padding(.leading, 4)
+    }
+
+    private var buttons: some View {
+        ForEach(actions) { action in
+            Button(action.title) { onAction(action) }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .lineLimit(1)
+        }
     }
 }

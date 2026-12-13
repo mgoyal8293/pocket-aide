@@ -130,6 +130,13 @@ final class ReminderConversationState: @unchecked Sendable {
         return _topic
     }
 
+    /// Names the subject of the conversation when something other than reminders is talked
+    /// about ("medicines"), so the summary says what "it" now means.
+    func setTopic(_ topic: String) {
+        lock.lock(); defer { lock.unlock() }
+        _topic = topic
+    }
+
     var turns: [ConversationTurn] {
         lock.lock(); defer { lock.unlock() }
         return _turns

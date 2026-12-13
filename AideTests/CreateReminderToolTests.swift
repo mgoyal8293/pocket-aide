@@ -94,7 +94,7 @@ final class CreateReminderToolTests: XCTestCase {
         XCTAssertEqual(CreateReminderTool.ownerText(created), created)
     }
 
-    func testRegistryHoldsTheReminderTools() {
+    func testRegistryHoldsTheReminderAndMedicineTools() {
         let dependencies = ToolRegistry.Dependencies(
             reminderStore: FakeReminderStore(),
             calendar: TestClock.calendar,
@@ -102,6 +102,10 @@ final class CreateReminderToolTests: XCTestCase {
             now: { TestClock.now }
         )
         let names = ToolRegistry.tools(dependencies).map { $0.name }
-        XCTAssertEqual(names, ["createReminder", "listReminders", "deleteReminder", "moveReminder"])
+        XCTAssertEqual(names, [
+            "createReminder", "listReminders", "deleteReminder", "moveReminder",
+            "showMedicines", "refillMedicine", "updateMedicineQuantity", "changeMedicineDosage",
+            "addMedicine", "removeMedicine",
+        ])
     }
 }

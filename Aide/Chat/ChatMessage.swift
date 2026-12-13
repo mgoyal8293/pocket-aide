@@ -26,6 +26,8 @@ struct ChatMessage: Identifiable, Equatable {
     let role: Role
     let text: String
     var confirmation: Confirmation?
+    /// Buttons under the reply: a medicine to open, or Refill, Change dosage, Update quantity.
+    var actions: [ChatAction] = []
 }
 
 /// A reply from Friday: its text, the change waiting for Yes when it asks for one, and whether
@@ -34,4 +36,21 @@ struct AideReply: Equatable, Sendable {
     var text: String
     var confirmation: UUID?
     var startedFresh = false
+    /// Buttons to show under the reply.
+    var actions: [ChatAction] = []
+    /// Set on the first medicine added: iOS is asked for notifications once the reply, which
+    /// says why, has been shown.
+    var asksNotificationPermission = false
+}
+
+extension AideReply {
+    init(_ output: MedicineOutput, startedFresh: Bool) {
+        self.init(
+            text: output.text,
+            confirmation: output.confirmation,
+            startedFresh: startedFresh,
+            actions: output.actions,
+            asksNotificationPermission: output.asksNotificationPermission
+        )
+    }
 }

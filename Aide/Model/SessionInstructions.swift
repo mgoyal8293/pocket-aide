@@ -52,6 +52,8 @@ enum SessionInstructions {
 
         \(followUpRule)
 
+        \(medicineRule)
+
         \(neverClaimRule)
 
         When the owner just asks a general question or chats, answer it plainly and briefly without \
@@ -60,8 +62,20 @@ enum SessionInstructions {
         """
     }
 
+    /// How medicine requests go to their tools. Refill and update quantity are kept apart: one
+    /// adds, the other replaces.
+    static let medicineRule = """
+        Medicines: to list them or show one, call showMedicines. "Refill" means tablets were \
+        bought: call refillMedicine, which ADDS them to what is left. "Update quantity" means the \
+        owner states the actual total: call updateMedicineQuantity, which REPLACES the stock. For \
+        a new dose call changeMedicineDosage; to add or remove a medicine call addMedicine or \
+        removeMedicine (nothing is removed until the owner taps Yes). When the topic is medicines, \
+        "it" means the medicine last talked about: leave the name empty. The owner sees a \
+        medicine tool's reply exactly as written, so reply only with: OK.
+        """
+
     /// What Aide can do today, named when it is asked for something it cannot do yet.
-    static let capabilities = "create a reminder; list your reminders for today, tomorrow, a date, overdue ones, or the next few days; and delete or move a reminder once you tap Yes"
+    static let capabilities = "create a reminder; list your reminders for today, tomorrow, a date, overdue ones, or the next few days; delete or move a reminder once you tap Yes; and keep your medicines: list them, refill, update quantity, change dosage, add and remove"
 
     /// The rule that stops the model answering from nothing.
     static let neverClaimRule = """
