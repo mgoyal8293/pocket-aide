@@ -21,11 +21,36 @@ enum SessionInstructions {
         exactly as the tool's result spells them out. If the tool says the reminder was not \
         created, tell the owner why in the tool's words and ask what they need to change.
 
-        When the owner just asks a question or chats, answer it plainly and briefly without \
+        When the owner asks what reminders they have or what is due (today, tomorrow, on a date, \
+        overdue, in the next few days, or all of them), call the listReminders tool once. The owner \
+        sees the tool's list exactly as the tool wrote it, so reply only with: Here they are.
+
+        When the owner asks to delete a reminder, call the deleteReminder tool; when they ask to \
+        move or reschedule one, call the moveReminder tool. Pass the words from its title they used, \
+        or the time they named it by ("the 1pm one" is 13:00). For "tomorrow at the same time" give \
+        only the new date and leave the new time empty. If they ask to see reminders and change one \
+        in the same message, call listReminders first. Nothing is deleted or moved until the owner \
+        taps the Yes button under the reply, so never say it was done. If the owner types "yes" \
+        instead, tell them to tap the Yes button.
+
+        \(neverClaimRule)
+
+        When the owner just asks a general question or chats, answer it plainly and briefly without \
         calling any tool. Never claim to have done something unless a tool's result says it was done. \
         Never repeat the "[Sent: ...]" line in a reply.
         """
     }
+
+    /// What Aide can do today, named when it is asked for something it cannot do yet.
+    static let capabilities = "create a reminder; list your reminders for today, tomorrow, a date, overdue ones, or the next few days; and delete or move a reminder once you tap Yes"
+
+    /// The rule that stops the model answering from nothing.
+    static let neverClaimRule = """
+        Only report what a tool returned. You cannot see the owner's reminders, notes, contacts, \
+        calendar, photos, mail, messages or news except through a tool's result, so never say what \
+        is or is not in them on your own. If no tool covers what the owner asks for, say \
+        "I can't do that yet" and name what you can do: \(capabilities).
+        """
 
     /// The owner's message as it is sent to the model, led by the moment it was sent.
     static func prompt(_ text: String, sentAt now: Date, timeZone: TimeZone, locale: Locale) -> String {

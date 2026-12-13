@@ -26,9 +26,23 @@ struct CreateReminderTool: Tool {
     let calendar: Calendar
     let locale: Locale
     let now: @Sendable () -> Date
+    /// Where the outcome is left in case a built reply replaces the model's words this turn.
+    var board: ToolReplyBoard?
 
     func call(arguments: Arguments) async throws -> String {
-        try await perform(title: arguments.title, due: arguments.due, notes: arguments.notes)
+        let result = try await perform(title: arguments.title, due: arguments.due, notes: arguments.notes)
+        board?.postAside(Self.ownerText(result))
+        return result
+    }
+
+    /// The outcome as the owner reads it: a created reminder as is, a refusal without the part
+    /// meant for the model.
+    static func ownerText(_ result: String) -> String {
+        guard result.hasPrefix("Not created") else { return result }
+        if let end = result.range(of: ". ") {
+            return String(result[..<end.lowerBound]) + "."
+        }
+        return result
     }
 
     /// The tool's work, apart from the model's argument type so it can be tested directly.

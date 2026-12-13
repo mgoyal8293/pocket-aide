@@ -9,8 +9,20 @@ the Foundation Models framework, works it out on the phone. Nothing goes to a cl
   creates the reminder in your default Reminders list and replies with the date and time spelled
   out. Relative dates ("Friday", "tomorrow morning", "in 2 hours") are worked out in the phone's own
   time zone. If the date has already passed, Aide asks you again instead of creating it.
-- **Plain questions** get a plain, short answer.
-- The first time you ask for a reminder, iOS asks whether Aide may use Reminders. If you say no,
+- **Reading reminders back.** Ask *"show me today's reminders"*, *"what's due tomorrow"*,
+  *"anything overdue?"*, *"reminders for the next 3 days"* or *"all my reminders"*. Aide reads every
+  Reminders list and shows each reminder with its due time, sorted by time, with a count. "Today"
+  includes ones already past due today; older overdue ones are counted in one extra line. The list
+  is built straight from what Reminders returned, not written by the model. If Aide cannot read
+  Reminders, it says so and how to allow it - it never says you have none.
+- **Deleting and moving a reminder.** Say *"delete the buy groceries one"* or *"move the 1pm one
+  to tomorrow at the same time"*. Aide looks first in the list it last showed, then in the next 30
+  days. If more than one reminder fits it asks which; if none does it says so. Nothing changes until
+  you tap **Yes** under its question, which shows the reminder and, for a move, the new due time.
+  **Cancel** changes nothing.
+- **Plain questions** get a plain, short answer. Anything Aide has no tool for yet (notes,
+  contacts, mail, news and so on) gets "I can't do that yet" and a list of what it can do.
+- The first time you ask for or about a reminder, iOS asks whether Aide may use Reminders. If you say no,
   Aide tells you so and where to turn it on: **Settings > Privacy & Security > Reminders > Aide**.
 - If Apple Intelligence is off, still downloading its model, or not supported on the phone, Aide
   says so in one line at the top of the screen.

@@ -14,8 +14,10 @@ struct ChatView: View {
                 ScrollView {
                     LazyVStack(spacing: 8) {
                         ForEach(model.messages) { message in
-                            MessageRow(message: message)
-                                .id(message.id)
+                            MessageRow(message: message, canAnswer: !model.isResponding) { yes in
+                                Task { await model.answer(messageID: message.id, yes: yes) }
+                            }
+                            .id(message.id)
                         }
                         if model.isResponding {
                             HStack {
@@ -105,6 +107,8 @@ struct ChatView: View {
 
 private struct MessageRow: View {
     let message: ChatMessage
+    let canAnswer: Bool
+    let onAnswer: (Bool) -> Void
 
     var body: some View {
         switch message.role {
@@ -114,9 +118,14 @@ private struct MessageRow: View {
                 bubble(foreground: .white, background: .accentColor)
             }
         case .aide:
-            HStack {
-                bubble(foreground: .primary, background: Color(.secondarySystemBackground))
-                Spacer(minLength: 48)
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    bubble(foreground: .primary, background: Color(.secondarySystemBackground))
+                    Spacer(minLength: 48)
+                }
+                if let confirmation = message.confirmation {
+                    ConfirmationButtons(state: confirmation.state, enabled: canAnswer, onAnswer: onAnswer)
+                }
             }
         case .notice:
             Text(message.text)
@@ -135,5 +144,40 @@ private struct MessageRow: View {
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
             .background(background, in: RoundedRectangle(cornerRadius: 18))
+    }
+}
+
+/// Yes and Cancel under a reply that asks before deleting or moving a reminder. Once answered,
+/// the buttons give way to what was chosen.
+private struct ConfirmationButtons: View {
+    let state: ChatMessage.Confirmation.State
+    let enabled: Bool
+    let onAnswer: (Bool) -> Void
+
+    var body: some View {
+        switch state {
+        case .waiting:
+            HStack(spacing: 12) {
+                Button("Yes") { onAnswer(true) }
+                    .buttonStyle(.borderedProminent)
+                Button("Cancel", role: .cancel) { onAnswer(false) }
+                    .buttonStyle(.bordered)
+            }
+            .disabled(!enabled)
+            .padding(.leading, 4)
+        case .confirmed:
+            label("You chose Yes")
+        case .cancelled:
+            label("You chose Cancel")
+        case .expired:
+            label("Replaced by a newer request")
+        }
+    }
+
+    private func label(_ text: String) -> some View {
+        Text(text)
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+            .padding(.leading, 4)
     }
 }

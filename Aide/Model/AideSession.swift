@@ -16,7 +16,37 @@ final class AideSession {
         self.dependencies = dependencies
     }
 
-    func reply(to text: String) async -> String {
+    /// The reply shown to the owner. When a tool built its reply in code (a reminder listing, or a
+    /// delete or move waiting for Yes), that text is shown as it is and the model's own words are
+    /// dropped, so nothing it lists can be made up. `confirmation` is set when the reply needs
+    /// Yes and Cancel buttons.
+    func reply(to text: String) async -> AideReply {
+        dependencies.replyBoard.clear()
+        _ = dependencies.reminderState.takeOffered()
+        let modelReply = await modelReply(to: text)
+        let built = dependencies.replyBoard.take()
+        let asides = dependencies.replyBoard.takeAsides()
+        let offered = dependencies.reminderState.takeOffered()
+        let waiting = offered.flatMap { offered in
+            dependencies.reminderState.pending?.id == offered.id ? offered.id : nil
+        }
+        return AideReply(
+            text: built.isEmpty ? modelReply : (asides + built).joined(separator: "\n\n"),
+            confirmation: waiting
+        )
+    }
+
+    /// The owner tapped Yes: the change is made now, and the reply is built from Reminders.
+    func confirm(_ id: UUID) async -> String {
+        await ToolRegistry.changes(dependencies).confirm(id)
+    }
+
+    /// The owner tapped Cancel: nothing changes.
+    func cancel(_ id: UUID) -> String {
+        ToolRegistry.changes(dependencies).cancel(id)
+    }
+
+    private func modelReply(to text: String) async -> String {
         let now = dependencies.now()
         let session = currentSession(now: now)
         let prompt = SessionInstructions.prompt(
