@@ -52,6 +52,9 @@ struct ChatView: View {
                             .padding(.vertical, 8)
                             .background(Theme.noticeBackground)
                     }
+                    if let lowStock = model.lowStockNotice {
+                        topNotice(lowStock)
+                    }
                 }
             }
             .navigationTitle("Friday")
@@ -92,6 +95,16 @@ struct ChatView: View {
         }
     }
 
+    private func topNotice(_ text: String) -> some View {
+        Text(text)
+            .font(.footnote)
+            .foregroundStyle(Theme.textPrimary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background(Theme.noticeBackground)
+    }
+
     private var greeting: some View {
         Text("What can I do for you?")
             .font(.title2.weight(.semibold))
@@ -108,6 +121,8 @@ struct ChatView: View {
                     ForEach(model.messages) { message in
                         MessageRow(message: message, canAnswer: !model.isResponding, onAnswer: { yes in
                             Task { await model.answer(messageID: message.id, yes: yes) }
+                        }, onAction: { action in
+                            Task { await model.tap(action) }
                         }, onUndo: {
                             model.undo(messageID: message.id)
                         })
@@ -356,6 +371,7 @@ private struct MessageRow: View {
     let message: ChatMessage
     let canAnswer: Bool
     let onAnswer: (Bool) -> Void
+    let onAction: (ChatAction) -> Void
     let onUndo: () -> Void
 
     var body: some View {
@@ -373,6 +389,9 @@ private struct MessageRow: View {
                 }
                 if let confirmation = message.confirmation {
                     ConfirmationButtons(state: confirmation.state, enabled: canAnswer, onAnswer: onAnswer)
+                }
+                if !message.actions.isEmpty {
+                    ActionButtons(actions: message.actions, enabled: canAnswer, onAction: onAction)
                 }
                 if !message.sharedNotes.isEmpty || message.undo != nil {
                     NoteButtons(notes: message.sharedNotes, undo: message.undo, enabled: canAnswer, onUndo: onUndo)
@@ -432,6 +451,36 @@ private struct ConfirmationButtons: View {
             .font(.footnote)
             .foregroundStyle(Theme.textSecondary)
             .padding(.leading, 4)
+    }
+}
+
+/// Buttons under a reply: one per medicine in a list, or Refill, Change dosage and Update quantity
+/// under one medicine. They sit side by side when they fit, one under another when not.
+private struct ActionButtons: View {
+    let actions: [ChatAction]
+    let enabled: Bool
+    let onAction: (ChatAction) -> Void
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                buttons
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                buttons
+            }
+        }
+        .disabled(!enabled)
+        .padding(.leading, 4)
+    }
+
+    private var buttons: some View {
+        ForEach(actions) { action in
+            Button(action.title) { onAction(action) }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .lineLimit(1)
+        }
     }
 }
 

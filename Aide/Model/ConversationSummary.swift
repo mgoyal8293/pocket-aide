@@ -18,8 +18,10 @@ enum ConversationSummary {
     static let turnLength = 100
 
     /// The summary, or nil when there is nothing to carry yet.
-    static func text(_ state: ReminderConversationState, now: Date, calendar: Calendar, locale: Locale) -> String? {
+    static func text(_ state: ReminderConversationState, now: Date, calendar: Calendar, locale: Locale,
+                     medicines: MedicineConversationState? = nil) -> String? {
         let fixed = fixedLines(state, now: now, calendar: calendar, locale: locale)
+            + (medicines.map(medicineLines) ?? [])
         var turns = state.turns
         guard !fixed.isEmpty || !turns.isEmpty else { return nil }
 
@@ -72,6 +74,22 @@ enum ConversationSummary {
         }
         if let focus = state.focus {
             lines.append("The reminder last talked about (\"it\"): \(short(focus.title, titleLength)), \(due(focus, now: now, calendar: calendar, locale: locale)).")
+        }
+        return lines
+    }
+
+    /// The medicines last listed and the one last talked about, by name.
+    static func medicineLines(_ medicines: MedicineConversationState) -> [String] {
+        var lines: [String] = []
+        let listed = medicines.listed
+        if !listed.isEmpty {
+            let names = listed.prefix(maximumListedLines).enumerated()
+                .map { "\($0.offset + 1). \(short($0.element.name, titleLength))" }
+                .joined(separator: "; ")
+            lines.append("Medicines last shown, by position: \(names).")
+        }
+        if let focus = medicines.focus {
+            lines.append("The medicine last talked about (\"it\" while the topic is medicines): \(short(focus.name, titleLength)).")
         }
         return lines
     }

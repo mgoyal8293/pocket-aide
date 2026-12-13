@@ -4,8 +4,9 @@ import Foundation
 enum ToolDomain: Hashable, Sendable {
     case reminders
     case notes
+    case medicines
 
-    static let all: Set<ToolDomain> = [.reminders, .notes]
+    static let all: Set<ToolDomain> = [.reminders, .notes, .medicines]
 }
 
 /// Picks which tools a message's session is given, in code, so the model's small window holds
@@ -22,14 +23,22 @@ enum ToolRouter {
         "\\btomorrow\\b", "\\btoday\\b", "\\bschedule",
     ]
 
+    private static let medicinesCues = [
+        "\\bmedicin", "\\bmeds?\\b", "\\btablets?\\b", "\\btabs?\\b", "\\bpills?\\b", "\\brefill",
+        "\\bdosage\\b", "\\bdoses?\\b", "\\bquantity\\b",
+    ]
+
     static func domains(for message: String) -> Set<ToolDomain> {
         let text = message.lowercased().replacingOccurrences(of: "\u{2019}", with: "'")
-        let notes = notesCues.contains { text.range(of: $0, options: .regularExpression) != nil }
-        let reminders = remindersCues.contains { text.range(of: $0, options: .regularExpression) != nil }
-        switch (notes, reminders) {
-        case (true, false): return [.notes]
-        case (false, true): return [.reminders]
-        default: return ToolDomain.all
+        func matches(_ cues: [String]) -> Bool {
+            cues.contains { text.range(of: $0, options: .regularExpression) != nil }
         }
+        let matched = [
+            (ToolDomain.notes, matches(notesCues)),
+            (ToolDomain.reminders, matches(remindersCues)),
+            (ToolDomain.medicines, matches(medicinesCues)),
+        ].filter { $0.1 }.map { $0.0 }
+        // Exactly one area named narrows to it; none, or more than one, keeps every tool.
+        return matched.count == 1 ? [matched[0]] : ToolDomain.all
     }
 }
