@@ -9,15 +9,21 @@ import FoundationModels
 /// `ConversationSummary` writes them into the new session's instructions, so a follow-up ("what
 /// about tomorrow?", "move it to 5pm") is understood. Every message is sent with the moment it was
 /// sent, so relative dates are worked out from the real current time.
+///
+/// Before the model is asked, `FastPath` tries the commonest commands in code ("remind me to X
+/// at Y", "note: ...", today's reminders, "when did I last ...", "when was that?", "export my
+/// notes"); only a message it cannot read completely goes to the model, and then with only the
+/// tools `ToolRouter` picks for it.
 @MainActor
 final class AideSession {
-    private let dependencies: ToolRegistry.Dependencies
+    let dependencies: ToolRegistry.Dependencies
 
     init(dependencies: ToolRegistry.Dependencies = .live()) {
         self.dependencies = dependencies
     }
 
     private var state: ReminderConversationState { dependencies.reminderState }
+    private var notes: NoteConversationState { dependencies.noteState }
 
     /// The reply shown to the owner. When a tool built its reply in code (a reminder listing, or a
     /// delete or move waiting for Yes), that text is shown as it is and the model's own words are
@@ -25,9 +31,13 @@ final class AideSession {
     /// Yes and Cancel buttons.
     func reply(to text: String) async -> AideReply {
         var startedFresh = state.noteMessage(at: dependencies.now())
+        if startedFresh {
+            notes.reset()
+        }
         var message = text
         if let rest = FreshStart.request(in: text) {
             state.reset()
+            notes.reset()
             startedFresh = true
             guard !rest.isEmpty else {
                 return AideReply(text: FreshStart.reply, confirmation: nil, startedFresh: true)
@@ -37,22 +47,104 @@ final class AideSession {
 
         dependencies.replyBoard.clear()
         _ = state.takeOffered()
-        let modelReply = await modelReply(to: message)
-        let built = dependencies.replyBoard.take()
-        let asides = dependencies.replyBoard.takeAsides()
+        notes.beginTurn(message: message)
+
+        let shown: String
+        if let fast = await fastReply(to: message) {
+            shown = fast
+        } else {
+            let modelReply = await modelReply(to: message)
+            let built = dependencies.replyBoard.take()
+            let asides = dependencies.replyBoard.takeAsides()
+            shown = built.isEmpty ? modelReply : (asides + built).joined(separator: "\n\n")
+        }
+
         let offered = state.takeOffered()
-        let waiting = offered.flatMap { offered in
+        let noteTurn = notes.takeTurn()
+        var waiting = offered.flatMap { offered in
             state.pending?.id == offered.id ? offered.id : nil
         }
-        let shown = built.isEmpty ? modelReply : (asides + built).joined(separator: "\n\n")
+        if waiting == nil, let noteOffer = noteTurn.offered, notes.pending?.id == noteOffer.id {
+            waiting = noteOffer.id
+        }
         state.recordTurn(owner: message, reply: shown)
-        return AideReply(text: shown, confirmation: waiting, startedFresh: startedFresh)
+        return AideReply(
+            text: shown,
+            confirmation: waiting,
+            startedFresh: startedFresh,
+            sharedNotes: noteTurn.shown.map { SharedNote($0, locale: dependencies.locale) },
+            undoNote: noteTurn.saved?.id
+        )
+    }
+
+    /// Whether `text` can be answered with the model unavailable: a fast-path command.
+    func answersWithoutModel(_ text: String) -> Bool {
+        guard let command = FastPath.parse(text, now: dependencies.now(), calendar: dependencies.calendar) else {
+            return false
+        }
+        if command == .whenWasThat {
+            return notes.noteJustShown != nil
+        }
+        return true
+    }
+
+    /// The reply to a fast-path command, built in code; nil when the message is not one, or is
+    /// one that needs the model after all ("when was that?" with no note shown).
+    func fastReply(to message: String) async -> String? {
+        let now = dependencies.now()
+        guard let command = FastPath.parse(message, now: now, calendar: dependencies.calendar) else { return nil }
+        let book = dependencies.noteBook
+        switch command {
+        case .note(let body):
+            return SaveNoteTool(book: book, state: notes, board: dependencies.replyBoard).perform(text: body)
+        case .lastTime(let subject):
+            return FindNotesTool(book: book, state: notes, board: dependencies.replyBoard).perform(subject: subject, period: nil)
+        case .whenWasThat:
+            // Only straight after a reply that showed a note; otherwise "that" may be a reminder.
+            guard let note = notes.noteJustShown else { return nil }
+            notes.show([note])
+            return NoteReply.whenWasThat(note, book: book)
+        case .exportNotes:
+            guard let exporter = dependencies.notesExporter else {
+                return "Copying notes to Files isn't set up in this build."
+            }
+            return NotesExporter.reply(exporter.export(now: now, calendar: dependencies.calendar, locale: dependencies.locale))
+        case .todaysReminders:
+            let tool = ListRemindersTool(
+                store: dependencies.reminderStore, calendar: dependencies.calendar, locale: dependencies.locale,
+                now: dependencies.now, board: dependencies.replyBoard, state: state)
+            return await tool.listing(.today, includeCompleted: false)
+        case .remind(let title, let due):
+            let tool = CreateReminderTool(
+                store: dependencies.reminderStore, calendar: dependencies.calendar, locale: dependencies.locale,
+                now: dependencies.now, board: nil, state: state)
+            do {
+                return CreateReminderTool.ownerText(try await tool.perform(title: title, due: due, notes: nil))
+            } catch {
+                return "Not created: \(error.localizedDescription)"
+            }
+        }
+    }
+
+    /// The owner tapped Undo under a saved note: it is deleted by its id, no model involved.
+    func undoNote(_ id: UUID) -> String {
+        state.noteTap(at: dependencies.now())
+        let text = ToolRegistry.noteChanges(dependencies).undo(id)
+        notes.moveOn()
+        state.recordTurn(owner: "(tapped Undo)", reply: text)
+        return text
     }
 
     /// The owner tapped Yes: the change is made now, and the reply is built from Reminders.
     func confirm(_ id: UUID) async -> String {
         state.noteTap(at: dependencies.now())
-        let text = await ToolRegistry.changes(dependencies).confirm(id)
+        let text: String
+        if let noteText = ToolRegistry.noteChanges(dependencies).confirm(id) {
+            text = noteText
+        } else {
+            text = await ToolRegistry.changes(dependencies).confirm(id)
+            notes.moveOn()
+        }
         state.recordTurn(owner: "(tapped Yes)", reply: text)
         return text
     }
@@ -60,7 +152,8 @@ final class AideSession {
     /// The owner tapped Cancel: nothing changes.
     func cancel(_ id: UUID) -> String {
         state.noteTap(at: dependencies.now())
-        let text = ToolRegistry.changes(dependencies).cancel(id)
+        let text = ToolRegistry.noteChanges(dependencies).cancel(id) ?? ToolRegistry.changes(dependencies).cancel(id)
+        notes.moveOn()
         state.recordTurn(owner: "(tapped Cancel)", reply: text)
         return text
     }
@@ -68,11 +161,12 @@ final class AideSession {
     /// The owner started a new conversation from the top bar: everything remembered is dropped.
     func startOver() {
         state.reset()
+        notes.reset()
     }
 
     private func modelReply(to text: String) async -> String {
         let now = dependencies.now()
-        let session = freshSession(now: now)
+        let session = freshSession(now: now, message: text)
         let prompt = SessionInstructions.prompt(
             text,
             sentAt: now,
@@ -101,9 +195,11 @@ final class AideSession {
     }
 
     /// A new session for this message, its instructions carrying the summary of the thread.
-    private func freshSession(now: Date) -> LanguageModelSession {
-        let summary = ConversationSummary.text(
-            state, now: now, calendar: dependencies.calendar, locale: dependencies.locale)
+    private func freshSession(now: Date, message: String) -> LanguageModelSession {
+        let summary = NoteSummary.adding(
+            notes.noteJustShown,
+            to: ConversationSummary.text(state, now: now, calendar: dependencies.calendar, locale: dependencies.locale),
+            locale: dependencies.locale)
         let instructions = SessionInstructions.text(
             now: now,
             timeZone: dependencies.calendar.timeZone,
@@ -111,7 +207,7 @@ final class AideSession {
             summary: summary
         )
         return LanguageModelSession(
-            tools: ToolRegistry.tools(dependencies),
+            tools: ToolRegistry.tools(dependencies, domains: ToolRouter.domains(for: message)),
             instructions: instructions
         )
     }
