@@ -3,6 +3,6 @@
 <plist version="1.0">
 <dict>
 	<key>NSRemindersFullAccessUsageDescription</key>
-	<string>Aide adds the reminders you ask for to your Reminders app.</string>
+	<string>Aide adds the reminders you ask for to your Reminders app, reads them back when you ask what is due, and deletes or moves one only after you tap Yes.</string>
 </dict>
 </plist>

@@ -78,6 +78,27 @@ enum DueDateFormat {
         return formatter.string(from: due.date)
     }
 
+    /// "6:00 PM" - the time of day only, in the phone's time zone and locale.
+    static func timeOfDay(_ date: Date, calendar: Calendar, locale: Locale) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = locale
+        formatter.calendar = calendar
+        formatter.timeZone = calendar.timeZone
+        formatter.dateStyle = .none
+        formatter.timeStyle = .short
+        return formatter.string(from: date)
+    }
+
+    /// "Fri, Dec 18" - a short day, in the phone's time zone and locale.
+    static func shortDay(_ date: Date, calendar: Calendar, locale: Locale) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = locale
+        formatter.calendar = calendar
+        formatter.timeZone = calendar.timeZone
+        formatter.setLocalizedDateFormatFromTemplate("EEEMMMd")
+        return formatter.string(from: date)
+    }
+
     /// "2026-12-14T09:05" in the given time zone.
     static func localTimestamp(_ date: Date, timeZone: TimeZone) -> String {
         let formatter = DateFormatter()

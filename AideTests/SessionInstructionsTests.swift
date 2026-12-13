@@ -13,6 +13,23 @@ final class SessionInstructionsTests: XCTestCase {
         XCTAssertTrue(text.contains("createReminder"), text)
     }
 
+    func testInstructionsSayOnlyReportWhatAToolReturnedAndOtherwiseCantDoThatYet() {
+        let text = SessionInstructions.text(
+            now: TestClock.now, timeZone: TestClock.toronto, locale: TestClock.locale)
+        XCTAssertTrue(text.contains("Only report what a tool returned."), text)
+        XCTAssertTrue(text.contains("If no tool covers what the owner asks for, say \"I can't do that yet\""), text)
+        XCTAssertTrue(text.contains("name what you can do: create a reminder; list your reminders"), text)
+    }
+
+    func testInstructionsSendReminderRequestsToTheirTools() {
+        let text = SessionInstructions.text(
+            now: TestClock.now, timeZone: TestClock.toronto, locale: TestClock.locale)
+        XCTAssertTrue(text.contains("call the listReminders tool"), text)
+        XCTAssertTrue(text.contains("call the deleteReminder tool"), text)
+        XCTAssertTrue(text.contains("call the moveReminder tool"), text)
+        XCTAssertTrue(text.contains("Nothing is deleted or moved until the owner taps the Yes button"), text)
+    }
+
     func testEachPromptCarriesTheMomentItWasSent() {
         // A message sent 14 minutes after the session started carries its own time, so
         // "in 2 hours" is worked out from 09:19, not from when the session began.

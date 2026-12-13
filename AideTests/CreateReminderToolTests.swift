@@ -86,7 +86,7 @@ final class CreateReminderToolTests: XCTestCase {
         XCTAssertTrue(reply.contains("no default Reminders list"), reply)
     }
 
-    func testRegistryHoldsTheReminderTool() {
+    func testRegistryHoldsTheReminderTools() {
         let dependencies = ToolRegistry.Dependencies(
             reminderStore: FakeReminderStore(),
             calendar: TestClock.calendar,
@@ -94,6 +94,6 @@ final class CreateReminderToolTests: XCTestCase {
             now: { TestClock.now }
         )
         let names = ToolRegistry.tools(dependencies).map { $0.name }
-        XCTAssertEqual(names, ["createReminder"])
+        XCTAssertEqual(names, ["createReminder", "listReminders", "deleteReminder", "moveReminder"])
     }
 }
