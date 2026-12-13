@@ -18,26 +18,184 @@ struct PendingReminderChange: Equatable, Sendable {
     }
 }
 
-/// What the conversation remembers about reminders, kept in code rather than in the model:
-/// the reminders the last list showed (so "the 1pm one" means one of those), and the one change
-/// waiting for Yes or Cancel.
+/// One exchange in short form, for the running summary.
+struct ConversationTurn: Equatable, Sendable {
+    let owner: String
+    let reply: String
+}
+
+/// The last listing asked for, so "what about tomorrow?" can repeat it with a new range.
+struct ListedRequest: Equatable, Sendable {
+    let range: ReminderRange
+    let includeCompleted: Bool
+}
+
+/// What a position in the last list points at.
+enum ListedPosition: Equatable, Sendable {
+    case item(ReminderItem)
+    /// That reminder was shown but has since been deleted.
+    case deleted(ReminderItem)
+    /// The last list had no such position (or there was no list).
+    case outOfRange(count: Int)
+}
+
+/// What the conversation remembers, kept in code rather than in the model: the topic, the
+/// reminders the last list showed with their positions (so "the second one" or "the 1pm one"
+/// means one of those), the reminder last created or picked out (so "move it" means that one),
+/// the last few turns in short form, and the one change waiting for Yes or Cancel.
+///
+/// A fresh model session is made for every message, and `ConversationSummary` turns this into
+/// the text its instructions carry, so the thread survives without the model remembering it.
 final class ReminderConversationState: @unchecked Sendable {
+    /// After this long with no message, the next one starts a fresh conversation.
+    static let freshStartGap: TimeInterval = 3 * 60 * 60
+    /// The most turns held; the summary may carry fewer to fit its budget.
+    static let maximumTurns = 6
+
     private let lock = NSLock()
-    private var _lastListed: [ReminderItem] = []
+    /// Exactly as shown, in the order shown; position 1 is the first line.
+    private var _shown: [ReminderItem] = []
+    /// Ids from `_shown` deleted since, kept so later positions do not shift.
+    private var _deletedIDs: Set<String> = []
+    private var _lastRequest: ListedRequest?
+    private var _focus: ReminderItem?
+    private var _topic: String?
+    private var _turns: [ConversationTurn] = []
+    private var _lastMessageAt: Date?
     private var _pending: PendingReminderChange?
     private var _offeredThisTurn: PendingReminderChange?
 
     init() {}
 
+    // MARK: The last list
+
+    /// The reminders the last list showed that still exist, in the order shown.
     var lastListed: [ReminderItem] {
         lock.lock(); defer { lock.unlock() }
-        return _lastListed
+        return _shown.filter { !_deletedIDs.contains($0.id) }
+    }
+
+    /// The last list as shown, position by position, with whether each was deleted since.
+    var shownPositions: [(item: ReminderItem, deleted: Bool)] {
+        lock.lock(); defer { lock.unlock() }
+        return _shown.map { ($0, _deletedIDs.contains($0.id)) }
+    }
+
+    var lastRequest: ListedRequest? {
+        lock.lock(); defer { lock.unlock() }
+        return _lastRequest
     }
 
     func setLastListed(_ items: [ReminderItem]) {
         lock.lock(); defer { lock.unlock() }
-        _lastListed = items
+        _shown = items
+        _deletedIDs = []
+        // One reminder shown is the one "it" means next.
+        _focus = items.count == 1 ? items[0] : nil
     }
+
+    /// Remembers a listing that was shown: what was asked for and what it showed.
+    func setLastListed(_ items: [ReminderItem], request: ListedRequest) {
+        setLastListed(items)
+        lock.lock(); defer { lock.unlock() }
+        _lastRequest = request
+        _topic = "reminders"
+    }
+
+    /// The reminder at a 1-based position in the last list, as the owner counts them.
+    func item(atPosition position: Int) -> ListedPosition {
+        lock.lock(); defer { lock.unlock() }
+        guard position >= 1, position <= _shown.count else {
+            return .outOfRange(count: _shown.count)
+        }
+        let item = _shown[position - 1]
+        return _deletedIDs.contains(item.id) ? .deleted(item) : .item(item)
+    }
+
+    // MARK: The reminder "it" means
+
+    /// The reminder last created, picked out on its own, or moved.
+    var focus: ReminderItem? {
+        lock.lock(); defer { lock.unlock() }
+        return _focus
+    }
+
+    func setFocus(_ item: ReminderItem) {
+        lock.lock(); defer { lock.unlock() }
+        _focus = item
+        _topic = "reminders"
+    }
+
+    // MARK: Topic and turns
+
+    var topic: String? {
+        lock.lock(); defer { lock.unlock() }
+        return _topic
+    }
+
+    var turns: [ConversationTurn] {
+        lock.lock(); defer { lock.unlock() }
+        return _turns
+    }
+
+    /// Keeps one exchange, dropping the oldest beyond `maximumTurns`.
+    func recordTurn(owner: String, reply: String) {
+        lock.lock(); defer { lock.unlock() }
+        _turns.append(ConversationTurn(owner: owner, reply: reply))
+        if _turns.count > Self.maximumTurns {
+            _turns.removeFirst(_turns.count - Self.maximumTurns)
+        }
+    }
+
+    /// Drops the remembered turns only, for when even one message no longer fits the model.
+    func forgetTurns() {
+        lock.lock(); defer { lock.unlock() }
+        _turns = []
+    }
+
+    // MARK: Starting fresh
+
+    var lastMessageAt: Date? {
+        lock.lock(); defer { lock.unlock() }
+        return _lastMessageAt
+    }
+
+    /// Notes a message or a tap at `now`. Returns true when the gap since the last one was long
+    /// enough that the conversation was started fresh first.
+    @discardableResult
+    func noteMessage(at now: Date) -> Bool {
+        lock.lock()
+        let stale = _lastMessageAt.map { now.timeIntervalSince($0) >= Self.freshStartGap } ?? false
+        lock.unlock()
+        if stale {
+            reset()
+        }
+        lock.lock(); defer { lock.unlock() }
+        _lastMessageAt = now
+        return stale
+    }
+
+    /// Notes a Yes or Cancel tap at `now`. A tap answers what is on screen, so it never starts
+    /// fresh, but it counts as activity for the gap before the next message.
+    func noteTap(at now: Date) {
+        lock.lock(); defer { lock.unlock() }
+        _lastMessageAt = now
+    }
+
+    /// Forgets the whole thread: list, request, topic, turns and any change waiting for Yes.
+    func reset() {
+        lock.lock(); defer { lock.unlock() }
+        _shown = []
+        _deletedIDs = []
+        _lastRequest = nil
+        _focus = nil
+        _topic = nil
+        _turns = []
+        _pending = nil
+        _offeredThisTurn = nil
+    }
+
+    // MARK: The change waiting for Yes
 
     var pending: PendingReminderChange? {
         lock.lock(); defer { lock.unlock() }
@@ -53,6 +211,8 @@ final class ReminderConversationState: @unchecked Sendable {
         guard _offeredThisTurn == nil else { return false }
         _pending = change
         _offeredThisTurn = change
+        _focus = change.reminder
+        _topic = "reminders"
         return true
     }
 
@@ -72,13 +232,18 @@ final class ReminderConversationState: @unchecked Sendable {
         return pending
     }
 
-    /// Keeps the last list in step after a change was made.
+    /// Keeps the last list and the reminder "it" means in step after a change was made. A deleted
+    /// one keeps its place in the list, so "the third one" still means the third line shown.
     func replaceListed(id: String, with item: ReminderItem?) {
         lock.lock(); defer { lock.unlock() }
         if let item {
-            _lastListed = _lastListed.map { $0.id == id ? item : $0 }
+            _shown = _shown.map { $0.id == id ? item : $0 }
+            if _focus?.id == id { _focus = item }
         } else {
-            _lastListed.removeAll { $0.id == id }
+            if _shown.contains(where: { $0.id == id }) {
+                _deletedIDs.insert(id)
+            }
+            if _focus?.id == id { _focus = nil }
         }
     }
 }

@@ -11,7 +11,23 @@ struct ReminderMatcher {
     /// Words that name no reminder in particular.
     private static let fillerWords: Set<String> = [
         "the", "a", "an", "one", "my", "reminder", "reminders", "to", "for", "about", "that", "this",
+        "it",
     ]
+
+    private static let ordinals: [String: Int] = [
+        "first": 1, "second": 2, "third": 3, "fourth": 4, "fifth": 5,
+        "sixth": 6, "seventh": 7, "eighth": 8, "ninth": 9, "tenth": 10,
+        "1st": 1, "2nd": 2, "3rd": 3, "4th": 4, "5th": 5,
+        "6th": 6, "7th": 7, "8th": 8, "9th": 9, "10th": 10,
+    ]
+
+    /// The position a single counting word names in a list of `count` ("second" is 2, "last" is
+    /// `count`), or nil when the word does not count.
+    static func ordinal(_ word: String, count: Int) -> Int? {
+        let word = word.lowercased()
+        if word == "last" { return count }
+        return ordinals[word]
+    }
 
     /// The reminders that match every criterion given. With no usable criterion, nothing matches.
     func matches(title rawTitle: String?, time rawTime: String?, among items: [ReminderItem]) -> [ReminderItem] {

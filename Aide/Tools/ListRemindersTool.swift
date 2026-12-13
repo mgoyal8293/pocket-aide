@@ -33,7 +33,8 @@ struct ListRemindersTool: Tool {
     let locale: Locale
     let now: @Sendable () -> Date
     let board: ToolReplyBoard
-    /// Remembers what was listed, so "delete the 1pm one" can mean one of these.
+    /// Remembers what was listed and how it was asked for, so "delete the 1pm one" can mean one
+    /// of these and "what about tomorrow?" can repeat the request.
     var state = ReminderConversationState()
 
     func call(arguments: Arguments) async throws -> String {
@@ -76,8 +77,11 @@ struct ListRemindersTool: Tool {
                 let overdue = try await store.reminders(matching: window.earlierOverdueQuery)
                 earlierOverdue = window.earlierOverdue(in: overdue).count
             }
-            // Remembered only once everything shown was read, so "the 1pm one" means one shown.
-            state.setLastListed(ReminderListReply.sorted(items))
+            // Remembered only once everything shown was read, so "the 1pm one" means one shown,
+            // and "what about tomorrow?" can ask for the same listing with a new range.
+            state.setLastListed(
+                ReminderListReply.sorted(items),
+                request: ListedRequest(range: range, includeCompleted: includeCompleted))
             return ReminderListReply.listing(
                 range, items: items, earlierOverdue: earlierOverdue,
                 calendar: calendar, locale: locale, now: window.now)

@@ -11,7 +11,7 @@ enum ToolRegistry {
         var now: @Sendable () -> Date
         /// Replies a tool built in code, shown to the owner instead of the model's words.
         var replyBoard = ToolReplyBoard()
-        /// The last list shown and the change waiting for Yes or Cancel.
+        /// The running summary of the conversation, and the change waiting for Yes or Cancel.
         var reminderState = ReminderConversationState()
 
         static func live() -> Dependencies {
@@ -31,7 +31,8 @@ enum ToolRegistry {
                 calendar: dependencies.calendar,
                 locale: dependencies.locale,
                 now: dependencies.now,
-                board: dependencies.replyBoard
+                board: dependencies.replyBoard,
+                state: dependencies.reminderState
             ),
             ListRemindersTool(
                 store: dependencies.reminderStore,

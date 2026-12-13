@@ -16,6 +16,9 @@ struct DeleteReminderTool: Tool {
 
         @Guide(description: "The due time the owner named it by, as HH:mm on a 24-hour clock, for example 13:00 for 1pm. Leave empty if not given.")
         var time: String?
+
+        @Guide(description: "Only when the owner counts in the last list shown: 2 for \"the second one\". Leave empty otherwise.")
+        var position: Int?
     }
 
     let store: any ReminderStore
@@ -26,13 +29,14 @@ struct DeleteReminderTool: Tool {
     let board: ToolReplyBoard
 
     func call(arguments: Arguments) async throws -> String {
-        await perform(title: arguments.title, time: arguments.time)
+        await perform(title: arguments.title, time: arguments.time, position: arguments.position)
     }
 
     /// The tool's work, apart from the model's argument type so it can be tested directly.
-    func perform(title: String?, time: String?) async -> String {
+    /// With no title, time or position, it is the reminder last talked about ("delete it").
+    func perform(title: String?, time: String?, position: Int? = nil) async -> String {
         let finder = ReminderFinder(store: store, state: state, calendar: calendar, now: now)
-        switch await finder.find(title: title, time: time) {
+        switch await finder.find(title: title, time: time, position: position) {
         case .found(let item):
             guard state.offer(PendingReminderChange(reminder: item, kind: .delete)) else {
                 let shown = ReminderChangeReply.oneAtATime(item)

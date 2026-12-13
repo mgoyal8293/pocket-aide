@@ -76,6 +76,15 @@ final class ChatViewModel {
         isResponding = true
         defer { isResponding = false }
         let reply = await session.reply(to: text)
+        if reply.startedFresh {
+            // Earlier replies can no longer be answered, and the owner sees where the new
+            // conversation begins: just above the message that began it.
+            expireWaitingConfirmations()
+            let ownerIndex = messages.lastIndex(where: { $0.role == .owner }) ?? messages.endIndex
+            if ownerIndex > 0 {
+                messages.insert(ChatMessage(role: .notice, text: FreshStart.notice), at: ownerIndex)
+            }
+        }
         if reply.confirmation != nil {
             expireWaitingConfirmations()
         }
@@ -85,6 +94,20 @@ final class ChatViewModel {
             confirmation: reply.confirmation.map { ChatMessage.Confirmation(changeID: $0) }
         ))
         speakIfOn(reply.text)
+    }
+
+    /// Whether the top bar's new-conversation button can be used now.
+    var canStartOver: Bool {
+        !isResponding && !messages.isEmpty
+    }
+
+    /// The owner tapped the new-conversation button: the chat is cleared and nothing said so far
+    /// is remembered, including any change still waiting for Yes.
+    func startNewConversation() {
+        guard !isResponding else { return }
+        speaker.stop()
+        session.startOver()
+        messages = []
     }
 
     /// The owner tapped Yes or Cancel on a reply asking before a delete or move.

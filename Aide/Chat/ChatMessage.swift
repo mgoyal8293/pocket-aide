@@ -28,8 +28,10 @@ struct ChatMessage: Identifiable, Equatable {
     var confirmation: Confirmation?
 }
 
-/// A reply from Aide: its text, and the change waiting for Yes when it asks for one.
+/// A reply from Friday: its text, the change waiting for Yes when it asks for one, and whether
+/// the conversation was started fresh before it (asked for, or after a long gap).
 struct AideReply: Equatable, Sendable {
     var text: String
     var confirmation: UUID?
+    var startedFresh = false
 }

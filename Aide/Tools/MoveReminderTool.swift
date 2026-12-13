@@ -22,6 +22,9 @@ struct MoveReminderTool: Tool {
 
         @Guide(description: "The new time, as HH:mm on a 24-hour clock. Leave empty to keep the same time, for example for \"tomorrow at the same time\".")
         var newTime: String?
+
+        @Guide(description: "Only when the owner counts in the last list shown: 2 for \"the second one\". Leave empty otherwise.")
+        var position: Int?
     }
 
     let store: any ReminderStore
@@ -33,14 +36,15 @@ struct MoveReminderTool: Tool {
 
     func call(arguments: Arguments) async throws -> String {
         await perform(title: arguments.title, time: arguments.time,
-                      newDate: arguments.newDate, newTime: arguments.newTime)
+                      newDate: arguments.newDate, newTime: arguments.newTime, position: arguments.position)
     }
 
     /// The tool's work, apart from the model's argument type so it can be tested directly.
-    func perform(title: String?, time: String?, newDate: String?, newTime: String?) async -> String {
+    /// With no title, time or position, it is the reminder last talked about ("move it to 5pm").
+    func perform(title: String?, time: String?, newDate: String?, newTime: String?, position: Int? = nil) async -> String {
         let finder = ReminderFinder(store: store, state: state, calendar: calendar, now: now)
         let item: ReminderItem
-        switch await finder.find(title: title, time: time) {
+        switch await finder.find(title: title, time: time, position: position) {
         case .found(let found):
             item = found
         case .ambiguous(let items):
