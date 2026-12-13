@@ -98,6 +98,24 @@ final class MedicineConversationTests: XCTestCase {
         XCTAssertNil(medicineState.focus)
     }
 
+    func testMedicineWordsRouteToTheMedicineToolsOnly() {
+        XCTAssertEqual(ToolRouter.domains(for: "refill metformin with 30 tablets"), [.medicines])
+        XCTAssertEqual(ToolRouter.domains(for: "change the dosage of aspirin"), [.medicines])
+        XCTAssertEqual(ToolRouter.domains(for: "remind me to take my tablets at 9pm"), ToolDomain.all,
+                       "Two areas named: every tool")
+        XCTAssertEqual(ToolRouter.domains(for: "show metformin"), ToolDomain.all)
+    }
+
+    @MainActor
+    func testMedicineCommandsWorkWithoutTheModel() async throws {
+        let session = makeSession()
+        XCTAssertTrue(session.answersWithoutModel("medicines"))
+        XCTAssertFalse(session.answersWithoutModel("refill it with 30"), "Nothing is open yet")
+        _ = await session.tap(ChatAction(title: "Metformin", kind: .openMedicine(try metformin().id)))
+        XCTAssertTrue(session.answersWithoutModel("refill it with 30"))
+        XCTAssertFalse(session.answersWithoutModel("what's the weather"))
+    }
+
     func testTheInstructionsKeepRefillAndUpdateApart() {
         let text = SessionInstructions.text(now: TestClock.now, timeZone: TestClock.toronto, locale: TestClock.locale)
         XCTAssertTrue(text.contains("call refillMedicine, which ADDS them to what is left"), text)

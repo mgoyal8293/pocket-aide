@@ -50,6 +50,8 @@ enum SessionInstructions {
         taps the Yes button under the reply, so never say it was done. If the owner types "yes" \
         instead, tell them to tap the Yes button.
 
+        \(notesRule)
+
         \(followUpRule)
 
         \(medicineRule)
@@ -74,8 +76,18 @@ enum SessionInstructions {
         medicine tool's reply exactly as written, so reply only with: OK.
         """
 
+    /// When to use the notes tools. Notes answer questions about the past from what was saved.
+    static let notesRule = """
+        When the owner asks to keep a fact ("note: ...", "remember that ..."), call saveNote once \
+        with their words exactly as written. When they ask about something in the past ("when did \
+        I last ...", "what was ... last month", "did we pay ..."), call findNotes with what they \
+        asked about and, separately, the time words they used. When they ask to delete a note, call \
+        deleteNote. The owner sees each notes tool's reply exactly as it was built, so reply only \
+        with: OK. Never answer a question about the past from your own knowledge.
+        """
+
     /// What Aide can do today, named when it is asked for something it cannot do yet.
-    static let capabilities = "create a reminder; list your reminders for today, tomorrow, a date, overdue ones, or the next few days; delete or move a reminder once you tap Yes; and keep your medicines: list them, refill, update quantity, change dosage, add and remove"
+    static let capabilities = "create a reminder; list your reminders for today, tomorrow, a date, overdue ones, or the next few days; delete or move a reminder once you tap Yes; save notes and answer questions from them, such as when you last bought oil; and keep your medicines: list them, refill, update quantity, change dosage, add and remove"
 
     /// The rule that stops the model answering from nothing.
     static let neverClaimRule = """

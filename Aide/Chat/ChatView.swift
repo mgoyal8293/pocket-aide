@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// The app's single screen. While the chat is empty the message box sits in the middle under a
 /// greeting; after the first message it moves to the bottom and the conversation scrolls above it.
@@ -9,6 +10,8 @@ struct ChatView: View {
     @State private var speech = SpeechInput()
     /// What was typed before the mic was tapped; heard words follow it in the box.
     @State private var typedBeforeListening = ""
+    @State private var selfTest: SelfTestRunner?
+    @State private var choosingExportFolder = false
 
     private static let typingID = "typing"
 
@@ -30,8 +33,24 @@ struct ChatView: View {
             .background(Theme.background.ignoresSafeArea())
             .safeAreaInset(edge: .top, spacing: 0) {
                 VStack(spacing: 0) {
+                    if let banner = model.expiryBanner {
+                        Text(banner)
+                            .font(.caption)
+                            .foregroundStyle(Theme.textPrimary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 4)
+                            .background(Theme.noticeBackground)
+                            .accessibilityLabel(banner)
+                    }
                     if let notice = model.availabilityNotice {
-                        topNotice(notice)
+                        Text(notice)
+                            .font(.footnote)
+                            .foregroundStyle(Theme.textPrimary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            .background(Theme.noticeBackground)
                     }
                     if let lowStock = model.lowStockNotice {
                         topNotice(lowStock)
@@ -50,15 +69,26 @@ struct ChatView: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     newConversationButton
                 }
+                ToolbarItem(placement: .topBarTrailing) {
+                    moreMenu
+                }
+            }
+            .sheet(item: $selfTest) { runner in
+                SelfTestView(runner: runner)
+            }
+            .fileImporter(isPresented: $choosingExportFolder, allowedContentTypes: [.folder]) { result in
+                if case .success(let url) = result {
+                    model.chooseExportFolder(url)
+                }
             }
         }
         .tint(Theme.accent)
         .task {
-            await model.appBecameActive()
+            model.becameActive()
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
-                Task { await model.appBecameActive() }
+                model.becameActive()
             } else if speech.isListening {
                 speech.stop()
             }
@@ -93,6 +123,8 @@ struct ChatView: View {
                             Task { await model.answer(messageID: message.id, yes: yes) }
                         }, onAction: { action in
                             Task { await model.tap(action) }
+                        }, onUndo: {
+                            model.undo(messageID: message.id)
                         })
                         .id(message.id)
                     }
@@ -252,6 +284,32 @@ struct ChatView: View {
         .accessibilityLabel("New conversation")
     }
 
+    /// Self-test, and the notes copy to Files.
+    private var moreMenu: some View {
+        Menu {
+            Button {
+                selfTest = model.makeSelfTest()
+            } label: {
+                Label("Self-test", systemImage: "checkmark.seal")
+            }
+            Button {
+                model.exportNotesNow()
+            } label: {
+                Label("Copy notes to Files now", systemImage: "square.and.arrow.down")
+            }
+            Button {
+                choosingExportFolder = true
+            } label: {
+                Label("Choose folder for notes copy", systemImage: "folder")
+            }
+        } label: {
+            Image(systemName: "ellipsis.circle")
+                .foregroundStyle(Theme.accent)
+        }
+        .disabled(model.isResponding)
+        .accessibilityLabel("More: self-test and notes copy")
+    }
+
     private func draftChanged(_ text: String) {
         guard !speech.isListening else { return }
         // Return in the growing box adds a line break at the end; it sends instead, as before.
@@ -314,6 +372,7 @@ private struct MessageRow: View {
     let canAnswer: Bool
     let onAnswer: (Bool) -> Void
     let onAction: (ChatAction) -> Void
+    let onUndo: () -> Void
 
     var body: some View {
         switch message.role {
@@ -333,6 +392,9 @@ private struct MessageRow: View {
                 }
                 if !message.actions.isEmpty {
                     ActionButtons(actions: message.actions, enabled: canAnswer, onAction: onAction)
+                }
+                if !message.sharedNotes.isEmpty || message.undo != nil {
+                    NoteButtons(notes: message.sharedNotes, undo: message.undo, enabled: canAnswer, onUndo: onUndo)
                 }
             }
         case .notice:
@@ -419,5 +481,39 @@ private struct ActionButtons: View {
                 .controlSize(.small)
                 .lineLimit(1)
         }
+    }
+}
+
+/// Under a reply that shows notes: a Share button per note, which opens the system share sheet
+/// (Apple Notes is one of its targets), and Undo under a note just saved.
+private struct NoteButtons: View {
+    let notes: [SharedNote]
+    let undo: ChatMessage.Undo?
+    let enabled: Bool
+    let onUndo: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(notes) { note in
+                ShareLink(item: note.text, subject: Text("Note")) {
+                    Label(notes.count == 1 ? "Share note" : note.label, systemImage: "square.and.arrow.up")
+                        .font(.footnote.weight(.medium))
+                }
+                .buttonStyle(.bordered)
+            }
+            if let undo {
+                if undo.used {
+                    Text("You chose Undo")
+                        .font(.footnote)
+                        .foregroundStyle(Theme.textSecondary)
+                } else {
+                    Button("Undo", action: onUndo)
+                        .font(.footnote.weight(.medium))
+                        .buttonStyle(.bordered)
+                        .disabled(!enabled)
+                }
+            }
+        }
+        .padding(.leading, 4)
     }
 }

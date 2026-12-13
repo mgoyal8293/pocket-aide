@@ -104,6 +104,7 @@ final class CreateReminderToolTests: XCTestCase {
         let names = ToolRegistry.tools(dependencies).map { $0.name }
         XCTAssertEqual(names, [
             "createReminder", "listReminders", "deleteReminder", "moveReminder",
+            "saveNote", "findNotes", "deleteNote",
             "showMedicines", "refillMedicine", "updateMedicineQuantity", "changeMedicineDosage",
             "addMedicine", "removeMedicine",
         ])

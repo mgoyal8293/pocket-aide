@@ -42,6 +42,37 @@ over the old one).
   on-device model's small memory. Say *"new topic"* or *"start over"*, or tap the pencil button at
   the top right, to start a new conversation; after 3 hours without a message, it starts a new one
   by itself.
+- **Notes - save a fact, ask about it later.** Say or type *"note: paid gas bill 1250 on the 3rd"*,
+  *"note bought engine oil"* or *"remember that the plumber is Ravi"*. Friday keeps your words exactly
+  as you gave them, with the day they are about: the day your words name, read backwards (*"on the
+  3rd"* is the most recent 3rd, *"last Tuesday"* the Tuesday just gone, *"last month"* the whole of
+  last month, *"3 days ago"*, *"yesterday"*, *"in November"*), or else the day you saved it. A date
+  still to come or one that does not exist (*"tomorrow"*, *"31 June"*) is not used, and the reply
+  says so. Then ask *"when did I last buy oil?"* - Friday answers with the most recent matching
+  note's date and quotes it, with any earlier ones under it - or *"what was the electricity
+  consumption last month?"*, answered from the notes in that month. Every date and amount in an
+  answer is copied from the saved note and checked in code; if no note matches, Friday says so and
+  does not guess. *"When was that?"* after an answer gives that note's date again. Each note shown
+  has a **Share** button that opens the share sheet, so you can send it to Apple Notes (Friday never
+  opens the Notes app itself). A note just saved has **Undo**; *"delete the gas bill note"* asks
+  first and deletes only on **Yes**. Notes live only on the iPhone, in Friday's own storage.
+- **A weekly copy of your notes.** Once a week, when Friday comes to the front, every note is copied
+  into a plain text file (*Friday notes 2026-12-14.txt*) in **Files > On My iPhone > Friday**, so
+  nothing is lost if a 7-day refresh is missed. Say *"export my notes"*, or use **Copy notes to
+  Files now** in the **...** menu at the top right, for a copy at once; **Choose folder for notes
+  copy** in the same menu picks another folder once.
+- **Quick commands.** *"Remind me to X at 6pm"* (also *tomorrow*, *tonight*, *on Friday*),
+  *"note: ..."*, *"show today's reminders"*, *"when did I last ..."* and *"export my notes"* are
+  read by the app's own code first, which is far quicker than the on-device model; anything the code
+  cannot read completely goes to the model as before. These also work while Apple Intelligence is
+  unavailable.
+- **Self-test.** **...** > **Self-test** at the top right checks this build on the phone: whether
+  the on-device model is available and its context size, a timed sample reminder read both by code
+  and by the model (and the time the quick path saves), a sample note saved, asked about and deleted
+  (never touching your own notes), when the 7-day signature runs out, and the last notes copy. It
+  exists because the model cannot run in the GitHub build.
+- **Refresh reminder.** From day 5 after installing or refreshing in AltStore, a thin line at the top
+  says how many days are left before Friday needs a refresh.
 - **Medicines.** Say *"medicines"*, *"medicine list"* or *"refill"* and Friday lists your
   medicines with the days each has left, soonest to run out first. Tap one (or name it) to see its
   quantity, daily dosage and days left, with three buttons:
@@ -61,8 +92,8 @@ over the old one).
   change the dosage. The first time you add a medicine, Friday says why and iOS asks whether it may
   send notifications; if you say no, the line at the top of the screen still tells you when you open
   Friday, for example *"Metformin runs out in 8 days."*
-- **Plain questions** get a plain, short answer. Anything Aide has no tool for yet (notes,
-  contacts, mail, news and so on) gets "I can't do that yet" and a list of what it can do.
+- **Plain questions** get a plain, short answer. Anything Friday has no tool for yet (contacts,
+  mail, news and so on) gets "I can't do that yet" and a list of what it can do.
 - The first time you ask for or about a reminder, iOS asks whether the app may use Reminders. If you say no,
   it tells you so and where to turn it on: **Settings > Privacy & Security > Reminders > Friday**.
 - If Apple Intelligence is off, still downloading its model, or not supported on the phone, Aide
@@ -188,9 +219,11 @@ Code layout:
 
 | Folder | What is in it |
 |---|---|
-| `Aide/App` | App entry point |
+| `Aide/App` | App entry point, settings, the AltStore refresh countdown |
 | `Aide/Chat` | The chat screen and its view model |
-| `Aide/Model` | The on-device model session, its instructions, availability messages |
+| `Aide/Model` | The on-device model session, its instructions, availability messages, the quick-command parser and the tool router |
+| `Aide/Notes` | Notes: the store (a JSON file in Application Support), the backwards date reader, matching, answers, the weekly copy |
+| `Aide/SelfTest` | The on-phone self-test screen |
 | `Aide/Tools` | One file per tool, and `ToolRegistry.swift`, the one place tools are registered |
 | `Aide/Reminders` | Due-date checks and the EventKit reminder store |
 | `Aide/Medicines` | The medicine planner: its arithmetic (`MedicineMaths`), the store on the phone, the conversation and the refill notifications |

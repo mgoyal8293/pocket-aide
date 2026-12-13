@@ -366,6 +366,15 @@ struct MedicineDesk {
         return nil
     }
 
+    /// Whether `direct` would answer this without the model, so it works with the model off.
+    func answersInCode(_ text: String) -> Bool {
+        if state.prompt != nil || MedicineWords.isListRequest(text) {
+            return true
+        }
+        return state.focus != nil
+            && (MedicineWords.refillAmount(text) != nil || MedicineWords.updatedQuantity(text) != nil)
+    }
+
     private func answer(_ prompt: MedicinePrompt, with text: String) async -> MedicineOutput? {
         if case .add(name: nil, quantity: let quantity, answered: let answered) = prompt {
             // A name is a few words. Anything else ("medicines", "remind me to call the pharmacy")

@@ -20,20 +20,58 @@ enum ToolRegistry {
         /// The medicine last talked about, the question waiting for an answer, the removal
         /// waiting for Yes.
         var medicineState = MedicineConversationState()
+        /// Where notes are kept on the phone.
+        var noteStore: any NoteStore = MemoryNoteStore()
+        /// The note last shown, the notes shown this turn and the note delete waiting for Yes.
+        var noteState = NoteConversationState()
+        /// The weekly copy of the notes to Files, and "export my notes". Nil in tests that do not
+        /// need it.
+        var notesExporter: NotesExporter?
 
         static func live() -> Dependencies {
-            Dependencies(
+            let notes = FileNoteStore.live()
+            return Dependencies(
                 reminderStore: EventKitReminderStore(),
                 calendar: .autoupdatingCurrent,
                 locale: .autoupdatingCurrent,
                 now: { Date() },
                 medicineStore: FileMedicineStore(),
-                medicineNotifier: LocalMedicineNotifier()
+                medicineNotifier: LocalMedicineNotifier(),
+                noteStore: notes,
+                notesExporter: NotesExporter(store: notes)
             )
+        }
+
+        var noteBook: NoteBook {
+            NoteBook(store: noteStore, calendar: calendar, locale: locale, now: now)
         }
     }
 
-    static func tools(_ dependencies: Dependencies) -> [any Tool] {
+    /// Every tool, or only those for the domains a message was routed to (`ToolRouter`).
+    static func tools(_ dependencies: Dependencies, domains: Set<ToolDomain> = ToolDomain.all) -> [any Tool] {
+        var tools: [any Tool] = []
+        if domains.contains(.reminders) {
+            tools += reminderTools(dependencies)
+        }
+        if domains.contains(.notes) {
+            tools += noteTools(dependencies)
+        }
+        if domains.contains(.medicines) {
+            tools += medicineTools(dependencies)
+        }
+        return tools
+    }
+
+    static func noteTools(_ dependencies: Dependencies) -> [any Tool] {
+        let book = dependencies.noteBook
+        return [
+            SaveNoteTool(book: book, state: dependencies.noteState, board: dependencies.replyBoard),
+            FindNotesTool(book: book, state: dependencies.noteState, board: dependencies.replyBoard),
+            DeleteNoteTool(book: book, state: dependencies.noteState, board: dependencies.replyBoard),
+        ]
+    }
+
+    static func reminderTools(_ dependencies: Dependencies) -> [any Tool] {
         [
             CreateReminderTool(
                 store: dependencies.reminderStore,
@@ -67,6 +105,11 @@ enum ToolRegistry {
                 now: dependencies.now,
                 board: dependencies.replyBoard
             ),
+        ]
+    }
+
+    static func medicineTools(_ dependencies: Dependencies) -> [any Tool] {
+        [
             ShowMedicinesTool(desk: medicines(dependencies), board: dependencies.replyBoard),
             RefillMedicineTool(desk: medicines(dependencies), board: dependencies.replyBoard),
             UpdateMedicineQuantityTool(desk: medicines(dependencies), board: dependencies.replyBoard),
@@ -86,6 +129,11 @@ enum ToolRegistry {
             locale: dependencies.locale,
             now: dependencies.now
         )
+    }
+
+    /// Carries out a note delete the owner confirmed with Yes, and Undo on a saved note.
+    static func noteChanges(_ dependencies: Dependencies) -> NoteChanges {
+        NoteChanges(book: dependencies.noteBook, state: dependencies.noteState)
     }
 
     /// Carries out a delete or move the owner confirmed with Yes.
