@@ -10,6 +10,8 @@ final class ChatViewModel {
     var draft = ""
     private(set) var isResponding = false
     private(set) var availabilityNotice: String?
+    /// From day 5 of AltStore's 7 days: how many are left before a refresh is needed.
+    private(set) var expiryBanner: String?
 
     @ObservationIgnored private let session: AideSession
     @ObservationIgnored let preferences: Preferences
@@ -36,6 +38,52 @@ final class ChatViewModel {
     /// Reads the model's availability and sets the one-line notice shown above the chat.
     func refreshAvailability() {
         availabilityNotice = ModelStatus(SystemLanguageModel.default.availability).notice
+    }
+
+    /// The app came to the front: the notices are read again and, once a week, the notes are
+    /// copied to Files.
+    func becameActive() {
+        refreshAvailability()
+        let dependencies = session.dependencies
+        let now = dependencies.now()
+        expiryBanner = RefreshExpiry.banner(RefreshExpiry.current(), now: now)
+        dependencies.notesExporter?.exportIfDue(now: now, calendar: dependencies.calendar, locale: dependencies.locale)
+    }
+
+    /// What the self-test screen runs against.
+    func makeSelfTest() -> SelfTestRunner {
+        SelfTestRunner(dependencies: session.dependencies)
+    }
+
+    /// The top bar's "Copy notes to Files now".
+    func exportNotesNow() {
+        let dependencies = session.dependencies
+        guard let exporter = dependencies.notesExporter else { return }
+        let text = NotesExporter.reply(exporter.export(now: dependencies.now(), calendar: dependencies.calendar, locale: dependencies.locale))
+        messages.append(ChatMessage(role: .notice, text: text))
+    }
+
+    /// The owner picked a folder in Files for the notes copies.
+    func chooseExportFolder(_ url: URL) {
+        guard let exporter = session.dependencies.notesExporter else { return }
+        do {
+            try exporter.setFolder(url)
+            messages.append(ChatMessage(role: .notice, text: "Notes will be copied to \(exporter.placeName) every week."))
+        } catch {
+            messages.append(ChatMessage(role: .notice, text: "That folder can't be used (\(error.localizedDescription)). Notes are still copied to Files > On My iPhone > Friday."))
+        }
+    }
+
+    /// The owner tapped Undo under a saved note.
+    func undo(messageID: UUID) {
+        guard !isResponding,
+              let index = messages.firstIndex(where: { $0.id == messageID }),
+              let undo = messages[index].undo, !undo.used
+        else { return }
+        messages[index].undo?.used = true
+        let text = session.undoNote(undo.noteID)
+        messages.append(ChatMessage(role: .aide, text: text))
+        speakIfOn(text)
     }
 
     /// Listening stopped: what was heard is sent as the owner's message. Nothing heard, nothing sent.
@@ -68,7 +116,9 @@ final class ChatViewModel {
         messages.append(ChatMessage(role: .owner, text: text))
 
         refreshAvailability()
-        if let notice = availabilityNotice {
+        // The fast path's commands - a note, a reminder at a time, today's reminders - work
+        // without the model, so they are answered even while it is unavailable.
+        if let notice = availabilityNotice, !session.answersWithoutModel(text) {
             messages.append(ChatMessage(role: .notice, text: notice))
             return
         }
@@ -91,7 +141,9 @@ final class ChatViewModel {
         messages.append(ChatMessage(
             role: .aide,
             text: reply.text,
-            confirmation: reply.confirmation.map { ChatMessage.Confirmation(changeID: $0) }
+            confirmation: reply.confirmation.map { ChatMessage.Confirmation(changeID: $0) },
+            sharedNotes: reply.sharedNotes,
+            undo: reply.undoNote.map { ChatMessage.Undo(noteID: $0) }
         ))
         speakIfOn(reply.text)
     }

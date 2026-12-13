@@ -22,10 +22,32 @@ struct ChatMessage: Identifiable, Equatable {
         var state: State = .waiting
     }
 
+    /// Undo under a reply that saved a note.
+    struct Undo: Equatable {
+        let noteID: UUID
+        var used = false
+    }
+
     let id = UUID()
     let role: Role
     let text: String
     var confirmation: Confirmation?
+    /// Notes shown in the reply, each with a Share button.
+    var sharedNotes: [SharedNote] = []
+    var undo: Undo?
+}
+
+/// A note as a reply shows it: what the Share button hands to the share sheet, and its label.
+struct SharedNote: Identifiable, Equatable, Sendable {
+    let id: UUID
+    let text: String
+    let label: String
+
+    init(_ note: Note, locale: Locale) {
+        id = note.id
+        text = NoteReply.shareText(note, locale: locale)
+        label = "Share note from " + NoteDateText.short(note.when, locale: locale)
+    }
 }
 
 /// A reply from Friday: its text, the change waiting for Yes when it asks for one, and whether
@@ -34,4 +56,8 @@ struct AideReply: Equatable, Sendable {
     var text: String
     var confirmation: UUID?
     var startedFresh = false
+    /// Notes the reply shows, for their Share buttons.
+    var sharedNotes: [SharedNote] = []
+    /// The note the reply saved, for its Undo button.
+    var undoNote: UUID?
 }
