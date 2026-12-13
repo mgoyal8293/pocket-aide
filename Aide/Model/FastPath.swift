@@ -121,15 +121,22 @@ enum FastPath {
             for split in 1..<max(body.count, 1) {
                 let title = body[..<split].joined(separator: " ")
                 let when = body[split...].map { $0.lowercased() }
-                if let due = WhenWords.read(Array(when), now: now, calendar: calendar) {
+                switch WhenWords.reading(Array(when), now: now, calendar: calendar) {
+                case .due(let due):
                     return clean(title).map { .remind(title: $0, due: due) }
+                case .uncertain:
+                    // Read completely but unclear ("on Monday" on a Monday): a shorter time
+                    // clause must not win instead - the model decides.
+                    return nil
+                case .unreadable:
+                    continue
                 }
             }
             return nil
         }
         // remind me WHEN to TITLE
         guard let to = restLower.firstIndex(of: "to"), to > 0, to < rest.count - 1,
-              let due = WhenWords.read(Array(restLower[..<to]), now: now, calendar: calendar)
+              case .due(let due) = WhenWords.reading(Array(restLower[..<to]), now: now, calendar: calendar)
         else { return nil }
         return clean(rest[(to + 1)...].joined(separator: " ")).map { .remind(title: $0, due: due) }
     }
@@ -162,11 +169,24 @@ enum FastPath {
 /// "on Friday at 18:00", "tonight", "today at noon" - turned into the local due text the
 /// reminder tool takes. Anything else, or anything uncertain, is nil and goes to the model.
 enum WhenWords {
+    enum Reading: Equatable {
+        case due(String)
+        /// Every word was read, but the day is unclear; the model decides.
+        case uncertain
+        /// Not day and time words.
+        case unreadable
+    }
+
     private static let weekdays = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"]
 
     static func read(_ raw: [String], now: Date, calendar: Calendar) -> String? {
+        if case .due(let due) = reading(raw, now: now, calendar: calendar) { return due }
+        return nil
+    }
+
+    static func reading(_ raw: [String], now: Date, calendar: Calendar) -> Reading {
         var words = raw.map { $0.trimmingCharacters(in: CharacterSet(charactersIn: ".,!?")) }.filter { !$0.isEmpty }
-        guard !words.isEmpty else { return nil }
+        guard !words.isEmpty else { return .unreadable }
 
         var dayOffset: Int?
         var weekday: Int?
@@ -177,21 +197,21 @@ enum WhenWords {
             let word = words.removeFirst()
             switch word {
             case "today":
-                guard dayOffset == nil, weekday == nil else { return nil }
+                guard dayOffset == nil, weekday == nil else { return .unreadable }
                 dayOffset = 0
             case "tonight":
-                guard dayOffset == nil, weekday == nil else { return nil }
+                guard dayOffset == nil, weekday == nil else { return .unreadable }
                 dayOffset = 0
                 tonight = true
             case "tomorrow":
-                guard dayOffset == nil, weekday == nil else { return nil }
+                guard dayOffset == nil, weekday == nil else { return .unreadable }
                 dayOffset = 1
             case "on":
-                guard let next = words.first, let index = weekdays.firstIndex(of: next), weekday == nil, dayOffset == nil else { return nil }
+                guard let next = words.first, let index = weekdays.firstIndex(of: next), weekday == nil, dayOffset == nil else { return .unreadable }
                 words.removeFirst()
                 weekday = index + 1
             case "at":
-                guard time == nil, !words.isEmpty else { return nil }
+                guard time == nil, !words.isEmpty else { return .unreadable }
                 var candidate = words.removeFirst()
                 if let next = words.first, next == "am" || next == "pm" {
                     candidate += words.removeFirst()
@@ -199,16 +219,16 @@ enum WhenWords {
                 if candidate == "noon" {
                     time = (12, 0)
                 } else if candidate == "midnight" {
-                    return nil
+                    return .unreadable
                 } else {
-                    guard let parsed = ReminderMatcher.parseTime(candidate) else { return nil }
+                    guard let parsed = ReminderMatcher.parseTime(candidate) else { return .unreadable }
                     time = parsed
                 }
             default:
                 if let index = weekdays.firstIndex(of: word), weekday == nil, dayOffset == nil {
                     weekday = index + 1
                 } else {
-                    return nil
+                    return .unreadable
                 }
             }
         }
@@ -218,7 +238,7 @@ enum WhenWords {
         }
         if let chosen = time, tonight, chosen.hour < 12 {
             time = (chosen.hour + 12, chosen.minute) // "tonight at 9:30" is evening, as said
-            if chosen.hour == 0 { return nil }
+            if chosen.hour == 0 { return .unreadable }
         }
 
         let today = calendar.startOfDay(for: now)
@@ -229,13 +249,13 @@ enum WhenWords {
             let current = calendar.component(.weekday, from: today)
             let ahead = (weekday - current + 7) % 7
             // Today's own weekday name is unclear (today, or a week on?) - the model decides.
-            guard ahead > 0 else { return nil }
+            guard ahead > 0 else { return .uncertain }
             day = calendar.date(byAdding: .day, value: ahead, to: today)!
         } else {
             // A time alone means today, but only while it is still to come.
-            guard let time else { return nil }
+            guard let time else { return .unreadable }
             guard let at = calendar.date(bySettingHour: time.hour, minute: time.minute, second: 0, of: today), at > now else {
-                return nil
+                return .uncertain
             }
             day = today
         }
@@ -245,6 +265,6 @@ enum WhenWords {
         if let time {
             due += String(format: "T%02d:%02d", time.hour, time.minute)
         }
-        return due
+        return .due(due)
     }
 }
