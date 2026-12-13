@@ -83,7 +83,7 @@ final class AideSession {
             return false
         }
         if command == .whenWasThat {
-            return notes.focus != nil
+            return notes.noteJustShown != nil
         }
         return true
     }
@@ -100,7 +100,8 @@ final class AideSession {
         case .lastTime(let subject):
             return FindNotesTool(book: book, state: notes, board: dependencies.replyBoard).perform(subject: subject, period: nil)
         case .whenWasThat:
-            guard let note = notes.focus else { return nil }
+            // Only straight after a reply that showed a note; otherwise "that" may be a reminder.
+            guard let note = notes.noteJustShown else { return nil }
             notes.show([note])
             return NoteReply.whenWasThat(note, book: book)
         case .exportNotes:
@@ -129,6 +130,7 @@ final class AideSession {
     func undoNote(_ id: UUID) -> String {
         state.noteTap(at: dependencies.now())
         let text = ToolRegistry.noteChanges(dependencies).undo(id)
+        notes.moveOn()
         state.recordTurn(owner: "(tapped Undo)", reply: text)
         return text
     }
@@ -141,6 +143,7 @@ final class AideSession {
             text = noteText
         } else {
             text = await ToolRegistry.changes(dependencies).confirm(id)
+            notes.moveOn()
         }
         state.recordTurn(owner: "(tapped Yes)", reply: text)
         return text
@@ -150,6 +153,7 @@ final class AideSession {
     func cancel(_ id: UUID) -> String {
         state.noteTap(at: dependencies.now())
         let text = ToolRegistry.noteChanges(dependencies).cancel(id) ?? ToolRegistry.changes(dependencies).cancel(id)
+        notes.moveOn()
         state.recordTurn(owner: "(tapped Cancel)", reply: text)
         return text
     }
@@ -193,7 +197,7 @@ final class AideSession {
     /// A new session for this message, its instructions carrying the summary of the thread.
     private func freshSession(now: Date, message: String) -> LanguageModelSession {
         let summary = NoteSummary.adding(
-            notes.focus,
+            notes.noteJustShown,
             to: ConversationSummary.text(state, now: now, calendar: dependencies.calendar, locale: dependencies.locale),
             locale: dependencies.locale)
         let instructions = SessionInstructions.text(

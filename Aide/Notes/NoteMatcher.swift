@@ -86,11 +86,13 @@ enum NoteAmounts {
     private static let pattern =
         "(?<![\\w.,:/-])((?:[$\u{20B9}\u{20AC}\u{00A3}] ?)?\\d+(?:[.,]\\d+)*)(?![\\d:]|st\\b|nd\\b|rd\\b|th\\b| ?(?:am|pm)\\b)((?: ?(?:units?|kwh|litres?|liters?|ltrs?|kg|kgs|grams?|rs\\.?|rupees|dollars|cad|inr|%)\\b)?)"
 
-    static func amounts(in text: String, datePhrase: String?) -> [String] {
+    /// The amounts in `text`, leaving out anything inside `dateRange` - the note's date words, as
+    /// `NoteDateReader.locate` found them in this same text.
+    static func amounts(in text: String, excluding dateRange: Range<String.Index>?) -> [String] {
         var source = text
-        if let datePhrase, !datePhrase.isEmpty,
-           let range = source.range(of: datePhrase, options: .caseInsensitive) {
-            source.replaceSubrange(range, with: " ")
+        if let dateRange {
+            // Blanked to the same length, so what is left keeps its place and its spelling.
+            source.replaceSubrange(dateRange, with: String(repeating: " ", count: text[dateRange].count))
         }
         guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else { return [] }
         let whole = NSRange(source.startIndex..., in: source)

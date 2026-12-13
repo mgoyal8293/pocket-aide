@@ -47,38 +47,35 @@ enum NoteDateReader {
     /// Reads `text` as said on `today`. `firstWeekday` is the phone's first day of the week
     /// (1 is Sunday), for "last week".
     static func read(_ text: String, today: NoteDay, firstWeekday: Int = 1) -> NoteDateReading {
-        let lower = normalised(text)
+        locate(text, today: today, firstWeekday: firstWeekday).reading
+    }
+
+    /// What `read` finds, and where in `text` its date words are, so they can be told apart from
+    /// the rest of the note (an amount, say) by position rather than by searching for them again.
+    /// The phrase is the words exactly as written in `text`, commas and capitals included.
+    static func locate(_ text: String, today: NoteDay, firstWeekday: Int = 1) -> (reading: NoteDateReading, range: Range<String.Index>?) {
+        let lower = text.lowercased()
+        // Lowercasing keeps positions for any ordinal text; if it ever did not, the phrase is
+        // still given, only without a position.
+        let samePositions = lower.utf16.count == text.utf16.count
         for rule in rules {
             guard let match = firstMatch(rule.pattern, in: lower) else { continue }
-            let phrase = match.groups[0] ?? ""
-            guard let span = rule.resolve(match.groups, today, firstWeekday) else {
-                return .unusable(phrase: phrase)
+            let range = samePositions ? Range(match.range, in: text) : nil
+            let phrase = range.map { String(text[$0]) } ?? (match.groups[0] ?? "")
+            guard let span = rule.resolve(match.groups, today, firstWeekday), span.first <= today else {
+                return (.unusable(phrase: phrase), range)
             }
-            if span.first > today {
-                return .unusable(phrase: phrase)
-            }
-            return .span(span.ending(atMost: today), phrase: phrase)
+            return (.span(span.ending(atMost: today), phrase: phrase), range)
         }
-        return .none
+        return (.none, nil)
     }
 
     /// `text` without the date words `read` found, for matching what is left.
     static func removing(_ phrase: String?, from text: String) -> String {
-        guard let phrase, !phrase.isEmpty else { return text }
-        let lower = normalised(text)
-        guard let range = lower.range(of: phrase) else { return text }
-        var result = lower
+        guard let phrase, !phrase.isEmpty, let range = text.range(of: phrase, options: .caseInsensitive) else { return text }
+        var result = text
         result.replaceSubrange(range, with: " ")
         return result
-    }
-
-    static func normalised(_ text: String) -> String {
-        text.lowercased()
-            .replacingOccurrences(of: "\u{2019}", with: "'")
-            .replacingOccurrences(of: ",", with: " ")
-            .components(separatedBy: .whitespacesAndNewlines)
-            .filter { !$0.isEmpty }
-            .joined(separator: " ")
     }
 
     // MARK: Rules, most specific first
@@ -228,10 +225,14 @@ enum NoteDateReader {
     private struct Match {
         /// Group 0 is the whole match; a group that took no part is nil.
         let groups: [String?]
+        let range: NSRange
     }
 
+    /// Each space in a rule stands for any run of spaces and commas, so "December 3, 2026" and
+    /// "3  December" read like "december 3 2026" without the text being rewritten.
     private static func firstMatch(_ pattern: String, in text: String) -> Match? {
-        guard let regex = try? NSRegularExpression(pattern: pattern) else { return nil }
+        let spaced = pattern.replacingOccurrences(of: " ", with: "[\\s,]+")
+        guard let regex = try? NSRegularExpression(pattern: spaced) else { return nil }
         let whole = NSRange(text.startIndex..., in: text)
         guard let result = regex.firstMatch(in: text, range: whole) else { return nil }
         var groups: [String?] = []
@@ -243,6 +244,6 @@ enum NoteDateReader {
                 groups.append(nil)
             }
         }
-        return Match(groups: groups)
+        return Match(groups: groups, range: result.range)
     }
 }

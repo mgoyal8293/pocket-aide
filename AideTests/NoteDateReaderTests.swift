@@ -83,10 +83,19 @@ final class NoteDateReaderTests: XCTestCase {
     }
 
     func testImpossibleAndFutureDatesAreNotUsed() {
-        XCTAssertEqual(read("paid on 31 June 2026"), .unusable(phrase: "31 june 2026"))
+        XCTAssertEqual(read("paid on 31 June 2026"), .unusable(phrase: "31 June 2026"), "The words as he wrote them")
         XCTAssertEqual(read("paid on 2027-01-05"), .unusable(phrase: "2027-01-05"))
         XCTAssertEqual(read("pay the gas bill tomorrow"), .unusable(phrase: "tomorrow"))
         XCTAssertEqual(read("next week"), .unusable(phrase: "next week"))
+    }
+
+    func testDatesWithCommasAndCapitalsAreReadAndQuotedAsWritten() {
+        XCTAssertEqual(read("paid on December 3, 2026"), .span(NoteSpan(day: day(2026, 12, 3)), phrase: "December 3, 2026"))
+        XCTAssertEqual(read("paid on 3 December, 2025"), .span(NoteSpan(day: day(2025, 12, 3)), phrase: "3 December, 2025"))
+        XCTAssertEqual(read("Paid  Last Tuesday"), .span(NoteSpan(day: day(2026, 12, 8)), phrase: "Last Tuesday"))
+        let text = "paid 1250 on December 3, 2026"
+        let located = NoteDateReader.locate(text, today: today)
+        XCTAssertEqual(located.range.map { String(text[$0]) }, "December 3, 2026")
     }
 
     func testAPastDateWinsOverAFutureOneInTheSameWords() {

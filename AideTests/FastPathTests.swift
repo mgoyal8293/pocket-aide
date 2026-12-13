@@ -68,6 +68,7 @@ final class FastPathTests: XCTestCase {
         XCTAssertEqual(parse("when was the last time I changed the filter"), .lastTime(subject: "changed the filter"))
         XCTAssertEqual(parse("When was that?"), .whenWasThat)
         XCTAssertEqual(parse("what day was it again"), .whenWasThat)
+        XCTAssertNil(parse("when is it?"), "The present tense is about a reminder to come; the model answers it")
         XCTAssertEqual(parse("export my notes"), .exportNotes)
         XCTAssertEqual(parse("Back up my notes now"), .exportNotes)
         XCTAssertNil(parse("what's the weather like"))
@@ -77,7 +78,11 @@ final class FastPathTests: XCTestCase {
     // MARK: Routing what the fast path leaves
 
     func testTheRouterNarrowsOnlyWhenTheMessageIsPlainlyOneArea() {
-        XCTAssertEqual(ToolRouter.domains(for: "what was the electricity consumption last month"), [.notes])
+        XCTAssertEqual(ToolRouter.domains(for: "when did I last pay the gas bill"), [.notes])
+        XCTAssertEqual(ToolRouter.domains(for: "what was the electricity consumption last month"), ToolDomain.all,
+                       "A general question is not narrowed")
+        XCTAssertEqual(ToolRouter.domains(for: "did I already add the dentist?"), ToolDomain.all)
+        XCTAssertEqual(ToolRouter.domains(for: "what did I have on Friday?"), ToolDomain.all)
         XCTAssertEqual(ToolRouter.domains(for: "delete the gas bill note"), [.notes])
         XCTAssertEqual(ToolRouter.domains(for: "move the dentist one to 5pm"), [.reminders])
         XCTAssertEqual(ToolRouter.domains(for: "what's due on Friday"), [.reminders])

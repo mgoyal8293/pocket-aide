@@ -142,12 +142,6 @@ final class NotesExporter: @unchecked Sendable {
         defaults.removeObject(forKey: Keys.lastProblem)
     }
 
-    /// Goes back to On My iPhone > Friday.
-    func useDefaultFolder() {
-        defaults.removeObject(forKey: Keys.folderBookmark)
-        defaults.removeObject(forKey: Keys.lastProblem)
-    }
-
     private func pickedFolder() -> URL? {
         guard let data = defaults.data(forKey: Keys.folderBookmark) else { return nil }
         var stale = false

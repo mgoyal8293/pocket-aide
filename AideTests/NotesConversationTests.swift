@@ -58,6 +58,30 @@ final class NotesConversationTests: XCTestCase {
         XCTAssertEqual(followUp.text, "That note is dated Thursday, December 3, 2026\n\"paid gas bill 1250 on 3rd\"\nAmount in the note: 1250")
     }
 
+    func testAfterTheConversationMovesOnToAReminderThatIsNoLongerTheNote() async {
+        let aide = session()
+        _ = await aide.reply(to: "note bought engine oil")
+        XCTAssertNotNil(noteState.noteJustShown)
+        _ = await aide.reply(to: "remind me to call the plumber tomorrow at 7pm")
+
+        XCTAssertNil(noteState.noteJustShown, "The last reply was about a reminder")
+        XCTAssertFalse(aide.answersWithoutModel("when was that?"))
+        let fast = await aide.fastReply(to: "when was that?")
+        XCTAssertNil(fast, "Left to the model, which has the reminder in the running summary")
+        XCTAssertEqual(state.focus?.title, "call the plumber")
+        XCTAssertNil(NoteSummary.adding(noteState.noteJustShown, to: nil, locale: TestClock.locale))
+    }
+
+    func testAYesOnAReminderAlsoMovesOnFromTheNote() async throws {
+        let aide = session()
+        _ = await aide.reply(to: "note bought engine oil")
+        let dependencies = aide.dependencies
+        _ = await DeleteReminderTool(store: reminders, state: state, calendar: TestClock.calendar, locale: TestClock.locale,
+                                     now: { TestClock.now }, board: dependencies.replyBoard).perform(title: "groceries", time: nil)
+        _ = await aide.confirm(try XCTUnwrap(state.pending).id)
+        XCTAssertNil(noteState.noteJustShown)
+    }
+
     func testWhenWasThatWithNoNoteShownIsLeftToTheModel() async {
         let aide = session()
         XCTAssertFalse(aide.answersWithoutModel("when was that?"))
@@ -69,7 +93,7 @@ final class NotesConversationTests: XCTestCase {
         let aide = session()
         _ = await aide.reply(to: "note paid gas bill 1250 on 3rd")
         let summary = try XCTUnwrap(NoteSummary.adding(
-            noteState.focus,
+            noteState.noteJustShown,
             to: ConversationSummary.text(state, now: TestClock.now, calendar: TestClock.calendar, locale: TestClock.locale),
             locale: TestClock.locale))
         XCTAssertTrue(summary.contains("The note last shown (\"that\"): dated Thursday, December 3, 2026 - \"paid gas bill 1250 on 3rd\"."), summary)

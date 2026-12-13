@@ -117,15 +117,27 @@ struct NoteBook {
     // MARK: Citing a note
 
     /// A note as an answer quotes it: its words, its date and its amounts, each copied from the
-    /// saved note. `isFaithful` checks that in code before anything is shown.
+    /// note. Answers use `checkedCitation`, which checks this against the stored record.
     func citation(_ note: Note) -> NoteCitation {
-        let phrase = NoteDateReader.read(note.text, today: note.savedDay, firstWeekday: calendar.firstWeekday).phrase
+        let dateRange = NoteDateReader.locate(note.text, today: note.savedDay, firstWeekday: calendar.firstWeekday).range
         return NoteCitation(
             note: note,
             quote: note.text,
             dateLabel: NoteDateText.label(note.when, locale: locale),
-            amounts: NoteAmounts.amounts(in: note.text, datePhrase: phrase)
+            amounts: NoteAmounts.amounts(in: note.text, excluding: dateRange)
         )
+    }
+
+    /// The citation an answer shows. It is read back against the note as it is stored now and
+    /// checked (`NoteCitation.isFaithful`); when anything fails the check, the answer falls back
+    /// to the stored words and date alone, with no amounts.
+    func checkedCitation(_ note: Note) -> NoteCitation {
+        let stored = (try? store.all())?.first { $0.id == note.id } ?? note
+        let cited = citation(stored)
+        if cited.isFaithful(to: stored, locale: locale, firstWeekday: calendar.firstWeekday) {
+            return cited
+        }
+        return NoteCitation(note: stored, quote: stored.text, dateLabel: NoteDateText.label(stored.when, locale: locale), amounts: [])
     }
 }
 
@@ -136,17 +148,30 @@ struct NoteCitation: Equatable {
     let dateLabel: String
     let amounts: [String]
 
-    /// True when the quote is the note's words exactly, the date is the note's own date, and
-    /// every amount appears in the note as written.
-    func isFaithful(locale: Locale) -> Bool {
-        quote == note.text
-            && dateLabel == NoteDateText.label(note.when, locale: locale)
-            && amounts.allSatisfy { note.text.contains($0) }
-    }
-
-    /// The citation stripped to what is certainly right: the note's own words and date.
-    func plain(locale: Locale) -> NoteCitation {
-        NoteCitation(note: note, quote: note.text, dateLabel: NoteDateText.label(note.when, locale: locale), amounts: [])
+    /// Checks the citation against `stored`, the note as it is saved:
+    /// - the quote is the stored words exactly, and the date is the stored note's own date;
+    /// - every amount is written in the note somewhere outside its date words, and a bare number
+    ///   is not one of the numbers of the date shown (so "December 3, 2026" can never come back
+    ///   as the amounts 3 and 2026).
+    func isFaithful(to stored: Note, locale: Locale, firstWeekday: Int = 1) -> Bool {
+        let label = NoteDateText.label(stored.when, locale: locale)
+        guard note.id == stored.id, quote == stored.text, dateLabel == label else { return false }
+        let dateRange = NoteDateReader.locate(stored.text, today: stored.savedDay, firstWeekday: firstWeekday).range
+        let labelNumbers = Set(label.components(separatedBy: CharacterSet.decimalDigits.inverted).filter { !$0.isEmpty })
+        return amounts.allSatisfy { amount in
+            if amount.allSatisfy(\.isNumber), labelNumbers.contains(amount) {
+                return false
+            }
+            var from = stored.text.startIndex
+            while from < stored.text.endIndex, let found = stored.text.range(of: amount, range: from..<stored.text.endIndex) {
+                if let dateRange, found.overlaps(dateRange) {
+                    from = found.upperBound
+                    continue
+                }
+                return true
+            }
+            return false
+        }
     }
 }
 
@@ -177,7 +202,7 @@ enum NoteReply {
     static func answer(_ outcome: NoteBook.FindOutcome, book: NoteBook) -> (text: String, shown: [Note]) {
         switch outcome {
         case .latest(let note, let earlier, let total):
-            var lines = cited(book.citation(note), book: book, lead: "Last time:")
+            var lines = cited(note, book: book, lead: "Last time:")
             if !earlier.isEmpty {
                 lines.append(total > earlier.count + 1
                     ? "Earlier ones (\(total - 1) in all, newest first):"
@@ -191,7 +216,7 @@ enum NoteReply {
         case .inPeriod(let notes, let period, let subject):
             let periodLabel = NoteDateText.label(period, locale: book.locale)
             if notes.count == 1 {
-                let lines = cited(book.citation(notes[0]), book: book, lead: "One note from \(periodLabel), dated")
+                let lines = cited(notes[0], book: book, lead: "One note from \(periodLabel), dated")
                 return (lines.joined(separator: "\n"), notes)
             }
             let about = subject.isEmpty ? "" : " about \"\(subject)\""
@@ -223,12 +248,12 @@ enum NoteReply {
 
     /// "When was that?" about the note last shown.
     static func whenWasThat(_ note: Note, book: NoteBook) -> String {
-        cited(book.citation(note), book: book, lead: "That note is dated").joined(separator: "\n")
+        cited(note, book: book, lead: "That note is dated").joined(separator: "\n")
     }
 
     /// The date line, the quote, and the amounts, after checking each against the note.
-    private static func cited(_ raw: NoteCitation, book: NoteBook, lead: String) -> [String] {
-        let citation = raw.isFaithful(locale: book.locale) ? raw : raw.plain(locale: book.locale)
+    private static func cited(_ note: Note, book: NoteBook, lead: String) -> [String] {
+        let citation = book.checkedCitation(note)
         var lines = ["\(lead) \(citation.dateLabel)", "\"\(citation.quote)\""]
         if citation.note.about == nil {
             lines[0] += " (the day it was saved)"

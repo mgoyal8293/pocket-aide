@@ -12,9 +12,10 @@ enum ToolDomain: Hashable, Sendable {
 /// only the tools that message can need. It narrows only when the message plainly belongs to one
 /// area; anything unclear gets every tool, as before.
 enum ToolRouter {
+    /// Only words that plainly mean notes. A general question ("did I ...", "what was ...") is
+    /// not narrowed, so a reminder question worded that way keeps the reminder tools.
     private static let notesCues = [
-        "\\bnotes?\\b", "\\bremember that\\b", "\\bwhen did (?:i|we)\\b", "\\blast time\\b",
-        "\\bwhat (?:was|were)\\b", "\\bdid (?:i|we)\\b", "\\bhow (?:much|many)\\b",
+        "\\bnotes?\\b", "\\bremember that\\b", "\\bwhen did (?:i|we) last\\b", "\\blast time\\b",
     ]
     private static let remindersCues = [
         "\\bremind", "\\breminders?\\b", "\\bdue\\b", "\\boverdue\\b", "\\bmove\\b", "\\breschedule",

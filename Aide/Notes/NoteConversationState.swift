@@ -23,8 +23,25 @@ final class NoteConversationState: @unchecked Sendable {
     private var _savedThisTurn: Note?
     private var _pending: PendingNoteDelete?
     private var _offeredThisTurn: PendingNoteDelete?
+    /// Whether the last reply showed a note, so "that" can still mean it.
+    private var _lastReplyShowedNote = false
 
     init() {}
+
+    /// The note "when was that?" means: the note last shown, but only while the reply just
+    /// before showed it. Once the conversation has moved on - to a reminder, say - nil, and the
+    /// question is the model's to answer from the running summary.
+    var noteJustShown: Note? {
+        lock.lock(); defer { lock.unlock() }
+        return _lastReplyShowedNote ? _focus : nil
+    }
+
+    /// A reply that showed no note (a Yes or Cancel on a reminder, say): "that" no longer means
+    /// the note.
+    func moveOn() {
+        lock.lock(); defer { lock.unlock() }
+        _lastReplyShowedNote = false
+    }
 
     /// The note last shown on its own, or first in the last answer.
     var focus: Note? {
@@ -72,6 +89,7 @@ final class NoteConversationState: @unchecked Sendable {
     func takeTurn() -> (shown: [Note], saved: Note?, offered: PendingNoteDelete?) {
         lock.lock(); defer { lock.unlock() }
         let taken = (_shownThisTurn, _savedThisTurn, _offeredThisTurn)
+        _lastReplyShowedNote = !_shownThisTurn.isEmpty
         _shownThisTurn = []
         _savedThisTurn = nil
         _offeredThisTurn = nil
@@ -110,6 +128,7 @@ final class NoteConversationState: @unchecked Sendable {
         _savedThisTurn = nil
         _pending = nil
         _offeredThisTurn = nil
+        _lastReplyShowedNote = false
     }
 }
 
@@ -121,6 +140,8 @@ enum NoteSummary {
     }
 
     /// `summary` with the note-last-shown line added, or the line alone under the summary's heading.
+    /// `note` is `NoteConversationState.noteJustShown`, so the line is there only while the note
+    /// is what the conversation is on.
     static func adding(_ note: Note?, to summary: String?, locale: Locale) -> String? {
         guard let note else { return summary }
         let base = summary ?? "What has been said so far, kept by the app:"

@@ -218,26 +218,60 @@ final class NotesTests: XCTestCase {
 
     // MARK: Facts checked in code
 
-    func testACitationCopiesTheDateAndAmountsAndIsChecked() {
+    func testACitationCopiesTheDateAndAmountsAndIsCheckedAgainstTheStoredNote() {
         let note = save("paid gas bill 1250 on 3rd")
         let citation = book().citation(note)
         XCTAssertEqual(citation.dateLabel, "Thursday, December 3, 2026")
         XCTAssertEqual(citation.amounts, ["1250"])
-        XCTAssertTrue(citation.isFaithful(locale: TestClock.locale))
+        XCTAssertTrue(citation.isFaithful(to: note, locale: TestClock.locale))
 
         let wrongAmount = NoteCitation(note: note, quote: note.text, dateLabel: citation.dateLabel, amounts: ["1350"])
-        XCTAssertFalse(wrongAmount.isFaithful(locale: TestClock.locale))
+        XCTAssertFalse(wrongAmount.isFaithful(to: note, locale: TestClock.locale))
         let wrongDate = NoteCitation(note: note, quote: note.text, dateLabel: "Friday, December 4, 2026", amounts: [])
-        XCTAssertFalse(wrongDate.isFaithful(locale: TestClock.locale))
+        XCTAssertFalse(wrongDate.isFaithful(to: note, locale: TestClock.locale))
         let reworded = NoteCitation(note: note, quote: "gas bill paid", dateLabel: citation.dateLabel, amounts: [])
-        XCTAssertFalse(reworded.isFaithful(locale: TestClock.locale))
+        XCTAssertFalse(reworded.isFaithful(to: note, locale: TestClock.locale))
+        let dateAsAmount = NoteCitation(note: note, quote: note.text, dateLabel: citation.dateLabel, amounts: ["3"])
+        XCTAssertFalse(dateAsAmount.isFaithful(to: note, locale: TestClock.locale), "The 3 is the date's, not an amount")
+
+        // The stored note is what is checked: a citation of a note since changed fails.
+        let changed = Note(id: note.id, text: "paid gas bill 1350 on 3rd", savedAt: note.savedAt, savedDay: note.savedDay, about: note.about)
+        XCTAssertFalse(citation.isFaithful(to: changed, locale: TestClock.locale))
+    }
+
+    func testADateWrittenWithACommaIsNeverAnAmount() {
+        let note = save("paid gas bill 1250 on December 3, 2026")
+        XCTAssertEqual(note.about, NoteSpan(day: day(2026, 12, 3)))
+        XCTAssertEqual(book().citation(note).amounts, ["1250"])
+        let other = save("bought rice 5 kg on 3 December, 2025")
+        XCTAssertEqual(other.about, NoteSpan(day: day(2025, 12, 3)))
+        XCTAssertEqual(book().citation(other).amounts, ["5 kg"])
+
+        let reply = NoteReply.answer(book().find(subject: "gas bill", period: nil), book: book()).text
+        XCTAssertEqual(reply, "Last time: Thursday, December 3, 2026\n\"paid gas bill 1250 on December 3, 2026\"\nAmount in the note: 1250")
+    }
+
+    func testAFailedCheckFallsBackToTheStoredWordsAndDateAlone() {
+        let note = save("bought 3 kg rice on the 3rd")
+        // "3 kg" is written outside the date words, so it stands; a bare "3" would not.
+        XCTAssertEqual(book().checkedCitation(note).amounts, ["3 kg"])
+        let bare = save("bought 3 on the 3rd")
+        XCTAssertEqual(book().citation(bare).amounts, ["3"])
+        let checked = book().checkedCitation(bare)
+        XCTAssertEqual(checked.amounts, [], "A bare 3 beside the 3rd cannot be told from the date, so it is left out")
+        XCTAssertEqual(checked.quote, "bought 3 on the 3rd")
+        XCTAssertEqual(checked.dateLabel, "Thursday, December 3, 2026")
     }
 
     func testAmountsAreTheQuantitiesNotTheDatesOrTimes() {
-        XCTAssertEqual(NoteAmounts.amounts(in: "electricity 212 units last month", datePhrase: "last month"), ["212 units"])
-        XCTAssertEqual(NoteAmounts.amounts(in: "paid $40.50 for 5 litres on 2026-12-03", datePhrase: "2026-12-03"), ["$40.50", "5 litres"])
-        XCTAssertEqual(NoteAmounts.amounts(in: "called at 7pm on the 3rd", datePhrase: "the 3rd"), [])
-        XCTAssertEqual(NoteAmounts.amounts(in: "changed the filter 3 days ago", datePhrase: "3 days ago"), [])
+        func amounts(_ text: String) -> [String] {
+            NoteAmounts.amounts(in: text, excluding: NoteDateReader.locate(text, today: day(2026, 12, 14)).range)
+        }
+        XCTAssertEqual(amounts("electricity 212 units last month"), ["212 units"])
+        XCTAssertEqual(amounts("paid $40.50 for 5 litres on 2026-12-03"), ["$40.50", "5 litres"])
+        XCTAssertEqual(amounts("called at 7pm on the 3rd"), [])
+        XCTAssertEqual(amounts("changed the filter 3 days ago"), [])
+        XCTAssertEqual(amounts("paid 1,250 on Dec 3, 2026"), ["1,250"])
     }
 
     // MARK: Deleting

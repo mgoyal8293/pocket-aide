@@ -79,7 +79,7 @@ enum FastPath {
     ]
 
     private static let whenWasThatPatterns = [
-        "^(?:and )?(?:so )?(?:when|what day|which day|what date) (?:was|is) (?:that|it|this)(?: again)?$",
+        "^(?:and )?(?:so )?(?:when|what day|which day|what date) was (?:that|it|this)(?: again)?$",
         "^when did (?:i|we) do (?:that|it)$",
         "^when was that note$",
     ]
