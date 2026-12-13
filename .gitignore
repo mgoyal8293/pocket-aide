@@ -1,0 +1,15 @@
+# Generated from project.yml by XcodeGen - never committed
+*.xcodeproj/
+*.xcworkspace/
+
+# Build output
+build/
+DerivedData/
+*.ipa
+Payload/
+*.xcresult
+
+# macOS / editors
+.DS_Store
+xcuserdata/
+.vscode/

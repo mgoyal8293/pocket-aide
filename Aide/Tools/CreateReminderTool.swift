@@ -1,0 +1,83 @@
+import Foundation
+import FoundationModels
+
+/// Creates a reminder in the default Reminders list.
+///
+/// The model passes the due date as local wall-clock text; it is read in the phone's own time
+/// zone and checked before anything is written. A date in the past is sent back to the model so
+/// it asks the owner again instead of creating the reminder.
+struct CreateReminderTool: Tool {
+    let name = "createReminder"
+    let description = "Creates a reminder in the owner's Reminders app. Use it whenever the owner asks to be reminded of something."
+
+    @Generable
+    struct Arguments {
+        @Guide(description: "Short title for the reminder, for example: Pay the hydro bill")
+        var title: String
+
+        @Guide(description: "When it is due, in local time, as yyyy-MM-dd'T'HH:mm, or yyyy-MM-dd when no time was given. Leave empty when no date was given.")
+        var due: String?
+
+        @Guide(description: "Extra details the owner gave, if any")
+        var notes: String?
+    }
+
+    let store: any ReminderStore
+    let calendar: Calendar
+    let locale: Locale
+    let now: @Sendable () -> Date
+
+    func call(arguments: Arguments) async throws -> String {
+        try await perform(title: arguments.title, due: arguments.due, notes: arguments.notes)
+    }
+
+    /// The tool's work, apart from the model's argument type so it can be tested directly.
+    func perform(title rawTitle: String, due rawDue: String?, notes rawNotes: String?) async throws -> String {
+        let title = rawTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !title.isEmpty else {
+            return "Not created: the reminder has no title. Ask the owner what to remind them about."
+        }
+
+        var dueDate: DueDate?
+        if let rawDue, !rawDue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            let validator = DueDateValidator(calendar: calendar)
+            switch validator.check(rawDue, now: now()) {
+            case .valid(let due):
+                dueDate = due
+            case .inPast(let due):
+                let spelled = DueDateFormat.spelledOut(due, calendar: calendar, locale: locale)
+                return "Not created: \(spelled) is already in the past. Ask the owner for a date and time that is still to come."
+            case .unreadable:
+                return "Not created: the due date \"\(rawDue)\" could not be read. Call the tool again with the date as yyyy-MM-dd'T'HH:mm or yyyy-MM-dd."
+            }
+        }
+
+        let notes = rawNotes?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let draft = ReminderDraft(
+            title: title,
+            due: dueDate,
+            notes: (notes?.isEmpty ?? true) ? nil : notes
+        )
+
+        switch await store.requestAccess() {
+        case .granted:
+            break
+        case .denied:
+            return "Not created: Aide is not allowed to use Reminders. The owner can allow it in Settings > Privacy & Security > Reminders > Aide, choosing Full Access, and then ask again."
+        case .restricted:
+            return "Not created: access to Reminders is restricted on this iPhone, for example by Screen Time, so Aide cannot add reminders."
+        }
+
+        do {
+            try await store.save(draft)
+        } catch {
+            return "Not created: Reminders could not save it (\(error.localizedDescription))."
+        }
+
+        if let dueDate {
+            let spelled = DueDateFormat.spelledOut(dueDate, calendar: calendar, locale: locale)
+            return "Created the reminder \"\(title)\" in the default Reminders list, due \(spelled)."
+        }
+        return "Created the reminder \"\(title)\" in the default Reminders list, with no due date."
+    }
+}

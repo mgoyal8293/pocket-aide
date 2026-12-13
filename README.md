@@ -1,0 +1,144 @@
+# Aide (pocket-aide)
+
+Aide is one chat box on the iPhone. You type what you want and Apple's on-device model, through
+the Foundation Models framework, works it out on the phone. Nothing goes to a cloud service.
+
+## What it does today
+
+- **Reminders.** Type something like *"remind me to pay the hydro bill Friday at 6pm"*. Aide
+  creates the reminder in your default Reminders list and replies with the date and time spelled
+  out. Relative dates ("Friday", "tomorrow morning", "in 2 hours") are worked out in the phone's own
+  time zone. If the date has already passed, Aide asks you again instead of creating it.
+- **Plain questions** get a plain, short answer.
+- The first time you ask for a reminder, iOS asks whether Aide may use Reminders. If you say no,
+  Aide tells you so and where to turn it on: **Settings > Privacy & Security > Reminders > Aide**.
+- If Apple Intelligence is off, still downloading its model, or not supported on the phone, Aide
+  says so in one line at the top of the screen.
+
+Needs iOS 26 or later on an iPhone that supports Apple Intelligence (an iPhone 15 Pro or newer),
+with Apple Intelligence turned on.
+
+## Installing it on your iPhone (from a Windows PC)
+
+There is no App Store listing. You install Aide yourself with **AltStore**, using your own free
+Apple ID. You only do steps 1 to 4 once. Steps marked *(not confirmed)* could not be confirmed
+on AltStore's or Apple's own pages; follow them, but expect the wording on screen to differ slightly.
+
+### 1. On the Windows PC: install iTunes, iCloud and AltServer
+
+1. **iTunes.** Install iTunes for Windows. AltStore's troubleshooting guide says the Microsoft
+   Store versions of iTunes and iCloud cause problems and to use *"the latest versions directly
+   from Apple"*
+   ([AltStore troubleshooting](https://faq.altstore.io/altstore-classic/troubleshooting-guide)).
+   Apple's direct download is on
+   [Apple's iTunes for Windows page](https://support.apple.com/en-us/106372).
+   Note: AltStore's current Windows install page instead links the Microsoft Store version of
+   iTunes ([AltStore: install on Windows](https://faq.altstore.io/altstore-classic/how-to-install-altstore-windows)).
+   If the Apple download gives you trouble, use the one that page links.
+2. **iCloud** *(not confirmed)*. AltStore's Windows install page now says *"iCloud is no longer
+   required to install AltStore Classic on PC"*
+   ([AltStore: install on Windows](https://faq.altstore.io/altstore-classic/how-to-install-altstore-windows)).
+   Apple now offers iCloud for Windows only from the Microsoft Store
+   ([Apple: download iCloud for Windows](https://support.apple.com/en-us/103232)); a direct
+   download from Apple's website could not be found. Skip iCloud unless AltServer asks for it.
+3. **AltServer.** Download AltServer for Windows from AltStore's own site
+   ([AltStore: install on Windows](https://faq.altstore.io/altstore-classic/how-to-install-altstore-windows)),
+   unzip `AltInstaller.zip` and run `Setup.exe`. Then search the taskbar for **AltServer**, choose
+   **Run as administrator**, and allow private networks if Windows asks. A diamond-shaped AltStore
+   icon appears at the bottom right of the taskbar.
+
+### 2. Connect the iPhone and install AltStore
+
+Source for this whole step:
+[AltStore: install on Windows](https://faq.altstore.io/altstore-classic/how-to-install-altstore-windows).
+
+1. Connect the iPhone to the PC with a cable and unlock it. If the iPhone asks
+   **Trust This Computer?**, tap **Trust** and enter your passcode.
+2. Open iTunes and sign in with your Apple ID. In iTunes, select your iPhone and turn on
+   **Wi-Fi sync** (needed later for refreshing over Wi-Fi).
+3. Click the AltServer icon at the bottom right of the taskbar, choose **Install AltStore**, then
+   your iPhone.
+4. Enter your Apple ID email and password. AltStore says these are sent only to Apple.
+5. Wait for AltServer's notification that it finished. If AltStore does not appear on the Home
+   Screen, restart the iPhone.
+
+### 3. On the iPhone: trust your developer profile and turn on Developer Mode
+
+1. **Trust the profile.** Open **Settings > General > VPN & Device Management**, tap your Apple ID
+   under the developer apps, then tap **Trust** and confirm
+   ([Apple: trust a developer](https://support.apple.com/en-us/118254),
+   [AltStore: install on Windows](https://faq.altstore.io/altstore-classic/how-to-install-altstore-windows)).
+2. **Developer Mode.** Open **Settings > Privacy & Security > Developer Mode** and turn it on. Tap
+   **Restart**. After the restart, swipe up, tap **Enable** and enter your passcode
+   ([Apple: enabling Developer Mode](https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device),
+   [AltStore: install on Windows](https://faq.altstore.io/altstore-classic/how-to-install-altstore-windows)).
+
+### 4. Check Apple Intelligence is on
+
+Open **Settings > Apple Intelligence & Siri** and make sure **Apple Intelligence** is on. After you
+turn it on, the phone downloads its model; keep it on Wi-Fi and charging until it finishes
+([Apple: how to get Apple Intelligence](https://support.apple.com/en-us/121115),
+[Apple: turn on Apple Intelligence](https://support.apple.com/guide/iphone/aside/iph3212e4900/ios)).
+The Settings path is from Apple's support pages as found by search; the exact page text could not
+be read *(not confirmed)*. Aide tells you at the top of its screen if Apple Intelligence is off or
+still downloading.
+
+### 5. Download Aide and open it in AltStore
+
+1. On the iPhone, open **Safari** and go to the
+   [latest release](https://github.com/mgoyal8293/pocket-aide/releases/tag/latest). No GitHub
+   login is needed. Tap **pocket-aide.ipa** to download it (direct link:
+   `https://github.com/mgoyal8293/pocket-aide/releases/download/latest/pocket-aide.ipa`).
+2. Open **AltStore**, go to **My Apps**, tap **+** at the top, and pick `pocket-aide.ipa` from the
+   Downloads folder. AltStore signs it with your Apple ID and installs it. *(not confirmed: AltStore
+   says it "installs any .ipa file"
+   ([AltStore PAL vs Classic](https://faq.altstore.io/altstore-pal-v.-altstore-classic)), but no
+   AltStore page found describes the **+** button. AltServer on the PC also has a
+   **Sideload .ipa...** menu item, shown by holding **Shift** while clicking its icon.)*
+   AltServer must be running on the PC, on the same Wi-Fi, when you do this.
+3. **Aide** appears on the Home Screen. The first time you ask for a reminder, allow Reminders
+   access with **Full Access**.
+
+A free Apple ID can have only 3 sideloaded apps active at a time
+([AltStore: activating apps](https://faq.altstore.io/altstore-classic/activating-apps)).
+
+### 6. Every 7 days: refresh
+
+Apps installed with AltStore stop opening after 7 days unless they are refreshed
+([AltStore: getting started](https://faq.altstore.io/altstore-classic/your-altstore)).
+
+- Leave **AltServer running** on the PC (AltStore recommends starting it with the computer) and keep
+  the PC and iPhone on the **same Wi-Fi**. AltStore then refreshes in the background
+  ([AltStore: getting started](https://faq.altstore.io/altstore-classic/your-altstore),
+  [AltStore troubleshooting](https://faq.altstore.io/altstore-classic/troubleshooting-guide)).
+- To refresh manually, open AltStore > **My Apps** > **Refresh All**. Without Wi-Fi, plug the iPhone
+  into the PC with the cable and refresh.
+
+### Updating Aide
+
+Every change merged into `main` publishes a new `pocket-aide.ipa` on the same
+[latest release](https://github.com/mgoyal8293/pocket-aide/releases/tag/latest). Download it again
+and install it the same way as in step 5.
+
+## How it is built
+
+There is no Mac in this project. GitHub Actions builds everything on a macOS runner:
+
+- `project.yml` describes the Xcode project; CI generates `PocketAide.xcodeproj` from it with
+  [XcodeGen](https://github.com/yonaskolb/XcodeGen). The `.xcodeproj` is never committed.
+- On every push and pull request, CI builds the app, runs the unit tests on an iOS simulator, and
+  archives and packages an unsigned `pocket-aide.ipa` to prove it still packages.
+- On every push to `main`, CI also replaces `pocket-aide.ipa` on the `latest` release.
+
+Code layout:
+
+| Folder | What is in it |
+|---|---|
+| `Aide/App` | App entry point |
+| `Aide/Chat` | The chat screen and its view model |
+| `Aide/Model` | The on-device model session, its instructions, availability messages |
+| `Aide/Tools` | One file per tool, and `ToolRegistry.swift`, the one place tools are registered |
+| `Aide/Reminders` | Due-date checks and the EventKit reminder store |
+| `AideTests` | Unit tests (nothing in them needs the model) |
+
+To add a capability: add a tool file under `Aide/Tools` and one line in `ToolRegistry.swift`.
