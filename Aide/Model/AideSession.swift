@@ -88,11 +88,6 @@ final class AideSession {
         medicines.lowStockLine()
     }
 
-    /// On opening: every refill notice is scheduled again from the current stock.
-    func rescheduleMedicineNotices() async {
-        await medicines.rescheduleAll()
-    }
-
     /// Asks iOS for notifications, after the reply explaining why has been shown.
     func requestNotificationPermission() async {
         await medicines.requestNotificationPermission()

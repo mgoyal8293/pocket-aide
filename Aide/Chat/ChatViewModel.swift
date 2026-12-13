@@ -33,12 +33,11 @@ final class ChatViewModel {
         lowStockNotice = session.lowStockLine()
     }
 
-    /// Friday was opened: the low-stock line is read again and every refill notice rescheduled
-    /// from the current stock.
+    /// Friday was opened: the low-stock line is read again. Refill notices are not touched here;
+    /// they move only when the stock or dose changes, so opening the app never sends another one.
     func appBecameActive() async {
         refreshAvailability()
         refreshLowStock()
-        await session.rescheduleMedicineNotices()
     }
 
     /// The owner tapped a button under a reply. What was tapped shows as their message, and the

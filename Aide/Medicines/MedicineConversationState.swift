@@ -120,12 +120,6 @@ final class MedicineConversationState: @unchecked Sendable {
         return pending
     }
 
-    /// Whether this id is the removal waiting for Yes or Cancel.
-    func owns(_ id: UUID) -> Bool {
-        lock.lock(); defer { lock.unlock() }
-        return _pendingRemoval?.id == id
-    }
-
     /// A medicine tool's output this turn: its buttons and any Yes or notification question are
     /// kept for the chat. The text reaches the owner through the reply board.
     func noteTurn(_ output: MedicineOutput) {

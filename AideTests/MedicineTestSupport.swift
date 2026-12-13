@@ -7,7 +7,6 @@ final class FakeMedicineNotifier: MedicineNotifier, @unchecked Sendable {
     private var _permission: NotificationPermission
     private let grants: Bool
     private var _scheduled: [UUID: RefillNotice] = [:]
-    private var _scheduleCount = 0
     private var _cancelled: [UUID] = []
     private var _requests = 0
 
@@ -20,11 +19,6 @@ final class FakeMedicineNotifier: MedicineNotifier, @unchecked Sendable {
     var scheduled: [UUID: RefillNotice] {
         lock.lock(); defer { lock.unlock() }
         return _scheduled
-    }
-
-    var scheduleCount: Int {
-        lock.lock(); defer { lock.unlock() }
-        return _scheduleCount
     }
 
     var cancelled: [UUID] {
@@ -51,7 +45,6 @@ final class FakeMedicineNotifier: MedicineNotifier, @unchecked Sendable {
 
     func schedule(_ notice: RefillNotice) async {
         lock.lock(); defer { lock.unlock() }
-        _scheduleCount += 1
         _scheduled[notice.medicineID] = notice
     }
 

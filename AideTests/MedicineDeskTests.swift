@@ -211,6 +211,21 @@ final class MedicineDeskTests: XCTestCase {
         XCTAssertEqual(medicine.quantitySetOn, TestClock.date(2026, 12, 14))
     }
 
+    func testAChangeOfMindWhileAskedForANameIsNotTakenAsTheName() async throws {
+        let store = metforminStore()
+        let desk = makeDesk(store)
+        _ = await desk.add(name: nil, quantity: nil, slots: [nil, nil, nil, nil])
+        let listed = await desk.direct("medicines")
+        XCTAssertTrue(listed?.text.hasPrefix("1 medicine:") ?? false, listed?.text ?? "")
+        XCTAssertNil(state.prompt)
+
+        _ = await desk.add(name: nil, quantity: nil, slots: [nil, nil, nil, nil])
+        let reminder = await desk.direct("remind me to call the pharmacy at 5pm")
+        XCTAssertNil(reminder, "Goes on to the model")
+        XCTAssertNil(state.prompt)
+        XCTAssertEqual(try store.all().count, 1)
+    }
+
     func testAddingOneAlreadyThereSaysSoAndAddsNothing() async throws {
         let store = metforminStore()
         let output = await AddMedicineTool(desk: makeDesk(store), board: board)

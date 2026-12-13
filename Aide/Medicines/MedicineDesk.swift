@@ -368,8 +368,13 @@ struct MedicineDesk {
 
     private func answer(_ prompt: MedicinePrompt, with text: String) async -> MedicineOutput? {
         if case .add(name: nil, quantity: let quantity, answered: let answered) = prompt {
+            // A name is a few words. Anything else ("medicines", "remind me to call the pharmacy")
+            // is a change of mind: the question is dropped and the message read as a new request.
             let name = text.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !name.isEmpty, name.count <= 60, MedicineWords.amount(name) == nil else { return nil }
+            let words = name.split(whereSeparator: \.isWhitespace).count
+            guard !name.isEmpty, name.count <= 40, words <= 4, MedicineWords.amount(name) == nil,
+                  !MedicineWords.isListRequest(name), MedicineWords.refillAmount(name) == nil
+            else { return nil }
             return await continueAdding(name: name, quantity: quantity, answered: answered)
         }
         guard let amount = MedicineWords.amount(text) else { return nil }
@@ -440,7 +445,8 @@ struct MedicineDesk {
         }
     }
 
-    /// Asks iOS for notifications; once allowed, every notice is scheduled again.
+    /// Asks iOS for notifications; once allowed, every notice is scheduled again, once, since any
+    /// scheduled before the answer may not have been kept.
     func requestNotificationPermission() async {
         guard await notifier.permission() == .notDetermined else { return }
         if await notifier.requestPermission() {
