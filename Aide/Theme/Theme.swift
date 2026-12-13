@@ -10,7 +10,6 @@ enum Palette {
         let panel: UInt32
         let inputBackground: UInt32
         let inputBorder: UInt32
-        let divider: UInt32
         let textPrimary: UInt32
         let textSecondary: UInt32
         /// The send and mic buttons.
@@ -28,7 +27,6 @@ enum Palette {
         panel: 0xF3F6FF,
         inputBackground: 0xF3F6FF,
         inputBorder: 0xC3C9DE,
-        divider: 0xE4E7F2,
         textPrimary: 0x242428,
         textSecondary: 0x5E677A,
         accent: 0x524FB9,
@@ -44,7 +42,6 @@ enum Palette {
         panel: 0x1F1F29,
         inputBackground: 0x1F1F29,
         inputBorder: 0x6A6A80,
-        divider: 0x2E2E3A,
         textPrimary: 0xECECF3,
         textSecondary: 0xA9AFC0,
         accent: 0x8F8CF2,
@@ -65,6 +62,7 @@ enum Palette {
             ("secondary on panel", c.textSecondary, c.panel),
             ("placeholder in the message box", c.textSecondary, c.inputBackground),
             ("owner bubble text", c.onAccent, c.accentStrong),
+            ("Yes button label", c.onAccent, c.accentStrong),
             ("accent on background", c.accent, c.background),
             ("accent in the message box", c.accent, c.inputBackground),
             ("error on background", c.error, c.background),
@@ -97,7 +95,6 @@ enum Theme {
     static let panel = color(\.panel)
     static let inputBackground = color(\.inputBackground)
     static let inputBorder = color(\.inputBorder)
-    static let divider = color(\.divider)
     static let textPrimary = color(\.textPrimary)
     static let textSecondary = color(\.textSecondary)
     static let accent = color(\.accent)

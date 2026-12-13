@@ -227,10 +227,16 @@ struct ChatView: View {
 
     private func draftChanged(_ text: String) {
         guard !speech.isListening else { return }
-        // Return in the growing box adds a line break; it sends instead, as before.
+        // Return in the growing box adds a line break at the end; it sends instead, as before.
+        // Line breaks inside pasted text become spaces and nothing is sent until he taps send.
         if text.contains("\n") {
-            model.draft = text.replacingOccurrences(of: "\n", with: "")
-            send()
+            let returnPressed = text.hasSuffix("\n")
+            model.draft = text
+                .trimmingCharacters(in: .newlines)
+                .replacingOccurrences(of: "\n", with: " ")
+            if returnPressed {
+                send()
+            }
             return
         }
         if !text.isEmpty {
@@ -331,6 +337,8 @@ private struct ConfirmationButtons: View {
             HStack(spacing: 12) {
                 Button("Yes") { onAnswer(true) }
                     .buttonStyle(.borderedProminent)
+                    // White on the strong accent stays readable in the dark theme too.
+                    .tint(Theme.accentStrong)
                 Button("Cancel", role: .cancel) { onAnswer(false) }
                     .buttonStyle(.bordered)
             }
