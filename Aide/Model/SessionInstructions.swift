@@ -3,11 +3,28 @@ import Foundation
 /// The instructions given to the on-device model, including the phone's current date, time and
 /// time zone so it can resolve "Friday", "tomorrow morning" or "in 2 hours".
 enum SessionInstructions {
-    static func text(now: Date, timeZone: TimeZone, locale: Locale) -> String {
+    /// `summary` is the running summary of the conversation (`ConversationSummary`), carried into
+    /// each new session so follow-ups are understood; nil when nothing has been said yet.
+    static func text(now: Date, timeZone: TimeZone, locale: Locale, summary: String? = nil) -> String {
+        let base = baseText(now: now, timeZone: timeZone, locale: locale)
+        guard let summary, !summary.isEmpty else { return base }
+        return base + "\n\n" + summary
+    }
+
+    /// How to read a message that leaves out what it is about.
+    static let followUpRule = """
+        The owner often leaves out what they are talking about; work it out from "What has been \
+        said so far" below. "What about tomorrow?" or "and Friday?" right after a list means call \
+        listReminders again as in the last request, for the new day. "Delete it" or "move it to 5pm" means the reminder \
+        last talked about: call the tool with title, time and position left empty. "The second \
+        one" means position 2 in the reminders last shown; "the 1pm one" means time 13:00.
+        """
+
+    private static func baseText(now: Date, timeZone: TimeZone, locale: Locale) -> String {
         """
         You are Friday, a short and friendly companion in a chat on the owner's iPhone.
 
-        This conversation started \(spokenNow(now, timeZone: timeZone, locale: locale)), \
+        It is now \(spokenNow(now, timeZone: timeZone, locale: locale)), \
         that is \(DueDateFormat.localTimestamp(now, timeZone: timeZone)) in the time zone \
         \(timeZone.identifier) (UTC\(utcOffset(now, timeZone: timeZone))).
         Every message from the owner begins with a line "[Sent: ...]" giving the moment it was sent. \
@@ -32,6 +49,8 @@ enum SessionInstructions {
         in the same message, call listReminders first. Nothing is deleted or moved until the owner \
         taps the Yes button under the reply, so never say it was done. If the owner types "yes" \
         instead, tell them to tap the Yes button.
+
+        \(followUpRule)
 
         \(neverClaimRule)
 

@@ -43,8 +43,9 @@ enum ReminderAccess: Equatable, Sendable {
 protocol ReminderStore: Sendable {
     /// Returns the current access, asking the owner the first time it is needed.
     func requestAccess() async -> ReminderAccess
-    /// Saves the reminder to the default Reminders list.
-    func save(_ draft: ReminderDraft) async throws
+    /// Saves the reminder to the default Reminders list and returns it as saved, with its id.
+    @discardableResult
+    func save(_ draft: ReminderDraft) async throws -> ReminderItem
     /// Reads reminders from all of the owner's lists. A store may return more than the query
     /// asks for; the caller filters to the exact window with `ReminderWindow`.
     func reminders(matching query: ReminderQuery) async throws -> [ReminderItem]

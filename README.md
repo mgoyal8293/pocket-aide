@@ -33,6 +33,15 @@ over the old one).
   days. If more than one reminder fits it asks which; if none does it says so. Nothing changes until
   you tap **Yes** under its question, which shows the reminder and, for a move, the new due time.
   **Cancel** changes nothing.
+- **Follow-ups.** You don't have to repeat what you're talking about. After a list, *"what about
+  tomorrow?"* or *"and Friday?"* lists that day, and *"delete the second one"* or *"the 1pm one"*
+  means one from the list shown. After creating a reminder, or once one reminder has been picked
+  out, *"move it to 5pm"* or *"delete it"* means that one. Deletes and moves still wait for **Yes**.
+  Friday keeps a short summary of the conversation in the app (the topic, the reminders last shown
+  and the last few messages) and gives it to the model with every message, so it fits the
+  on-device model's small memory. Say *"new topic"* or *"start over"*, or tap the pencil button at
+  the top right, to start a new conversation; after 3 hours without a message, it starts a new one
+  by itself.
 - **Plain questions** get a plain, short answer. Anything Aide has no tool for yet (notes,
   contacts, mail, news and so on) gets "I can't do that yet" and a list of what it can do.
 - The first time you ask for or about a reminder, iOS asks whether the app may use Reminders. If you say no,

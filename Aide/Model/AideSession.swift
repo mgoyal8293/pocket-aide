@@ -1,54 +1,78 @@
 import Foundation
 import FoundationModels
 
-/// Owns the on-device `LanguageModelSession` and turns each message into a reply.
+/// Turns each message into a reply from the on-device model.
 ///
-/// The session keeps the conversation, so a follow-up ("make it 7pm instead") has context. The
-/// date, time and time zone go into the session's instructions when it is created, and every
-/// message is sent with the moment it was sent, so relative dates ("in 2 hours", "tomorrow") are
-/// always worked out from the real current time, however long the session has been open.
+/// A fresh `LanguageModelSession` is made for every message, so the model's small window never
+/// fills with old turns. The thread is carried in code instead: `ReminderConversationState` holds
+/// the topic, the reminders last shown, the one last talked about and the last few turns, and
+/// `ConversationSummary` writes them into the new session's instructions, so a follow-up ("what
+/// about tomorrow?", "move it to 5pm") is understood. Every message is sent with the moment it was
+/// sent, so relative dates are worked out from the real current time.
 @MainActor
 final class AideSession {
     private let dependencies: ToolRegistry.Dependencies
-    private var session: LanguageModelSession?
 
     init(dependencies: ToolRegistry.Dependencies = .live()) {
         self.dependencies = dependencies
     }
+
+    private var state: ReminderConversationState { dependencies.reminderState }
 
     /// The reply shown to the owner. When a tool built its reply in code (a reminder listing, or a
     /// delete or move waiting for Yes), that text is shown as it is and the model's own words are
     /// dropped, so nothing it lists can be made up. `confirmation` is set when the reply needs
     /// Yes and Cancel buttons.
     func reply(to text: String) async -> AideReply {
+        var startedFresh = state.noteMessage(at: dependencies.now())
+        var message = text
+        if let rest = FreshStart.request(in: text) {
+            state.reset()
+            startedFresh = true
+            guard !rest.isEmpty else {
+                return AideReply(text: FreshStart.reply, confirmation: nil, startedFresh: true)
+            }
+            message = rest
+        }
+
         dependencies.replyBoard.clear()
-        _ = dependencies.reminderState.takeOffered()
-        let modelReply = await modelReply(to: text)
+        _ = state.takeOffered()
+        let modelReply = await modelReply(to: message)
         let built = dependencies.replyBoard.take()
         let asides = dependencies.replyBoard.takeAsides()
-        let offered = dependencies.reminderState.takeOffered()
+        let offered = state.takeOffered()
         let waiting = offered.flatMap { offered in
-            dependencies.reminderState.pending?.id == offered.id ? offered.id : nil
+            state.pending?.id == offered.id ? offered.id : nil
         }
-        return AideReply(
-            text: built.isEmpty ? modelReply : (asides + built).joined(separator: "\n\n"),
-            confirmation: waiting
-        )
+        let shown = built.isEmpty ? modelReply : (asides + built).joined(separator: "\n\n")
+        state.recordTurn(owner: message, reply: shown)
+        return AideReply(text: shown, confirmation: waiting, startedFresh: startedFresh)
     }
 
     /// The owner tapped Yes: the change is made now, and the reply is built from Reminders.
     func confirm(_ id: UUID) async -> String {
-        await ToolRegistry.changes(dependencies).confirm(id)
+        state.noteTap(at: dependencies.now())
+        let text = await ToolRegistry.changes(dependencies).confirm(id)
+        state.recordTurn(owner: "(tapped Yes)", reply: text)
+        return text
     }
 
     /// The owner tapped Cancel: nothing changes.
     func cancel(_ id: UUID) -> String {
-        ToolRegistry.changes(dependencies).cancel(id)
+        state.noteTap(at: dependencies.now())
+        let text = ToolRegistry.changes(dependencies).cancel(id)
+        state.recordTurn(owner: "(tapped Cancel)", reply: text)
+        return text
+    }
+
+    /// The owner started a new conversation from the top bar: everything remembered is dropped.
+    func startOver() {
+        state.reset()
     }
 
     private func modelReply(to text: String) async -> String {
         let now = dependencies.now()
-        let session = currentSession(now: now)
+        let session = freshSession(now: now)
         let prompt = SessionInstructions.prompt(
             text,
             sentAt: now,
@@ -63,8 +87,9 @@ final class AideSession {
         } catch let error as LanguageModelSession.GenerationError {
             switch error {
             case .exceededContextWindowSize:
-                self.session = nil
-                return "Our conversation got too long for the on-device model, so I've started a fresh one. Please send that again."
+                // The summary always fits its budget, so the turns are what can be let go.
+                state.forgetTurns()
+                return "That was too long for the on-device model, so I've let go of our earlier messages. Please send it again, a little shorter if you can."
             case .guardrailViolation:
                 return "I can't help with that one."
             default:
@@ -75,20 +100,19 @@ final class AideSession {
         }
     }
 
-    private func currentSession(now: Date) -> LanguageModelSession {
-        if let session {
-            return session
-        }
+    /// A new session for this message, its instructions carrying the summary of the thread.
+    private func freshSession(now: Date) -> LanguageModelSession {
+        let summary = ConversationSummary.text(
+            state, now: now, calendar: dependencies.calendar, locale: dependencies.locale)
         let instructions = SessionInstructions.text(
             now: now,
             timeZone: dependencies.calendar.timeZone,
-            locale: dependencies.locale
+            locale: dependencies.locale,
+            summary: summary
         )
-        let fresh = LanguageModelSession(
+        return LanguageModelSession(
             tools: ToolRegistry.tools(dependencies),
             instructions: instructions
         )
-        session = fresh
-        return fresh
     }
 }

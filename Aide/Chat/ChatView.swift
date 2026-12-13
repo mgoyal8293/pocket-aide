@@ -48,6 +48,9 @@ struct ChatView: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     speakerButton
                 }
+                ToolbarItem(placement: .topBarTrailing) {
+                    newConversationButton
+                }
             }
         }
         .tint(Theme.accent)
@@ -223,6 +226,19 @@ struct ChatView: View {
                 .foregroundStyle(Theme.accent)
         }
         .accessibilityLabel(model.preferences.speaksReplies ? "Spoken replies on" : "Spoken replies off")
+    }
+
+    /// Clears the chat and what Friday remembers of it, so the next message starts a new thread.
+    private var newConversationButton: some View {
+        let enabled = model.canStartOver && !speech.isListening
+        return Button {
+            model.startNewConversation()
+        } label: {
+            Image(systemName: "square.and.pencil")
+                .foregroundStyle(enabled ? Theme.accent : Theme.accentDisabled)
+        }
+        .disabled(!enabled)
+        .accessibilityLabel("New conversation")
     }
 
     private func draftChanged(_ text: String) {

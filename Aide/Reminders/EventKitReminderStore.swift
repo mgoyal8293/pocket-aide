@@ -44,7 +44,7 @@ final class EventKitReminderStore: ReminderStore, @unchecked Sendable {
         }
     }
 
-    func save(_ draft: ReminderDraft) async throws {
+    func save(_ draft: ReminderDraft) async throws -> ReminderItem {
         guard let list = store.defaultCalendarForNewReminders() else {
             throw ReminderStoreError.noDefaultList
         }
@@ -52,6 +52,7 @@ final class EventKitReminderStore: ReminderStore, @unchecked Sendable {
         ReminderMapper.apply(draft, to: reminder, calendar: calendar)
         reminder.calendar = list
         try store.save(reminder, commit: true)
+        return Self.item(reminder, calendar: calendar)
     }
 
     func reminders(matching query: ReminderQuery) async throws -> [ReminderItem] {

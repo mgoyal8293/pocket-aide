@@ -28,6 +28,8 @@ struct CreateReminderTool: Tool {
     let now: @Sendable () -> Date
     /// Where the outcome is left in case a built reply replaces the model's words this turn.
     var board: ToolReplyBoard?
+    /// Remembers the reminder created, so "move it to 5pm" means this one.
+    var state: ReminderConversationState?
 
     func call(arguments: Arguments) async throws -> String {
         let result = try await perform(title: arguments.title, due: arguments.due, notes: arguments.notes)
@@ -39,8 +41,10 @@ struct CreateReminderTool: Tool {
     /// meant for the model.
     static func ownerText(_ result: String) -> String {
         guard result.hasPrefix("Not created") else { return result }
-        if let end = result.range(of: ". ") {
-            return String(result[..<end.lowerBound]) + "."
+        for modelPart in [". Ask the owner", ". Call the tool"] {
+            if let start = result.range(of: modelPart) {
+                return String(result[..<start.lowerBound]) + "."
+            }
         }
         return result
     }
@@ -73,17 +77,15 @@ struct CreateReminderTool: Tool {
             notes: (notes?.isEmpty ?? true) ? nil : notes
         )
 
-        switch await store.requestAccess() {
-        case .granted:
-            break
-        case .denied:
-            return "Not created: Aide is not allowed to use Reminders. The owner can allow it in Settings > Privacy & Security > Reminders > Aide, choosing Full Access, and then ask again."
-        case .restricted:
-            return "Not created: access to Reminders is restricted on this iPhone, for example by Screen Time, so Aide cannot add reminders."
+        let access = await store.requestAccess()
+        guard access == .granted else {
+            return "Not created: \(ReminderAccessText.reason(access))"
         }
 
         do {
-            try await store.save(draft)
+            let saved = try await store.save(draft)
+            // The reminder "move it" or "delete it" means next.
+            state?.setFocus(saved)
         } catch {
             return "Not created: Reminders could not save it (\(error.localizedDescription))."
         }

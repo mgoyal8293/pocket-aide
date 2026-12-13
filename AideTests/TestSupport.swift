@@ -118,9 +118,13 @@ final class FakeReminderStore: ReminderStore, @unchecked Sendable {
         return access
     }
 
-    func save(_ draft: ReminderDraft) async throws {
+    /// Saved reminders join the store, with ids "new-1", "new-2" and so on.
+    func save(_ draft: ReminderDraft) async throws -> ReminderItem {
         if let failure { throw failure }
         lock.lock(); defer { lock.unlock() }
         _saved.append(draft)
+        let item = ReminderItem(id: "new-\(_saved.count)", title: draft.title, due: draft.due)
+        _items.append(item)
+        return item
     }
 }

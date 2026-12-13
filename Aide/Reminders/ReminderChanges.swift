@@ -1,13 +1,16 @@
 import Foundation
 
-/// Finds the one reminder a delete or move is about: first among the reminders the last list
-/// showed, then among those due in the next `ReminderMatcher.upcomingDays` days.
+/// Finds the one reminder a delete or move is about: by its position in the last list ("the
+/// second one"); as the reminder last talked about when the owner names none ("move it");
+/// otherwise first among the reminders the last list showed, then among those due in the next
+/// `ReminderMatcher.upcomingDays` days.
 struct ReminderFinder {
     enum Outcome: Equatable {
         case found(ReminderItem)
         case ambiguous([ReminderItem])
         case none
-        /// Reminders could not be read; the text says why and changes nothing.
+        /// No reminder can be picked (Reminders could not be read, or the position named is not
+        /// in the last list); the text says why and changes nothing.
         case unreadable(String)
     }
 
@@ -16,8 +19,41 @@ struct ReminderFinder {
     let calendar: Calendar
     let now: @Sendable () -> Date
 
-    func find(title: String?, time: String?) async -> Outcome {
+    func find(title: String?, time: String?, position: Int? = nil) async -> Outcome {
         let matcher = ReminderMatcher(calendar: calendar)
+        let words = ReminderMatcher.words(title)
+        let hasTime = !(time?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+        let shownCount = state.shownPositions.count
+
+        // "the second one", "the last one": counted in the last list as shown.
+        let ordinal = words.count == 1 ? ReminderMatcher.ordinal(words[0], count: shownCount) : nil
+        if let counted = ordinal ?? position.flatMap({ $0 > 0 ? $0 : nil }) {
+            switch state.item(atPosition: counted) {
+            case .item(let item):
+                // A position given beside other words must agree with them, or it is ignored.
+                let otherWords = ordinal == nil && !words.isEmpty
+                if !(otherWords || hasTime)
+                    || !matcher.matches(title: otherWords ? title : nil, time: time, among: [item]).isEmpty {
+                    return .found(item)
+                }
+            case .deleted(let item):
+                if ordinal != nil || (words.isEmpty && !hasTime) {
+                    return .unreadable("\"\(item.title)\" was already deleted, so nothing was changed.")
+                }
+            case .outOfRange(let count):
+                if ordinal != nil || (words.isEmpty && !hasTime) {
+                    return .unreadable(count == 0
+                        ? "I haven't shown a list to count from yet. Ask to see your reminders first. Nothing was changed."
+                        : "The list I last showed has \(count) reminder\(count == 1 ? "" : "s"), so there is no number \(counted). Nothing was changed.")
+                }
+            }
+        }
+
+        // "delete it", "move it to 5pm": the reminder last created, picked out or moved.
+        if words.isEmpty && !hasTime, let focus = state.focus {
+            return .found(focus)
+        }
+
         let shown = matcher.matches(title: title, time: time, among: state.lastListed.filter { !$0.isCompleted })
         if let outcome = Self.outcome(shown) {
             return outcome
