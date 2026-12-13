@@ -30,13 +30,57 @@ jobs:
       - name: Generate the Xcode project
         run: xcodegen generate
 
+      # The runner image's Xcode does not always come with an iPhone simulator, so one is picked
+      # from what is installed, the iOS platform is downloaded if there is none, and a device is
+      # created if the platform has no iPhone yet.
+      - name: Pick an iPhone simulator
+        id: simulator
+        run: |
+          set -euo pipefail
+          pick() {
+            xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          devices = json.load(sys.stdin)["devices"]
+          for runtime in sorted(devices, reverse=True):
+              # Only iOS 26 or later can run an app that targets iOS 26.
+              if ".iOS-" not in runtime or int(runtime.split(".iOS-")[1].split("-")[0]) < 26:
+                  continue
+              for device in devices[runtime]:
+                  if device["name"].startswith("iPhone"):
+                      print(device["udid"])
+                      sys.exit(0)
+          '
+          }
+          udid="$(pick)"
+          if [ -z "$udid" ]; then
+            echo "No iPhone simulator installed; downloading the iOS platform for this Xcode."
+            xcodebuild -downloadPlatform iOS
+            udid="$(pick)"
+          fi
+          if [ -z "$udid" ]; then
+            read -r runtime devicetype < <(xcrun simctl list runtimes available -j | python3 -c '
+          import json, sys
+          runtimes = [r for r in json.load(sys.stdin)["runtimes"]
+                      if r.get("platform") == "iOS" and int(r["version"].split(".")[0]) >= 26]
+          if runtimes:
+              latest = runtimes[-1]
+              phones = [d["identifier"] for d in latest.get("supportedDeviceTypes", []) if d.get("productFamily") == "iPhone"]
+              if phones:
+                  print(latest["identifier"], phones[-1])
+          ')
+            udid="$(xcrun simctl create "CI iPhone" "$devicetype" "$runtime")"
+          fi
+          test -n "$udid"
+          xcrun simctl list devices available | grep "$udid"
+          echo "udid=$udid" >> "$GITHUB_OUTPUT"
+
       - name: Build and run unit tests on the iOS simulator
         run: |
           set -o pipefail
           xcodebuild test \
             -project PocketAide.xcodeproj \
             -scheme Aide \
-            -destination 'platform=iOS Simulator,name=iPhone 17' \
+            -destination 'id=${{ steps.simulator.outputs.udid }}' \
             -resultBundlePath build/Tests.xcresult \
             CODE_SIGNING_ALLOWED=NO \
             | xcbeautify
