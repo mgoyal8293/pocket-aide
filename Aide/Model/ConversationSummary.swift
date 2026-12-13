@@ -52,7 +52,8 @@ enum ConversationSummary {
             lines.append("Topic: \(topic).")
         }
         if let request = state.lastRequest {
-            lines.append("Last request: listReminders with \(rangeArguments(request.range, calendar: calendar)) (\(rangeWords(request.range, calendar: calendar, locale: locale))).")
+            let completed = request.includeCompleted ? ", includeCompleted true" : ""
+            lines.append("Last request: listReminders with \(rangeArguments(request.range, calendar: calendar))\(completed) (\(rangeWords(request.range, calendar: calendar, locale: locale))).")
         }
         let shown = state.shownPositions
         if !shown.isEmpty {

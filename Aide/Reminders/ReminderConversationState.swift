@@ -86,20 +86,17 @@ final class ReminderConversationState: @unchecked Sendable {
         return _lastRequest
     }
 
-    func setLastListed(_ items: [ReminderItem]) {
+    /// Remembers a listing that was shown: what it showed and, when given, what was asked for.
+    func setLastListed(_ items: [ReminderItem], request: ListedRequest? = nil) {
         lock.lock(); defer { lock.unlock() }
         _shown = items
         _deletedIDs = []
         // One reminder shown is the one "it" means next.
         _focus = items.count == 1 ? items[0] : nil
-    }
-
-    /// Remembers a listing that was shown: what was asked for and what it showed.
-    func setLastListed(_ items: [ReminderItem], request: ListedRequest) {
-        setLastListed(items)
-        lock.lock(); defer { lock.unlock() }
-        _lastRequest = request
-        _topic = "reminders"
+        if let request {
+            _lastRequest = request
+            _topic = "reminders"
+        }
     }
 
     /// The reminder at a 1-based position in the last list, as the owner counts them.
@@ -154,11 +151,6 @@ final class ReminderConversationState: @unchecked Sendable {
     }
 
     // MARK: Starting fresh
-
-    var lastMessageAt: Date? {
-        lock.lock(); defer { lock.unlock() }
-        return _lastMessageAt
-    }
 
     /// Notes a message or a tap at `now`. Returns true when the gap since the last one was long
     /// enough that the conversation was started fresh first.

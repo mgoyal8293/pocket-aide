@@ -84,6 +84,11 @@ final class ConversationMemoryTests: XCTestCase {
         XCTAssertTrue(summary.contains("Friday, December 18, 2026"), summary)
     }
 
+    func testANewRangeKeepsAskingForCompletedOnesWhenTheLastListingDid() async {
+        _ = await list.perform(range: "today", date: nil, days: nil, includeCompleted: true)
+        XCTAssertTrue(summary.contains("Last request: listReminders with range today, includeCompleted true (due today)."), summary)
+    }
+
     // MARK: "move it to 5pm" / "delete it" after a create or a single match
 
     func testMoveItAfterACreateMovesTheNewReminderOnYes() async throws {

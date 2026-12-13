@@ -15,7 +15,7 @@ enum SessionInstructions {
     static let followUpRule = """
         The owner often leaves out what they are talking about; work it out from "What has been \
         said so far" below. "What about tomorrow?" or "and Friday?" right after a list means call \
-        listReminders again for the new day. "Delete it" or "move it to 5pm" means the reminder \
+        listReminders again as in the last request, for the new day. "Delete it" or "move it to 5pm" means the reminder \
         last talked about: call the tool with title, time and position left empty. "The second \
         one" means position 2 in the reminders last shown; "the 1pm one" means time 13:00.
         """
