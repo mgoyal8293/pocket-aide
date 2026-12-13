@@ -85,7 +85,7 @@ final class ReminderListReplyTests: XCTestCase {
     func testDeniedAccessSaysItCouldNotReadAndHowToAllowIt() {
         let text = ReminderListReply.accessProblem(.denied)
         XCTAssertTrue(text.contains("couldn't read your reminders"), text)
-        XCTAssertTrue(text.contains("Settings > Privacy & Security > Reminders > Aide"), text)
+        XCTAssertTrue(text.contains("Settings > Privacy & Security > Reminders > Friday"), text)
         XCTAssertTrue(text.contains("Full Access"), text)
         XCTAssertFalse(text.contains("No reminders"), text)
     }
@@ -100,7 +100,7 @@ final class ReminderListReplyTests: XCTestCase {
     func testFailedReadSaysItCouldNotRead() {
         let text = ReminderListReply.readFailure(ReminderStoreError.readFailed)
         XCTAssertTrue(text.contains("couldn't read your reminders"), text)
-        XCTAssertTrue(text.contains("Settings > Privacy & Security > Reminders > Aide"), text)
+        XCTAssertTrue(text.contains("Settings > Privacy & Security > Reminders > Friday"), text)
         XCTAssertFalse(text.contains("No reminders"), text)
     }
 }

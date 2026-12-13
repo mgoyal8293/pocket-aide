@@ -32,9 +32,9 @@ enum ModelStatus: Equatable {
         case .available:
             return nil
         case .deviceNotEligible:
-            return "This iPhone can't run Apple Intelligence, so Aide can't answer here. It needs an iPhone 15 Pro or newer."
+            return "This iPhone can't run Apple Intelligence, so Friday can't answer here. It needs an iPhone 15 Pro or newer."
         case .appleIntelligenceNotEnabled:
-            return "Apple Intelligence is off. Turn it on in Settings > Apple Intelligence & Siri, then come back to Aide."
+            return "Apple Intelligence is off. Turn it on in Settings > Apple Intelligence & Siri, then come back to Friday."
         case .modelNotReady:
             return "Apple Intelligence is still getting its model ready. Keep the iPhone on Wi-Fi and charging, and try again in a few minutes."
         case .unavailableOther:
