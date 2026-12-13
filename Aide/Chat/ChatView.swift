@@ -1,96 +1,267 @@
 import SwiftUI
 
-/// The app's single screen: messages above, one text field and a send button below.
+/// The app's single screen. While the chat is empty the message box sits in the middle under a
+/// greeting; after the first message it moves to the bottom and the conversation scrolls above it.
 struct ChatView: View {
     @Bindable var model: ChatViewModel
     @Environment(\.scenePhase) private var scenePhase
     @FocusState private var fieldFocused: Bool
+    @State private var speech = SpeechInput()
+    /// What was typed before the mic was tapped; heard words follow it in the box.
+    @State private var typedBeforeListening = ""
 
     private static let typingID = "typing"
 
     var body: some View {
         NavigationStack {
-            ScrollViewReader { proxy in
-                ScrollView {
-                    LazyVStack(spacing: 8) {
-                        ForEach(model.messages) { message in
-                            MessageRow(message: message, canAnswer: !model.isResponding) { yes in
-                                Task { await model.answer(messageID: message.id, yes: yes) }
-                            }
-                            .id(message.id)
-                        }
-                        if model.isResponding {
-                            HStack {
-                                ProgressView()
-                                    .padding(.horizontal, 14)
-                                    .padding(.vertical, 10)
-                                    .background(Color(.secondarySystemBackground),
-                                                in: RoundedRectangle(cornerRadius: 18))
-                                Spacer()
-                            }
-                            .id(Self.typingID)
-                        }
-                    }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
+            VStack(spacing: 0) {
+                if model.layout == .empty {
+                    Spacer(minLength: 0)
+                    greeting
+                } else {
+                    conversation
                 }
-                .defaultScrollAnchor(.bottom)
-                .scrollDismissesKeyboard(.interactively)
-                .onChange(of: model.messages.count) {
-                    scrollToEnd(proxy)
-                }
-                .onChange(of: model.isResponding) {
-                    scrollToEnd(proxy)
+                inputArea
+                if model.layout == .empty {
+                    Spacer(minLength: 0)
                 }
             }
+            .animation(.spring(duration: 0.4), value: model.layout)
+            .background(Theme.background.ignoresSafeArea())
             .safeAreaInset(edge: .top, spacing: 0) {
                 if let notice = model.availabilityNotice {
                     Text(notice)
                         .font(.footnote)
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(Theme.textPrimary)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 8)
-                        .background(Color.yellow.opacity(0.25))
+                        .background(Theme.noticeBackground)
                 }
             }
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                inputBar
-            }
-            .navigationTitle("Aide")
+            .navigationTitle("Friday")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    themeMenu
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    speakerButton
+                }
+            }
         }
+        .tint(Theme.accent)
         .task {
             model.refreshAvailability()
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
                 model.refreshAvailability()
+            } else if speech.isListening {
+                speech.stop()
             }
         }
     }
 
-    private var inputBar: some View {
-        HStack(spacing: 8) {
-            TextField("Message", text: $model.draft)
-                .textFieldStyle(.roundedBorder)
-                .focused($fieldFocused)
-                .submitLabel(.send)
-                .onSubmit(send)
-            Button(action: send) {
-                Image(systemName: "arrow.up.circle.fill")
-                    .font(.system(size: 30))
+    private var greeting: some View {
+        Text("What can I do for you?")
+            .font(.title2.weight(.semibold))
+            .foregroundStyle(Theme.textPrimary)
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, 16)
+            .padding(.bottom, 16)
+    }
+
+    private var conversation: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(spacing: 8) {
+                    ForEach(model.messages) { message in
+                        MessageRow(message: message, canAnswer: !model.isResponding) { yes in
+                            Task { await model.answer(messageID: message.id, yes: yes) }
+                        }
+                        .id(message.id)
+                    }
+                    if model.isResponding {
+                        HStack {
+                            ProgressView()
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 10)
+                                .background(Theme.panel, in: RoundedRectangle(cornerRadius: 18))
+                            Spacer()
+                        }
+                        .id(Self.typingID)
+                    }
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
             }
-            .disabled(!model.canSend)
-            .accessibilityLabel("Send")
+            .defaultScrollAnchor(.bottom)
+            .scrollDismissesKeyboard(.interactively)
+            .onChange(of: model.messages.count) {
+                scrollToEnd(proxy)
+            }
+            .onChange(of: model.isResponding) {
+                scrollToEnd(proxy)
+            }
+        }
+        .transition(.opacity)
+    }
+
+    /// The message box, and the one line under it when the mic cannot be used.
+    private var inputArea: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            messageBox
+            if let problem = speech.problem {
+                Text(problem)
+                    .font(.footnote)
+                    .foregroundStyle(Theme.error)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 8)
+            }
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .background(.bar)
+        .padding(.top, 8)
+        .padding(.bottom, 10)
+        .background(Theme.background)
+    }
+
+    private var messageBox: some View {
+        HStack(alignment: .bottom, spacing: 2) {
+            TextField(
+                "Message",
+                text: $model.draft,
+                prompt: Text(speech.isListening ? "Listening..." : "Message Friday")
+                    .foregroundColor(Theme.textSecondary),
+                axis: .vertical
+            )
+            .font(.system(size: 18))
+            .foregroundStyle(Theme.textPrimary)
+            .lineLimit(1...5)
+            .focused($fieldFocused)
+            .submitLabel(.send)
+            .onSubmit(send)
+            .padding(.leading, 16)
+            .padding(.vertical, 13)
+            .onChange(of: model.draft) { _, text in
+                draftChanged(text)
+            }
+
+            micButton
+            sendButton
+        }
+        .padding(.trailing, 4)
+        .padding(.vertical, 2)
+        .background(Theme.inputBackground, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .stroke(speech.isListening ? Theme.accent : Theme.inputBorder,
+                        lineWidth: speech.isListening ? 2 : 1)
+        )
+    }
+
+    private var micButton: some View {
+        Button(action: toggleListening) {
+            ZStack {
+                if speech.isListening {
+                    Circle()
+                        .fill(Theme.accentStrong)
+                        .frame(width: 36, height: 36)
+                    Image(systemName: "waveform")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(Theme.onAccent)
+                        .symbolEffect(.variableColor.iterative, isActive: speech.isListening)
+                } else {
+                    Image(systemName: "mic.fill")
+                        .font(.system(size: 20, weight: .medium))
+                        .foregroundStyle(model.isResponding ? Theme.accentDisabled : Theme.accent)
+                }
+            }
+            .frame(width: 44, height: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(model.isResponding && !speech.isListening)
+        .accessibilityLabel(speech.isListening ? "Stop listening and send" : "Speak a message")
+    }
+
+    private var sendButton: some View {
+        Button(action: send) {
+            Image(systemName: "arrow.up.circle.fill")
+                .font(.system(size: 32))
+                .foregroundStyle(model.canSend ? Theme.accent : Theme.accentDisabled)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!model.canSend || speech.isListening)
+        .accessibilityLabel("Send")
+    }
+
+    private var themeMenu: some View {
+        Menu {
+            Picker("Appearance", selection: Binding(
+                get: { model.preferences.theme },
+                set: { model.preferences.setTheme($0) }
+            )) {
+                ForEach(ThemeChoice.allCases) { choice in
+                    Label(choice.title, systemImage: choice.symbol).tag(choice)
+                }
+            }
+        } label: {
+            Image(systemName: model.preferences.theme.symbol)
+                .foregroundStyle(Theme.accent)
+        }
+        .accessibilityLabel("Appearance: \(model.preferences.theme.title)")
+    }
+
+    private var speakerButton: some View {
+        Button {
+            model.setSpeaksReplies(!model.preferences.speaksReplies)
+        } label: {
+            Image(systemName: model.preferences.speaksReplies ? "speaker.wave.2.fill" : "speaker.slash.fill")
+                .foregroundStyle(Theme.accent)
+        }
+        .accessibilityLabel(model.preferences.speaksReplies ? "Spoken replies on" : "Spoken replies off")
+    }
+
+    private func draftChanged(_ text: String) {
+        guard !speech.isListening else { return }
+        // Return in the growing box adds a line break; it sends instead, as before.
+        if text.contains("\n") {
+            model.draft = text.replacingOccurrences(of: "\n", with: "")
+            send()
+            return
+        }
+        if !text.isEmpty {
+            model.stopSpeaking()
+            speech.clearProblem()
+        }
+    }
+
+    private func toggleListening() {
+        model.stopSpeaking()
+        if speech.isListening {
+            speech.stop()
+            return
+        }
+        typedBeforeListening = model.draft
+        Task {
+            await speech.start(
+                onHeard: { heard in
+                    model.draft = SpeechSend.combined(typed: typedBeforeListening, heard: heard)
+                },
+                onFinished: { heard in
+                    let text = SpeechSend.combined(typed: typedBeforeListening, heard: heard)
+                    typedBeforeListening = ""
+                    Task { await model.sendSpoken(text) }
+                }
+            )
+        }
     }
 
     private func send() {
-        guard model.canSend else { return }
+        guard model.canSend, !speech.isListening else { return }
         Task { await model.send() }
     }
 
@@ -115,12 +286,12 @@ private struct MessageRow: View {
         case .owner:
             HStack {
                 Spacer(minLength: 48)
-                bubble(foreground: .white, background: .accentColor)
+                bubble(foreground: Theme.onAccent, background: Theme.accentStrong)
             }
         case .aide:
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
-                    bubble(foreground: .primary, background: Color(.secondarySystemBackground))
+                    bubble(foreground: Theme.textPrimary, background: Theme.panel)
                     Spacer(minLength: 48)
                 }
                 if let confirmation = message.confirmation {
@@ -130,7 +301,7 @@ private struct MessageRow: View {
         case .notice:
             Text(message.text)
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.textSecondary)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 4)
@@ -177,7 +348,7 @@ private struct ConfirmationButtons: View {
     private func label(_ text: String) -> some View {
         Text(text)
             .font(.footnote)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Theme.textSecondary)
             .padding(.leading, 4)
     }
 }

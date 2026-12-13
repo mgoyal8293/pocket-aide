@@ -3,6 +3,10 @@
 <plist version="1.0">
 <dict>
 	<key>NSRemindersFullAccessUsageDescription</key>
-	<string>Aide adds the reminders you ask for to your Reminders app, reads them back when you ask what is due, and deletes or moves one only after you tap Yes.</string>
+	<string>Friday adds the reminders you ask for to your Reminders app, reads them back when you ask what is due, and deletes or moves one only after you tap Yes.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Friday uses the microphone only after you tap the mic, so you can speak a request instead of typing it.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Friday turns what you say into text on this iPhone, without sending your voice anywhere, and sends it as your message.</string>
 </dict>
 </plist>

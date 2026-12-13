@@ -68,7 +68,7 @@ final class ListRemindersToolTests: XCTestCase {
 
         let shown = board.take().joined()
         XCTAssertTrue(shown.contains("couldn't read your reminders"), shown)
-        XCTAssertTrue(shown.contains("Settings > Privacy & Security > Reminders > Aide"), shown)
+        XCTAssertTrue(shown.contains("Settings > Privacy & Security > Reminders > Friday"), shown)
         XCTAssertFalse(shown.contains("No reminders"), shown)
         XCTAssertTrue(store.queries.isEmpty, "Nothing is read without access")
     }

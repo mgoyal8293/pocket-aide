@@ -7,7 +7,7 @@ enum ReminderAccessText {
         case .granted:
             return "Reminders did not answer. Please try again."
         case .denied:
-            return "Aide is not allowed to use Reminders. You can allow it in \(ReminderListReply.settingsPath), choosing Full Access, and then ask again."
+            return "Friday is not allowed to use Reminders. You can allow it in \(ReminderListReply.settingsPath), choosing Full Access, and then ask again."
         case .restricted:
             return "access to Reminders is restricted on this iPhone, for example by Screen Time. It can be allowed in \(ReminderListReply.settingsPath) if Screen Time permits it."
         }
@@ -17,7 +17,7 @@ enum ReminderAccessText {
 /// The reply the owner sees for a reminder listing. It is built here, in code, from exactly what
 /// the store returned - the model never writes it.
 enum ReminderListReply {
-    static let settingsPath = "Settings > Privacy & Security > Reminders > Aide"
+    static let settingsPath = "Settings > Privacy & Security > Reminders > Friday"
 
     /// "3 reminders today:" and one line per reminder, sorted by due time, or "No reminders due
     /// today." when the read succeeded and found none. `earlierOverdue` adds one extra line.
@@ -59,7 +59,7 @@ enum ReminderListReply {
 
     /// Said when the read itself failed. Never says "none".
     static func readFailure(_ error: Error) -> String {
-        "I couldn't read your reminders (\(error.localizedDescription)). If it keeps happening, check that Aide has Full Access in \(settingsPath), then ask again."
+        "I couldn't read your reminders (\(error.localizedDescription)). If it keeps happening, check that Friday has Full Access in \(settingsPath), then ask again."
     }
 
     /// By due time, undated ones last; same time by title.

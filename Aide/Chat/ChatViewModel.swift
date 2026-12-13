@@ -12,10 +12,21 @@ final class ChatViewModel {
     private(set) var availabilityNotice: String?
 
     @ObservationIgnored private let session: AideSession
+    @ObservationIgnored let preferences: Preferences
+    @ObservationIgnored private let speaker: any ReplySpeaking
+    /// The English used for listening, and for the voice that reads replies.
+    @ObservationIgnored private var cachedSpeechLanguage: String?
 
-    init(session: AideSession? = nil) {
+    init(session: AideSession? = nil, preferences: Preferences? = nil, speaker: (any ReplySpeaking)? = nil) {
         self.session = session ?? AideSession()
+        self.preferences = preferences ?? Preferences()
+        self.speaker = speaker ?? ReplySpeaker()
         refreshAvailability()
+    }
+
+    /// Centred box while nothing has been said; the conversation once something has.
+    var layout: ChatLayout {
+        ChatLayout(messageCount: messages.count)
     }
 
     var canSend: Bool {
@@ -27,9 +38,32 @@ final class ChatViewModel {
         availabilityNotice = ModelStatus(SystemLanguageModel.default.availability).notice
     }
 
+    /// Listening stopped: what was heard is sent as the owner's message. Nothing heard, nothing sent.
+    func sendSpoken(_ transcript: String) async {
+        guard let text = SpeechSend.message(from: transcript) else {
+            draft = ""
+            return
+        }
+        draft = text
+        await send()
+    }
+
+    /// Stops any reply being read out - the owner tapped the mic or started typing.
+    func stopSpeaking() {
+        speaker.stop()
+    }
+
+    func setSpeaksReplies(_ on: Bool) {
+        preferences.setSpeaksReplies(on)
+        if !on {
+            speaker.stop()
+        }
+    }
+
     func send() async {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, !isResponding else { return }
+        speaker.stop()
         draft = ""
         messages.append(ChatMessage(role: .owner, text: text))
 
@@ -50,6 +84,7 @@ final class ChatViewModel {
             text: reply.text,
             confirmation: reply.confirmation.map { ChatMessage.Confirmation(changeID: $0) }
         ))
+        speakIfOn(reply.text)
     }
 
     /// The owner tapped Yes or Cancel on a reply asking before a delete or move.
@@ -70,6 +105,19 @@ final class ChatViewModel {
             text = session.cancel(confirmation.changeID)
         }
         messages.append(ChatMessage(role: .aide, text: text))
+        speakIfOn(text)
+    }
+
+    private func speakIfOn(_ reply: String) {
+        guard preferences.speaksReplies, let line = SpokenReply.line(for: reply) else { return }
+        speaker.speak(line, language: speechLanguage())
+    }
+
+    private func speechLanguage() -> String {
+        if let cachedSpeechLanguage { return cachedSpeechLanguage }
+        let language = SpeechInput.currentLocale()
+        cachedSpeechLanguage = language
+        return language
     }
 
     /// Only the newest request keeps its buttons; an older one can no longer be answered.
@@ -77,5 +125,15 @@ final class ChatViewModel {
         for index in messages.indices where messages[index].confirmation?.state == .waiting {
             messages[index].confirmation?.state = .expired
         }
+    }
+}
+
+/// Where the message box sits: centred while the chat is empty, at the bottom once it is not.
+enum ChatLayout: Equatable {
+    case empty
+    case conversation
+
+    init(messageCount: Int) {
+        self = messageCount == 0 ? .empty : .conversation
     }
 }

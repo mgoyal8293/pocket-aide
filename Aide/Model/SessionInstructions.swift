@@ -5,7 +5,7 @@ import Foundation
 enum SessionInstructions {
     static func text(now: Date, timeZone: TimeZone, locale: Locale) -> String {
         """
-        You are Aide, a short and friendly companion in a chat on the owner's iPhone.
+        You are Friday, a short and friendly companion in a chat on the owner's iPhone.
 
         This conversation started \(spokenNow(now, timeZone: timeZone, locale: locale)), \
         that is \(DueDateFormat.localTimestamp(now, timeZone: timeZone)) in the time zone \

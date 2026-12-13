@@ -5,6 +5,19 @@ the Foundation Models framework, works it out on the phone. Nothing goes to a cl
 
 ## What it does today
 
+The app shows as **Friday** on the Home Screen (the bundle id is unchanged, so a new build installs
+over the old one).
+
+- **Speak instead of typing.** Tap the mic in the message box and say what you want in English. The
+  words appear in the box as you speak; tap the mic again, or stop talking for about 2 seconds, and
+  they are sent as your message. Speech is turned into text on the iPhone itself, in the phone's own
+  English (en-IN, en-CA, ...) or US English; if the phone cannot do that on the device, Friday says
+  so and does not listen. iOS asks for the microphone and speech recognition the first time.
+- **Spoken replies.** Short replies are read aloud with the iPhone's own voice. A list is shown, and
+  only its count is read ("You have 3 reminders today"). The speaker button at the top turns this on
+  or off; the Ring/Silent switch silences it. Speaking stops when you tap the mic or start typing.
+- **The look.** The message box starts in the middle of the screen and moves to the bottom after
+  the first message. The button at the top left switches between Light, Dark and System.
 - **Reminders.** Type something like *"remind me to pay the hydro bill Friday at 6pm"*. Aide
   creates the reminder in your default Reminders list and replies with the date and time spelled
   out. Relative dates ("Friday", "tomorrow morning", "in 2 hours") are worked out in the phone's own
@@ -22,8 +35,8 @@ the Foundation Models framework, works it out on the phone. Nothing goes to a cl
   **Cancel** changes nothing.
 - **Plain questions** get a plain, short answer. Anything Aide has no tool for yet (notes,
   contacts, mail, news and so on) gets "I can't do that yet" and a list of what it can do.
-- The first time you ask for or about a reminder, iOS asks whether Aide may use Reminders. If you say no,
-  Aide tells you so and where to turn it on: **Settings > Privacy & Security > Reminders > Aide**.
+- The first time you ask for or about a reminder, iOS asks whether the app may use Reminders. If you say no,
+  it tells you so and where to turn it on: **Settings > Privacy & Security > Reminders > Friday**.
 - If Apple Intelligence is off, still downloading its model, or not supported on the phone, Aide
   says so in one line at the top of the screen.
 
