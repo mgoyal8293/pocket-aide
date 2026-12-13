@@ -87,7 +87,8 @@ final class FastPathTests: XCTestCase {
         XCTAssertEqual(ToolRouter.domains(for: "move the dentist one to 5pm"), [.reminders])
         XCTAssertEqual(ToolRouter.domains(for: "what's due on Friday"), [.reminders])
         XCTAssertEqual(ToolRouter.domains(for: "delete it"), ToolDomain.all)
-        XCTAssertEqual(ToolRouter.domains(for: "what was due yesterday"), ToolDomain.all)
+        XCTAssertEqual(ToolRouter.domains(for: "what was due yesterday"), [.reminders])
+        XCTAssertEqual(ToolRouter.domains(for: "delete the note about the dentist reminder"), ToolDomain.all)
     }
 
     func testTheRegistryHoldsTheToolsForEachArea() {
