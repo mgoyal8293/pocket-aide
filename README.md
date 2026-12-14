@@ -15,9 +15,16 @@ over the old one).
   they are sent as your message. Speech is turned into text on the iPhone itself, in the phone's own
   English (en-IN, en-CA, ...) or US English; if the phone cannot do that on the device, Friday says
   so and does not listen. iOS asks for the microphone and speech recognition the first time.
-- **Spoken replies.** Short replies are read aloud with the iPhone's own voice. A list is shown, and
-  only its count is read ("You have 3 reminders today"). The speaker button at the top turns this on
-  or off; the Ring/Silent switch silences it. Speaking stops when you tap the mic or start typing.
+- **Spoken replies.** Short replies are read aloud. A list is shown, and only its count is read
+  ("You have 3 reminders today"). The speaker button at the top turns this on or off; the
+  Ring/Silent switch silences it. Speaking stops when you tap the mic or start typing.
+- **The voice.** Friday reads replies with the best English voice on the iPhone, a female voice
+  first: a Premium female voice, then an Enhanced female voice, then any Premium or Enhanced voice,
+  and only then the small standard voice the phone ships with. A voice in the English the phone
+  listens in (en-IN, en-US, ...) comes first. It speaks at the system's natural rate and pitch. To
+  pick another voice, tap **...** at the top right, then **Voice**: the installed English voices are
+  listed by quality, each with a play button to hear a sample, and **Automatic** goes back to the
+  best one. The choice is remembered. See [Getting a natural voice](#getting-a-natural-voice).
 - **The look.** The message box starts in the middle of the screen and moves to the bottom after
   the first message. The button at the top left switches between Light, Dark and System.
 - **Reminders.** Type something like *"remind me to pay the hydro bill Friday at 6pm"*. Aide
@@ -225,6 +232,22 @@ over the old one).
 
 Needs iOS 26 or later on an iPhone that supports Apple Intelligence (an iPhone 15 Pro or newer),
 with Apple Intelligence turned on.
+
+### Getting a natural voice
+
+The voice the iPhone ships with is small and sounds flat. Premium and Enhanced voices are free
+downloads from Apple and sound far more natural - download one once:
+
+1. Open **Settings > Accessibility > Read & Speak** (called **Spoken Content** on some iOS versions).
+2. Tap **Voices**, then **English**.
+3. Pick a voice - for a natural female voice, **Zoe** or **Ava** - and tap the download button
+   next to **Premium** (or **Enhanced** if there is no Premium). Use Wi-Fi: a Premium voice can be
+   a few hundred MB.
+4. Open Friday again. Automatic uses the new voice straight away; you can also pick it in **Voice**.
+
+Friday's voice picker shows a one-line reminder of these steps while only standard voices are
+installed. Siri's own voices cannot be used: Apple does not make them available to apps, so
+Friday cannot sound exactly like Siri.
 
 ## Installing it on your iPhone (from a Windows PC)
 
