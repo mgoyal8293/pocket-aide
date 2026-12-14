@@ -86,17 +86,19 @@ final class FeedParser: NSObject, XMLParserDelegate {
             return
         }
         // Only the item's own children: an Atom <source> nests its own title and link.
-        guard current != nil, stack.count >= 2, ["item", "entry"].contains(stack[stack.count - 2]) else { return }
+        guard var item = current, stack.count >= 2, ["item", "entry"].contains(stack[stack.count - 2]) else { return }
         if name == "link", let href = attributes["href"] {
             // Atom: <link rel="alternate" href="..."/>; a link with no rel is alternate too.
             let rel = attributes["rel"] ?? "alternate"
-            if rel == "alternate", let url = URL(string: href.trimmingCharacters(in: .whitespacesAndNewlines)) {
-                current?.alternateLink = current?.alternateLink ?? url
+            if rel == "alternate", item.alternateLink == nil,
+               let url = URL(string: href.trimmingCharacters(in: .whitespacesAndNewlines)) {
+                item.alternateLink = url
             }
         }
         if name == "guid" {
-            current?.isPermaLink = attributes["isPermaLink"]?.lowercased() != "false"
+            item.isPermaLink = attributes["isPermaLink"]?.lowercased() != "false"
         }
+        current = item
     }
 
     func parser(_ parser: XMLParser, foundCharacters string: String) {
@@ -136,32 +138,33 @@ final class FeedParser: NSObject, XMLParserDelegate {
             return
         }
 
-        guard stack.count >= 2, ["item", "entry"].contains(stack[stack.count - 2]) else { return }
+        guard var item = current, stack.count >= 2, ["item", "entry"].contains(stack[stack.count - 2]) else { return }
         switch name {
         case "title":
-            current?.title = value
+            item.title = value
         case "link":
-            if !value.isEmpty, let url = URL(string: value) {
-                current?.link = current?.link ?? url
+            if item.link == nil, !value.isEmpty, let url = URL(string: value) {
+                item.link = url
             }
         case "guid", "id":
-            if current?.isPermaLink == true, value.hasPrefix("http"), let url = URL(string: value) {
-                current?.guidLink = url
+            if item.isPermaLink, value.hasPrefix("http"), let url = URL(string: value) {
+                item.guidLink = url
             }
         case "pubdate", "dc:date", "published":
-            current?.published = current?.published ?? FeedDate.parse(value)
+            if item.published == nil { item.published = FeedDate.parse(value) }
         case "updated":
-            current?.updated = FeedDate.parse(value)
+            item.updated = FeedDate.parse(value)
         case "description", "summary":
-            current?.description = current?.description ?? value
+            if item.description == nil { item.description = value }
         case "content:encoded", "content":
-            current?.content = current?.content ?? value
+            if item.content == nil { item.content = value }
         case "source":
             // RSS <source> names the publisher (Google News); Atom's nests a whole feed's details.
-            if root == "rss", !value.isEmpty { current?.sourceName = NewsText.collapsed(value) }
+            if root == "rss", !value.isEmpty { item.sourceName = NewsText.collapsed(value) }
         default:
             break
         }
+        current = item
     }
 
     private func finish(_ item: Item) {
