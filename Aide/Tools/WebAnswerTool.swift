@@ -38,9 +38,11 @@ struct OnDeviceWebSummarizer: WebSummarizing {
 /// Answers a question the owner's own tools do not cover from the web, in code: only the
 /// question's words are searched for, the answer is picked from what came back, and any
 /// rewording is checked against it. Nothing found, "I couldn't find that" - never an answer from
-/// the model's own memory.
+/// the model's own memory. A question about the last day or so ("who won the match last night")
+/// is searched in the news headlines (`recent`) instead of the encyclopedia.
 struct WebAnswerTool {
     let search: any WebSearching
+    var recent: any WebSearching = NoWebSearch()
     let summarizer: any WebSummarizing
 
     /// A passage this short is shown as it is, without asking the model to shorten it.
@@ -48,12 +50,13 @@ struct WebAnswerTool {
 
     func answer(_ question: String) async -> WebAnswer {
         let query = WebQuery.searchText(question)
-        guard !query.isEmpty, !WebQuery.isAboutRecentEvents(question) else {
+        guard !query.isEmpty else {
             return WebAnswer(text: WebAnswer.notFound, links: [])
         }
+        let service = WebQuery.isAboutRecentEvents(question) ? recent : search
         let sources: [WebSource]
         do {
-            sources = try await search.search(query)
+            sources = try await service.search(query)
         } catch {
             return WebAnswer(text: WebAnswer.unreachable, links: [])
         }
@@ -67,5 +70,28 @@ struct WebAnswerTool {
             text = checked
         }
         return WebAnswer(text: text, links: pick.links)
+    }
+}
+
+/// The news headlines as a search for a recent question: the owner's own sources first, then a
+/// Google News search for the question's words when they have too few stories on it - the same
+/// keyless feeds "news about X" uses. Each story is a source: its headline and description, and
+/// the article it links to.
+struct NewsHeadlineSearch: WebSearching {
+    let desk: NewsDesk
+
+    func search(_ query: String) async throws -> [WebSource] {
+        let result = await desk.headlines(topic: query, usePicker: false)
+        if result.stories.isEmpty, !result.failures.isEmpty {
+            throw WebSearchError.badResponse
+        }
+        return result.stories.map(Self.source)
+    }
+
+    static func source(_ story: NewsStory) -> WebSource {
+        let headline = story.headline.trimmingCharacters(in: .whitespacesAndNewlines)
+        let ended = ".!?".contains(headline.last ?? ".") ? headline : headline + "."
+        let text = story.description.isEmpty ? ended : ended + "\n" + story.description
+        return WebSource(title: "\(story.source): \(headline)", url: story.link, text: text)
     }
 }

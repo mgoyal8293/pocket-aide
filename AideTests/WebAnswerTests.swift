@@ -129,6 +129,7 @@ final class WebAnswerTests: XCTestCase {
         XCTAssertEqual(SourceCheck.unsupported("Cusco is the capital of Peru.", in: limaPassage), ["Cusco"])
         XCTAssertEqual(SourceCheck.unsupported("Lima became the capital in 1535.", in: limaPassage), ["1535"])
         XCTAssertEqual(SourceCheck.unsupported("It was counted in March 2023.", in: limaPassage), ["March"])
+        XCTAssertEqual(SourceCheck.unsupported("Lima has about thirty million people.", in: limaPassage), ["thirty", "million"])
     }
 
     func testOnlyTheSupportedSentencesOfASummaryAreKept() {
@@ -167,11 +168,43 @@ final class WebAnswerTests: XCTestCase {
         XCTAssertEqual(unrelated, WebAnswer(text: "I couldn't find that.", links: []))
     }
 
-    func testLastNightsResultIsNotAnsweredFromAnEncyclopedia() async {
-        let search = FakeWebSearch([longSource])
-        let answer = await WebAnswerTool(search: search, summarizer: NoWebSummary()).answer("who won the match last night")
-        XCTAssertEqual(answer.text, "I couldn't find that.")
-        XCTAssertEqual(search.queries, [])
+    private let matchStory = NewsHeadlineSearch.source(NewsStory(
+        headline: "India beat Australia by five wickets in the final match",
+        link: URL(string: "https://www.example.com/sport/india-australia-final")!,
+        source: "Example Sport", published: nil,
+        description: "Chasing 241, India got home with four balls to spare."))
+
+    func testLastNightsResultIsAnsweredFromTheNewsHeadlines() async {
+        let encyclopedia = FakeWebSearch([longSource])
+        let news = FakeWebSearch([matchStory])
+        let tool = WebAnswerTool(search: encyclopedia, recent: news, summarizer: NoWebSummary())
+        let answer = await tool.answer("who won the match last night")
+        XCTAssertEqual(answer.text, "India beat Australia by five wickets in the final match.")
+        XCTAssertEqual(answer.links.map(\.url.absoluteString), ["https://www.example.com/sport/india-australia-final"])
+        XCTAssertEqual(news.queries, ["won match"], "Only the question's words, without its time words")
+        XCTAssertEqual(encyclopedia.queries, [], "An encyclopedia cannot say who won last night")
+    }
+
+    func testARecentQuestionWithNoMatchingStorySaysICouldNotFindThat() async {
+        let unrelated = NewsHeadlineSearch.source(NewsStory(
+            headline: "Snow closes schools across the region", link: URL(string: "https://www.example.com/snow")!,
+            source: "Example News", published: nil))
+        let tool = WebAnswerTool(search: FakeWebSearch(), recent: FakeWebSearch([unrelated]), summarizer: NoWebSummary())
+        let answer = await tool.answer("who won the match last night")
+        XCTAssertEqual(answer, WebAnswer(text: "I couldn't find that.", links: []))
+    }
+
+    func testTimelessQuestionsWithEverydayWordsAreSearched() async {
+        let search = FakeWebSearch()
+        let tool = WebAnswerTool(search: search, recent: FakeWebSearch(), summarizer: NoWebSummary())
+        _ = await tool.answer("where do penguins live?")
+        _ = await tool.answer("what is a perfect score in bowling?")
+        XCTAssertEqual(search.queries, ["penguins live", "perfect score bowling"])
+    }
+
+    func testANewsStoryBecomesASourceWithItsHeadlineAndArticle() {
+        XCTAssertEqual(matchStory.title, "Example Sport: India beat Australia by five wickets in the final match")
+        XCTAssertEqual(matchStory.text, "India beat Australia by five wickets in the final match.\nChasing 241, India got home with four balls to spare.")
     }
 
     func testNoConnectionSaysSo() async {
@@ -194,6 +227,7 @@ final class WebAnswerTests: XCTestCase {
         for question in [
             "what is the capital of Peru", "How many grams in an ounce?", "who won the match last night",
             "Who wrote Pride and Prejudice?", "when is Diwali", "what is the capital of the US",
+            "where do penguins live?", "how long do cats live?", "who is Bill Gates",
         ] {
             XCTAssertNotNil(ToolRouter.webQuestion(in: question), question)
         }
@@ -214,7 +248,9 @@ final class WebAnswerTests: XCTestCase {
             "medicines", "how many tablets of metformin are left", "refill it with 30",
             "what's the news", "any headlines?",
             "what about tomorrow?", "and Friday?", "who wrote that?", "delete it", "yes",
-            "what time is it", "what's the weather", "how are you", "what can you do", "what did I have on Friday?",
+            "what time is it", "what's the weather", "how are you",
+            "what's on Friday?", "what's on next week?", "what's on Dec 20?", "what's coming up?", "what's pending?",
+            "when is the dentist appointment?", "anything at 5pm?", "what is on the 20th of December", "what can you do", "what did I have on Friday?",
         ] {
             XCTAssertNil(ToolRouter.webQuestion(in: message), message)
         }

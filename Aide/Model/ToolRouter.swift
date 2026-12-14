@@ -80,6 +80,18 @@ enum ToolRouter {
         "\\bon the \\d+(?:st|nd|rd|th)?\\b",
     ]
 
+    /// Days, dates and plans: a question about what is on his calendar or in his reminders
+    /// ("what's on Friday?", "what's coming up?", "when is the dentist appointment?").
+    private static let calendarCues = [
+        "\\b(?:mon|tues|wednes|thurs|fri|satur|sun)day\\b", "\\bnext (?:week|weekend|month|year)\\b",
+        "\\bcoming up\\b", "\\bupcoming\\b", "\\bpending\\b", "\\bappointments?\\b", "\\bagenda\\b",
+        "\\bcalendar\\b", "\\bplans?\\b", "\\bplanned\\b", "\\bwhat(?:'s|s| is) on\\b", "\\bbusy\\b", "\\bfree\\b",
+        "\\bmeetings?\\b", "\\bbirthdays?\\b", "\\bleft to do\\b",
+        "\\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.? \\d{1,2}(?:st|nd|rd|th)?\\b",
+        "\\b\\d{1,2}(?:st|nd|rd|th)? (?:of )?(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\b",
+        "\\b\\d{1,2}(?::\\d{2})? ?(?:am|pm)\\b",
+    ]
+
     /// Live conditions an encyclopedia cannot give; Friday says it can't do that yet.
     private static let liveCues = ["\\bweather\\b", "\\bforecast\\b"]
 
@@ -115,6 +127,7 @@ enum ToolRouter {
         guard has(questionStart),
               !matches(notesCues, text), !matches(remindersCues, text),
               !matches(medicinesCues, text), !matches(newsCues, text), !matches(ownPastCues, text), !matches(liveCues, text),
+              !matches(calendarCues, text),
               !has(personalWords), !has(followUpWords), !has(followUpStarts), !has(clockQuestions),
               !WebQuery.keywords(text).isEmpty
         else { return nil }

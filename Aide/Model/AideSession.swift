@@ -238,7 +238,9 @@ final class AideSession {
     private func webReply(to message: String, question: String, startedFresh: Bool) async -> AideReply {
         notes.moveOn()
         news.awaitSite(for: nil)
-        let tool = WebAnswerTool(search: dependencies.webSearch, summarizer: dependencies.webSummarizer)
+        let tool = WebAnswerTool(search: dependencies.webSearch,
+                                 recent: NewsHeadlineSearch(desk: dependencies.newsDesk),
+                                 summarizer: dependencies.webSummarizer)
         let answer = await tool.answer(question)
         state.setTopic("a question answered from the web")
         state.recordTurn(owner: message, reply: answer.text)

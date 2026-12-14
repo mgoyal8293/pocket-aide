@@ -31,11 +31,18 @@ enum WebQuery {
         "i", "my", "we", "our", "define", "meaning", "mean", "means", "called", "name",
     ]
 
-    /// Words that mean "recently". An encyclopedia cannot say who won last night, so a question
-    /// tied to them is not answered from it.
+    /// Phrases that tie a question to the last day or so. An encyclopedia cannot say who won last
+    /// night, so such a question is searched in the news headlines instead.
     private static let recentPatterns = [
-        "\\blast night\\b", "\\byesterday\\b", "\\btonight\\b", "\\btoday\\b", "\\bthis (?:morning|evening|afternoon|week|weekend)\\b",
-        "\\blast (?:week|weekend)\\b", "\\bright now\\b", "\\blatest\\b", "\\bscores?\\b", "\\blive\\b", "\\bweather\\b", "\\bforecast\\b",
+        "\\blast night\\b", "\\byesterday\\b", "\\btonight\\b", "\\btoday\\b",
+        "\\bthis (?:morning|evening|afternoon|week|weekend)\\b", "\\blast (?:week|weekend)\\b",
+        "\\bright now\\b", "\\bjust now\\b",
+    ]
+
+    /// The words of those phrases, left out of a recent question's search words.
+    static let recentWords: Set<String> = [
+        "last", "night", "yesterday", "tonight", "today", "this", "morning", "evening", "afternoon",
+        "week", "weekend", "right", "now", "just",
     ]
 
     /// Lower case, accents dropped, curly quotes straightened.
@@ -59,9 +66,11 @@ enum WebQuery {
         return words(question).filter { !stopWords.contains($0) && seen.insert($0).inserted }
     }
 
-    /// What is sent to the search services: the question's own subject words, nothing else.
+    /// What is sent to the search services: the question's own subject words, nothing else. For
+    /// a question about the last day or so, its time words are left out ("won match").
     static func searchText(_ question: String) -> String {
-        keywords(question).joined(separator: " ")
+        let recent = isAboutRecentEvents(question)
+        return keywords(question).filter { !recent || !recentWords.contains($0) }.joined(separator: " ")
     }
 
     static func isAboutRecentEvents(_ question: String) -> Bool {
@@ -75,7 +84,8 @@ enum WebQuery {
                              options: .regularExpression) != nil
     }
 
-    /// The form a word is compared in: plural dropped, unit symbols spelled out.
+    /// The form a word is compared in: plural dropped, unit symbols spelled out, a win however it
+    /// is worded.
     static func base(_ word: String) -> String {
         var word = word
         if word.count > 4, word.hasSuffix("ies") {
@@ -94,6 +104,9 @@ enum WebQuery {
         "meter": "metre", "cm": "centimetre", "centimeter": "centimetre", "mm": "millimetre",
         "millimeter": "millimetre", "ft": "foot", "feet": "foot", "liter": "litre", "ml": "millilitre",
         "milliliter": "millilitre",
+        // A result is reported as won, beaten or defeated alike.
+        "won": "win", "winner": "win", "beat": "win", "beaten": "win", "defeat": "win",
+        "defeated": "win", "victory": "win",
     ]
 }
 
@@ -103,14 +116,13 @@ enum WebAnswerPicker {
     struct Pick: Equatable {
         /// One sentence, word for word from the source.
         let passage: String
-        let source: WebSource
         let links: [WebLink]
     }
 
     static let maximumLinks = 3
 
     static func pick(question: String, from sources: [WebSource]) -> Pick? {
-        let keys = WebQuery.keywords(question).map(WebQuery.base)
+        let keys = WebQuery.keywords(WebQuery.searchText(question)).map(WebQuery.base)
         guard !keys.isEmpty else { return nil }
         let questionWords = Set(WebQuery.words(question).map(WebQuery.base))
         let wantsNumber = WebQuery.asksForNumber(question)
@@ -143,7 +155,7 @@ enum WebAnswerPicker {
         for source in relevant where links.count < maximumLinks && !links.contains(where: { $0.url == source.url }) {
             links.append(WebLink(title: source.title, url: source.url))
         }
-        return Pick(passage: best.passage, source: best.source, links: links)
+        return Pick(passage: best.passage, links: links)
     }
 
     /// Sentences, split after . ! or ? where the next one starts with a capital or a number.
@@ -178,6 +190,16 @@ enum SourceCheck {
         "over", "under", "more", "less", "here", "however", "both", "each", "all", "if",
     ]
 
+    /// Numbers written as words; one in a claim must be in the source as written.
+    private static let numberWords: Set<String> = [
+        "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven",
+        "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen",
+        "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety", "hundred",
+        "thousand", "million", "billion", "trillion", "dozen", "half", "third", "quarter",
+        "first", "second", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth",
+        "once", "twice", "double", "triple",
+    ]
+
     /// The numbers and names in `claim` that are not in `source`.
     static func unsupported(_ claim: String, in source: String) -> [String] {
         let sourceNumbers = Set(numbers(source))
@@ -185,6 +207,10 @@ enum SourceCheck {
         var missing: [String] = []
         for number in numbers(claim) where !sourceNumbers.contains(number) {
             missing.append(number)
+        }
+        let words = WebQuery.words(claim)
+        for word in words where numberWords.contains(word) && !sourceWords.contains(word) {
+            missing.append(word)
         }
         for name in names(claim) {
             let parts = WebQuery.words(name)
