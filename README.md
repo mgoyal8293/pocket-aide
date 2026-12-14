@@ -16,7 +16,9 @@ over the old one).
   English (en-IN, en-CA, ...) or US English; if the phone cannot do that on the device, Friday says
   so and does not listen. iOS asks for the microphone and speech recognition the first time.
 - **Spoken replies.** Short replies are read aloud. A list is shown, and only its count is read
-  ("You have 3 reminders today"). The speaker button at the top turns this on or off; the
+  ("You have 3 reminders today"). A reply about one reminder is read title first with a short
+  time - *"buy medicine, today at 2:27 AM"* - never the year, a timestamp or a time zone; the
+  screen keeps the full date. The speaker button at the top turns this on or off; the
   Ring/Silent switch silences it. Speaking stops when you tap the mic or start typing.
 - **The voice.** Friday reads replies with the best English voice on the iPhone, a female voice
   first: a Premium female voice, then an Enhanced female voice, then any Premium or Enhanced voice,
@@ -30,7 +32,9 @@ over the old one).
 - **Reminders.** Type something like *"remind me to pay the hydro bill Friday at 6pm"*. Aide
   creates the reminder in your default Reminders list and replies with the date and time spelled
   out. Relative dates ("Friday", "tomorrow morning", "in 2 hours") are worked out in the phone's own
-  time zone. If the date has already passed, Aide asks you again instead of creating it.
+  time zone. A day given with no time is set for 9:00 AM (for today after 9, it is set for the day
+  with no time). If the date has already passed, Aide asks you again instead of creating it.
+  Right after one is created, *"change its time to 9 AM"* changes that reminder, keeping its date.
 - **Reading reminders back.** Ask *"show me today's reminders"*, *"what's due tomorrow"*,
   *"anything overdue?"*, *"reminders for the next 3 days"* or *"all my reminders"*. Aide reads every
   Reminders list and shows each reminder with its due time, sorted by time, with a count. "Today"
@@ -45,7 +49,10 @@ over the old one).
 - **Follow-ups.** You don't have to repeat what you're talking about. After a list, *"what about
   tomorrow?"* or *"and Friday?"* lists that day, and *"delete the second one"* or *"the 1pm one"*
   means one from the list shown. After creating a reminder, or once one reminder has been picked
-  out, *"move it to 5pm"* or *"delete it"* means that one. Deletes and moves still wait for **Yes**.
+  out, *"move it to 5pm"* or *"delete it"* means that one. Right after reminders are shown,
+  *"can you delete this?"*, *"want to delete it?"* or *"move it to 5pm"* is worked out on the phone
+  and the **Yes** / **Cancel** question comes at once; if several were shown, Friday asks which,
+  with a button for each. Deletes and moves still wait for **Yes**.
   Friday keeps a short summary of the conversation in the app (the topic, the reminders last shown
   and the last few messages) and gives it to the model with every message, so it fits the
   on-device model's small memory. Say *"new topic"* or *"start over"*, or tap the pencil button at

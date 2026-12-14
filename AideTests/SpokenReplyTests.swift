@@ -32,7 +32,8 @@ final class SpokenReplyTests: XCTestCase {
 
     func testQuestionBackIsSpokenWithoutTheBullet() {
         let reply = "Delete this reminder?\n• Call mom\nDue: Monday, December 14, 2026 at 10:00 AM"
-        XCTAssertEqual(SpokenReply.line(for: reply), "Delete this reminder? Call mom. Due: Monday, December 14, 2026 at 10:00 AM.")
+        // The year is never read aloud; the screen keeps it.
+        XCTAssertEqual(SpokenReply.line(for: reply), "Delete this reminder? Call mom. Due: Monday, December 14 at 10:00 AM.")
     }
 
     func testEmptyReplySpeaksNothing() {

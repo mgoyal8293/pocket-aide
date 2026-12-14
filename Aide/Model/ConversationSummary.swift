@@ -79,7 +79,13 @@ enum ConversationSummary {
             }
         }
         if let focus = state.focus {
-            lines.append("The reminder last talked about (\"it\"): \(short(focus.title, titleLength)), \(due(focus, now: now, calendar: calendar, locale: locale)).")
+            // The 24-hour time too, as the tools take it, so "12:00 AM" is never passed as "12:00".
+            var clock = ""
+            if let due = focus.due, due.hasTime {
+                let parts = calendar.dateComponents([.hour, .minute], from: due.date)
+                clock = String(format: " (%02d:%02d on a 24-hour clock)", parts.hour ?? 0, parts.minute ?? 0)
+            }
+            lines.append("The reminder last talked about (\"it\", \"its\", \"this\" or \"that\"): \(short(focus.title, titleLength)), \(due(focus, now: now, calendar: calendar, locale: locale))\(clock).")
         }
         return lines
     }
