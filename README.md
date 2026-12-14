@@ -490,8 +490,9 @@ the message (the tool it calls and the words it says), and a message with no scr
 so a scenario passes only when Friday's code makes it pass. On the phone, **Run conversation check**
 plays the same scenarios through the real on-device model instead.
 
-A scenario is `pending` when its capability is not on main yet (documents, cards, Gmail, weather,
-the medicine dose log, changing an existing repeating series): it is kept but not counted. One is
+A scenario is `pending` only when the capability it tests is not on main at all: documents,
+cards, Gmail, weather forecasts and the medicine dose log ("did I take it", "taken"). It is kept
+but not counted. A scenario that mixes something on main with something that is not is counted. One is
 `disputed` when its expectation conflicts with a decision already made; it is run, and counted as
 failed. CI fails below 95% of the counted scenarios, if any scenario marked as failed on the owner's
 phone does not pass, or if one in `passed-before.txt` stops passing; the job summary and the step

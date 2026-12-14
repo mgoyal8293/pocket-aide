@@ -155,9 +155,8 @@ struct ReminderDesk {
         let (reading, used) = WhenReader(now: now(), calendar: calendar).read(words)
         let rest = words.indices.filter { !used.contains($0) && !cues.contains(words[$0]) }
         if rest.isEmpty, let impossible = reading.impossibleDate {
-            let line = "\(impossible) is not a real date - February has only 28 days in 2027 - so \"\(focus.title)\" was not moved. Which date did you mean?"
-            let fixed = impossible.lowercased().contains("feb") ? line : "\(impossible) is not a real date, so \"\(focus.title)\" was not moved. Which date did you mean?"
-            return ReminderFollowUpOutput(text: fixed, spoken: fixed)
+            let line = "\(impossible) is not a real date, so \"\(focus.title)\" was not moved. Which date did you mean?"
+            return ReminderFollowUpOutput(text: line, spoken: line)
         }
         guard rest.isEmpty, reading.hasDay || reading.hasTime, reading.repeats == nil else { return nil }
         // A bare "tomorrow" or "5pm" counts too; anything else needs a word that marks a change.
@@ -333,6 +332,40 @@ struct ReminderDesk {
             }
         }
         return nil
+    }
+
+    // MARK: A new repeat
+
+    /// "make gym only weekdays", "make it monthly", "change gym to every day": how one reminder
+    /// repeats, on a card.
+    func changeRepeat(_ text: String) async -> ReminderFollowUpOutput? {
+        let keys = ReminderRequestReader.words(text).keys.filter { $0 != "," }
+        guard let verb = keys.first, ["make", "change", "set", "turn", "switch"].contains(verb), keys.count <= 7 else { return nil }
+        let (reading, used) = WhenReader(now: now(), calendar: calendar).read(Array(keys.dropFirst()))
+        guard reading.repeats != nil || reading.repeatNeedsDay || reading.repeatNeedsWeekday, reading.hour == nil else { return nil }
+        let fillers: Set<String> = ["it", "this", "that", "only", "to", "on", "the", "reminder", "reminders", "just", "a", "repeat", "repeating", "into"]
+        let named = keys.dropFirst().enumerated().filter { !used.contains($0.offset) && !fillers.contains($0.element) }.map(\.element)
+        var target: ReminderItem?
+        if named.isEmpty {
+            target = state.focus
+        } else {
+            let finder = ReminderFinder(store: store, state: state, calendar: calendar, now: now)
+            if case .found(let item) = await finder.find(title: named.joined(separator: " "), time: nil) { target = item }
+        }
+        guard let item = target, let due = item.due else { return nil }
+        var repeats = reading.repeats
+        if repeats == nil, reading.repeatNeedsDay { repeats = .monthly(day: calendar.component(.day, from: due.date)) }
+        if repeats == nil, reading.repeatNeedsWeekday { repeats = .weekly(weekday: calendar.component(.weekday, from: due.date)) }
+        guard let newRepeat = repeats else { return nil }
+        _ = state.takeOffered()
+        defer { _ = state.takeOffered() }
+        let change = PendingReminderChange(reminder: item, kind: .setRepeat(newRepeat))
+        guard state.offer(change) else { return nil }
+        let time = due.hasTime ? " at \(DueDateFormat.timeOfDay(due.date, calendar: calendar, locale: locale))" : ""
+        let was = item.repeats.map { "It repeats \($0.text(locale: locale)) now." } ?? "It doesn't repeat now."
+        var line = "Change how this reminder repeats?\n• \(item.title)\nNew: \(newRepeat.text(locale: locale))\(time)\n\(was)"
+        if let note = newRepeat.shortMonthNote { line += " " + note }
+        return ReminderFollowUpOutput(text: line, spoken: "Make \(item.title) repeat \(newRepeat.text(locale: locale))?", confirmation: change.id)
     }
 
     // MARK: Same again, the last one added, undo, old ones

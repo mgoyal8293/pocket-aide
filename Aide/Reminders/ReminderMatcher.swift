@@ -129,11 +129,9 @@ struct ReminderMatcher {
         // The date is always named, so two alike can be told apart: "tomorrow, Wed, 16 Dec at 6:00 PM".
         let short = ReminderChangeReply.dueText(due, calendar: calendar, locale: locale, now: now, short: true)
         let day = DueDateFormat.shortDay(due.date, calendar: calendar, locale: locale)
-        let time = due.hasTime ? " at \(DueDateFormat.timeOfDay(due.date, calendar: calendar, locale: locale))" : ""
         // "1:00 PM on Mon, 14 Dec - today": the time first, then the date, then which day that is.
         let relative = short.contains("today") ? "today" : "tomorrow"
         let clock = due.hasTime ? "\(DueDateFormat.timeOfDay(due.date, calendar: calendar, locale: locale)) on " : ""
-        _ = time
         let named = short.contains(day) ? short : "\(clock)\(day) - \(relative)"
         return "\"\(item.title)\" (\(named))"
     }
@@ -166,11 +164,19 @@ enum ReminderChangeReply {
     }
 
     static func confirmDelete(_ item: ReminderItem, calendar: Calendar, locale: Locale) -> String {
-        "Delete this reminder?\n• \(item.title)\nDue: \(dueLine(item.due, calendar: calendar, locale: locale))"
+        var text = "Delete this reminder?\n• \(item.title)\nDue: \(dueLine(item.due, calendar: calendar, locale: locale))"
+        if let repeats = item.repeats {
+            text += "\nIt repeats \(repeats.text(locale: locale)): Yes deletes the whole series, not only the next one."
+        }
+        return text
     }
 
     static func confirmMove(_ item: ReminderItem, to due: DueDate, calendar: Calendar, locale: Locale) -> String {
-        "Move this reminder?\n• \(item.title)\nNow due: \(dueLine(item.due, calendar: calendar, locale: locale))\nNew due: \(dueLine(due, calendar: calendar, locale: locale))"
+        var text = "Move this reminder?\n• \(item.title)\nNow due: \(dueLine(item.due, calendar: calendar, locale: locale))\nNew due: \(dueLine(due, calendar: calendar, locale: locale))"
+        if let repeats = item.repeats {
+            text += "\nIt repeats \(repeats.text(locale: locale)): Reminders moves the whole series, not only this one."
+        }
+        return text
     }
 
     static func ambiguous(_ items: [ReminderItem], matcher: ReminderMatcher, now: Date, locale: Locale) -> String {

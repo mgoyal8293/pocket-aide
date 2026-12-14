@@ -239,6 +239,14 @@ struct ReminderChanges {
             case .create, .deleteMany:
                 return Self.notWaiting
 
+            case .setRepeat(let repeats):
+                try await store.setRepeat(id: reminderID, to: repeats)
+                guard let saved = try await store.reminder(id: reminderID) else {
+                    return "I asked Reminders to change how \"\(current.title)\" repeats but could not read it back to check. Please look in the Reminders app."
+                }
+                state.replaceListed(id: reminderID, with: saved)
+                return "\"\(saved.title)\" now repeats \(repeats.text(locale: locale))."
+
             case .rename(let title):
                 try await store.rename(id: reminderID, to: title)
                 guard let saved = try await store.reminder(id: reminderID), saved.title == title else {

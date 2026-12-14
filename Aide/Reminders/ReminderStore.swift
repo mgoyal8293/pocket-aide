@@ -68,6 +68,8 @@ protocol ReminderStore: Sendable {
     func complete(id: String) async throws
     /// Gives one reminder a new title.
     func rename(id: String, to title: String) async throws
+    /// Replaces how one reminder repeats.
+    func setRepeat(id: String, to repeats: ReminderRepeat) async throws
 }
 
 extension ReminderStore {
@@ -76,6 +78,10 @@ extension ReminderStore {
     }
 
     func rename(id: String, to title: String) async throws {
+        throw ReminderStoreError.notFound
+    }
+
+    func setRepeat(id: String, to repeats: ReminderRepeat) async throws {
         throw ReminderStoreError.notFound
     }
 }

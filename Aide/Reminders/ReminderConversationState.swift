@@ -13,6 +13,8 @@ struct PendingReminderChange: Equatable, Sendable {
         case rename(String)
         /// Several reminders deleted on one Yes ("delete all reminders", "clear today's").
         case deleteMany([ReminderItem])
+        /// A new repeat for a reminder ("make gym only weekdays", "make it monthly").
+        case setRepeat(ReminderRepeat)
     }
 
     let id: UUID

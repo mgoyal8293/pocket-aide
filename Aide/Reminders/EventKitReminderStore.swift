@@ -100,6 +100,17 @@ final class EventKitReminderStore: ReminderStore, @unchecked Sendable {
         try store.save(reminder, commit: true)
     }
 
+    func setRepeat(id: String, to repeats: ReminderRepeat) async throws {
+        guard let reminder = store.calendarItem(withIdentifier: id) as? EKReminder else {
+            throw ReminderStoreError.notFound
+        }
+        for rule in reminder.recurrenceRules ?? [] {
+            reminder.removeRecurrenceRule(rule)
+        }
+        reminder.addRecurrenceRule(Self.rule(repeats))
+        try store.save(reminder, commit: true)
+    }
+
     func rename(id: String, to title: String) async throws {
         guard let reminder = store.calendarItem(withIdentifier: id) as? EKReminder else {
             throw ReminderStoreError.notFound

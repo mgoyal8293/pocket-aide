@@ -270,7 +270,8 @@ struct MessageDesk {
         let who = String(text[whoRange])
         var words = String(text[wordsRange]).trimmingCharacters(in: CharacterSet(charactersIn: " ,"))
         words = words.replacingOccurrences(of: "^I'm ", with: "I am ", options: [.regularExpression, .caseInsensitive])
-        let draft = "Hello, \(words). Sorry for the trouble, and thank you for understanding."
+        // Only a greeting and a thank-you are added; nothing he did not say.
+        let draft = "Hello, \(words). Thank you."
         let found = await ContactLookup(store: store).contacts(named: who).matches.filter { !$0.phones.isEmpty }
         guard found.count == 1, let phone = found[0].phones.first else { return nil }
         let recipient = MessageRecipient(contact: found[0], phone: phone)

@@ -588,7 +588,6 @@ struct WhenReader {
             } else {
                 reading.repeatNeedsDay = true
             }
-            if index > 0, words[index - 1] == "of" { /* "30th of every month" */ }
             return length
         }
         if current == "yearly" || current == "annually" || (every && next == "year") {

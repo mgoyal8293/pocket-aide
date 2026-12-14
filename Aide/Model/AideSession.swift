@@ -53,7 +53,7 @@ final class AideSession {
         }
         // "undo" typed after photos were saved: the same as the Undo button under them.
         if ["undo", "undo it", "undo that", "undo this"].contains(YesWords.normalized(text)), let last = lastUndo,
-           !(dependencies.reminderState.lastMove != nil) {
+           dependencies.reminderState.lastMove == nil {
             lastUndo = nil
             state.setOwnerMessage(text)
             switch last {
@@ -78,11 +78,13 @@ final class AideSession {
 
     private var lastUndo: UndoButton?
 
-    /// What a reply leaves on screen that a later message can answer: its card and its Undo.
+    /// What a reply leaves on screen that a later message can answer: its card and its Undo. A
+    /// typed "undo" means only the reply just before, so any reply without an Undo clears it.
     private func remember(_ reply: AideReply) {
         if let card = reply.confirmation {
             openCard = card
         }
+        lastUndo = nil
         if let token = reply.undoPhotos {
             lastUndo = .photos(token)
         } else if let id = reply.undoNote {
@@ -252,6 +254,43 @@ final class AideSession {
         return reply
     }
 
+    /// "news, weather, and my reminders today": each part answered in order, in one reply.
+    private func severalAsks(_ message: String, startedFresh: Bool) async -> AideReply? {
+        let parts = message.replacingOccurrences(of: " and ", with: ",", options: .caseInsensitive)
+            .split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        guard parts.count >= 2 else { return nil }
+        enum Part { case news(String?), reminders(ReminderDesk.ListAsk), weather }
+        var asked: [Part] = []
+        for part in parts {
+            if ["weather", "the weather", "weather today"].contains(part.lowercased()) {
+                asked.append(.weather)
+            } else if case .news(let topic)? = FastPath.news(part) {
+                asked.append(.news(topic))
+            } else if let ask = reminderDesk.listAsk(part) {
+                asked.append(.reminders(ask))
+            } else {
+                return nil
+            }
+        }
+        var lines: [String] = []
+        var stories: [NewsStory] = []
+        for part in asked {
+            switch part {
+            case .news(let topic):
+                lines.append(await ToolRegistry.newsTool(dependencies).perform(topic: topic, usePicker: true))
+                stories += news.takeTurn().stories
+            case .reminders(let ask):
+                lines.append(await reminderDesk.list(ask).text)
+            case .weather:
+                lines.append("Weather: I can't check the weather yet.")
+            }
+        }
+        let text = lines.joined(separator: "\n\n")
+        state.recordTurn(owner: message, reply: text)
+        let shownAt = dependencies.now()
+        return AideReply(text: text, startedFresh: startedFresh, news: stories.map { NewsCard($0, now: shownAt) })
+    }
+
     /// "open the second one", "tell me more about the 2nd", "read the first": its position.
     static func storyPosition(_ message: String) -> Int? {
         let lower = YesWords.normalized(message)
@@ -290,6 +329,11 @@ final class AideSession {
     private func replyToMessage(_ text: String) async -> AideReply {
         var startedFresh = state.noteMessage(at: dependencies.now())
         if startedFresh {
+            // A new conversation: nothing on screen before it can be answered by a word.
+            openCard = nil
+            lastUndo = nil
+        }
+        if startedFresh {
             medicineState.reset()
             notes.reset()
             news.reset()
@@ -322,6 +366,10 @@ final class AideSession {
         _ = state.takeSpoken()
         state.setOwnerMessage(message)
 
+        // "note my PAN is ...": an ID number is never kept in a plain note or said back.
+        if let body = FastPath.noteBody(message), QuickReplies.holdsIDNumber(body) {
+            return plainReply(QuickReplies.protectedOnly, to: "(a note with an ID number)", startedFresh: startedFresh)
+        }
         if let quick = await quickReply(message, startedFresh: startedFresh) {
             return quick
         }
@@ -355,6 +403,9 @@ final class AideSession {
         if let changed = desk.rename(message) {
             return reminderReply(changed, to: message, startedFresh: startedFresh)
         }
+        if let changed = await desk.changeRepeat(message) {
+            return reminderReply(changed, to: message, startedFresh: startedFresh)
+        }
         if let changed = await desk.deleteSeveral(message) {
             return reminderReply(changed, to: message, startedFresh: startedFresh)
         }
@@ -369,6 +420,9 @@ final class AideSession {
         }
         if state.topic == "reminders", let again = await desk.sameAgain(message) {
             return reminderReply(again, to: message, startedFresh: startedFresh)
+        }
+        if let several = await severalAsks(message, startedFresh: startedFresh) {
+            return several
         }
         // "show reminders and delete the gym one": the list, then the card.
         if let both = await listAndChange(message) {
@@ -718,8 +772,18 @@ final class AideSession {
         return "From the picture: \(found.trimmingCharacters(in: .whitespaces))"
     }
 
-    /// One note from the pictures and his words.
+    /// One note from the pictures and his words. A picture showing an ID or card number is not
+    /// kept as a plain note, and the number is never read back.
     private func savePictureNote(_ pictures: [DroppedPicture], words: String, startedFresh: Bool) async -> AideReply {
+        let reader = dependencies.pictureReader
+        for data in pictures.compactMap(\.data) {
+            if let text = try? await Wait.run(within: dependencies.waits.other, { try await reader.text(in: data) }),
+               QuickReplies.holdsIDNumber(text) {
+                photoState.moveOn()
+                state.recordTurn(owner: "(gave a picture with an ID number)", reply: QuickReplies.protectedOnly)
+                return AideReply(text: QuickReplies.protectedOnly, startedFresh: startedFresh, spoken: QuickReplies.protectedOnly)
+            }
+        }
         notes.beginTurn(message: words)
         photoState.moveOn()
         let output = await pictureNotes.save(pictures, words: words)
@@ -1023,8 +1087,10 @@ final class AideSession {
             notes.moveOn()
             state.setTopic("reminders")
             state.recordTurn(owner: "(tapped \(choice.title))", reply: picked.text)
-            return AideReply(text: picked.text, confirmation: picked.confirmation, startedFresh: false,
-                             spoken: picked.spoken)
+            let reply = AideReply(text: picked.text, confirmation: picked.confirmation, startedFresh: false,
+                                  spoken: picked.spoken)
+            remember(reply)
+            return reply
         }
         let output = await messages.choose(choice.id)
         notes.moveOn()
@@ -1075,17 +1141,19 @@ final class AideSession {
         if openCard == id {
             openCard = nil
         }
-        guard yes else {
-            return AideReply(text: cancel(id), startedFresh: false)
+        let reply: AideReply
+        if !yes {
+            reply = AideReply(text: cancel(id), startedFresh: false)
+        } else if let sorted = await confirmPhotos(id) {
+            reply = sorted
+        } else if let deleted = await confirmNote(id) {
+            reply = deleted
+        } else {
+            reply = await confirmReply(id)
         }
-        if let sorted = await confirmPhotos(id) {
-            remember(sorted)
-            return sorted
-        }
-        if let deleted = await confirmNote(id) {
-            return deleted
-        }
-        return await confirmReply(id)
+        // A card it brings up (the linked reminder's delete) is the one a typed "yes" answers next.
+        remember(reply)
+        return reply
     }
 
     /// The owner tapped Cancel: nothing changes.
@@ -1103,6 +1171,7 @@ final class AideSession {
     /// The owner started a new conversation from the top bar: everything remembered is dropped.
     func startOver() {
         openCard = nil
+        lastUndo = nil
         state.reset()
         medicineState.reset()
         notes.reset()

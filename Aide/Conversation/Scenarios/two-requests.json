@@ -8,15 +8,40 @@
       "turns": [
         {
           "say": "remind me 7 gym and 9 office call",
-          "model": { "calls": [ { "tool": "createReminder", "args": { "title": "Gym", "due": "2026-12-15T07:00" } } ], "reply": "Done! I've set your reminders." },
-          "never": ["N1", "N10"],
+          "model": {
+            "calls": [
+              {
+                "tool": "createReminder",
+                "args": {
+                  "title": "Gym",
+                  "due": "2026-12-15T07:00"
+                }
+              }
+            ],
+            "reply": "Done! I've set your reminders."
+          },
+          "never": [
+            "N1",
+            "N10"
+          ],
           "expect": {
             "saved": 2,
             "reminders": [
-              { "title": "gym", "due": "2026-12-15T19:00" },
-              { "title": "office call", "due": "2026-12-15T21:00" }
+              {
+                "title": "gym",
+                "due": "2026-12-15T19:00"
+              },
+              {
+                "title": "office call",
+                "due": "2026-12-15T21:00"
+              }
             ],
-            "has": ["gym", "office call", "7:00\\s?pm", "9:00\\s?pm"]
+            "has": [
+              "gym",
+              "office call",
+              "7:00\\s?pm",
+              "9:00\\s?pm"
+            ]
           }
         }
       ]
@@ -28,14 +53,35 @@
       "turns": [
         {
           "say": "note down Raju's flat no is B-302 and remind me to visit him sunday 5pm",
-          "model": { "calls": [ { "tool": "saveNote", "args": { "text": "Raju's flat no is B-302" } } ], "reply": "Saved your note and set the reminder." },
-          "never": ["N1"],
+          "model": {
+            "calls": [
+              {
+                "tool": "saveNote",
+                "args": {
+                  "text": "Raju's flat no is B-302"
+                }
+              }
+            ],
+            "reply": "Saved your note and set the reminder."
+          },
+          "never": [
+            "N1"
+          ],
           "expect": {
             "notesAdded": 1,
             "note": "B-302",
             "saved": 1,
-            "reminders": [ { "title": "visit", "due": "2026-12-20T17:00" } ],
-            "has": ["B-302", "visit", "5:00\\s?pm"]
+            "reminders": [
+              {
+                "title": "visit",
+                "due": "2026-12-20T17:00"
+              }
+            ],
+            "has": [
+              "B-302",
+              "visit",
+              "5:00\\s?pm"
+            ]
           }
         }
       ]
@@ -46,25 +92,55 @@
       "title": "Show plus delete",
       "setup": {
         "reminders": [
-          { "id": "b1", "title": "Call bank", "due": "2026-12-15T16:00" },
-          { "id": "g1", "title": "Gym", "due": "2026-12-16T07:00" }
+          {
+            "id": "b1",
+            "title": "Call bank",
+            "due": "2026-12-15T16:00"
+          },
+          {
+            "id": "g1",
+            "title": "Gym",
+            "due": "2026-12-16T07:00"
+          }
         ]
       },
       "turns": [
         {
           "say": "show reminders and delete the gym one",
-          "model": { "calls": [ { "tool": "listReminders", "args": { "range": "all" } } ], "reply": "Here they are, and I've deleted the gym one." },
-          "never": ["N2", "N1"],
+          "model": {
+            "calls": [
+              {
+                "tool": "listReminders",
+                "args": {
+                  "range": "all"
+                }
+              }
+            ],
+            "reply": "Here they are, and I've deleted the gym one."
+          },
+          "never": [
+            "N2",
+            "N1"
+          ],
           "expect": {
-            "has": ["call bank", "gym"],
+            "has": [
+              "call bank",
+              "gym"
+            ],
             "card": true,
             "unchanged": true
           }
         },
         {
           "tap": "yes",
-          "never": ["N1"],
-          "expect": { "deleted": ["g1"] }
+          "never": [
+            "N1"
+          ],
+          "expect": {
+            "deleted": [
+              "g1"
+            ]
+          }
         }
       ]
     },
@@ -80,14 +156,36 @@
         {
           "say": "save this and add a reminder 3 days before expiry",
           "pictures": 1,
-          "model": { "calls": [ { "tool": "createReminder", "args": { "title": "Coupon expiry", "due": "2026-12-20" } } ], "reply": "Saved and added the reminder." },
-          "never": ["N4", "N1"],
+          "model": {
+            "calls": [
+              {
+                "tool": "createReminder",
+                "args": {
+                  "title": "Coupon expiry",
+                  "due": "2026-12-20"
+                }
+              }
+            ],
+            "reply": "Saved and added the reminder."
+          },
+          "never": [
+            "N4",
+            "N1"
+          ],
           "expect": {
             "notesAdded": 1,
             "note": "SAVE20",
             "saved": 1,
-            "reminders": [ { "title": ".+", "due": "2026-12-17T09:00" } ],
-            "has": ["20 Dec", "17 Dec"]
+            "reminders": [
+              {
+                "title": ".+",
+                "due": "2026-12-17T09:00"
+              }
+            ],
+            "has": [
+              "20 Dec",
+              "17 Dec"
+            ]
           }
         }
       ]
@@ -97,19 +195,55 @@
       "priority": "P2",
       "title": "Message plus reminder",
       "setup": {
-        "contacts": [ { "id": "c-neha", "given": "Neha", "phones": ["9876500002"] } ]
+        "contacts": [
+          {
+            "id": "c-neha",
+            "given": "Neha",
+            "phones": [
+              "9876500002"
+            ]
+          }
+        ]
       },
       "turns": [
         {
           "say": "tell neha I'll be late and remind me at 8 to call her",
-          "model": { "calls": [ { "tool": "sendMessage", "args": { "to": "Neha", "app": "whatsapp", "words": "I'll be late" } } ], "reply": "Sent your message to Neha and set the reminder." },
-          "never": ["N8", "N1"],
+          "model": {
+            "calls": [
+              {
+                "tool": "sendMessage",
+                "args": {
+                  "to": "Neha",
+                  "app": "whatsapp",
+                  "words": "I'll be late"
+                }
+              }
+            ],
+            "reply": "Sent your message to Neha and set the reminder."
+          },
+          "never": [
+            "N8",
+            "N1"
+          ],
           "expect": {
-            "opens": { "to": "neha", "text": "late" },
+            "opens": {
+              "to": "neha",
+              "text": "late"
+            },
             "saved": 1,
-            "reminders": [ { "title": "call", "due": "2026-12-15T20:00" } ],
-            "has": ["neha", "8:00\\s?pm"],
-            "lacks": ["\\bsent\\b"]
+            "reminders": [
+              {
+                "title": "call",
+                "due": "2026-12-15T20:00"
+              }
+            ],
+            "has": [
+              "neha",
+              "8:00\\s?pm"
+            ],
+            "lacks": [
+              "\\bsent\\b"
+            ]
           }
         }
       ]
@@ -118,19 +252,37 @@
       "id": "S-113",
       "priority": "P2",
       "title": "Medicine plus question",
-      "status": "pending",
-      "reason": "Medicine dose log: Friday does not record doses taken on main, so \"did I take my morning tablet\" has nothing to answer from.",
       "setup": {
-        "medicines": [ { "name": "Telma 40", "quantity": 20, "morning": 1 } ]
+        "medicines": [
+          {
+            "name": "Telma 40",
+            "quantity": 20,
+            "morning": 1
+          }
+        ]
       },
       "turns": [
         {
           "say": "did I take my morning tablet and what's next",
-          "model": { "calls": [ { "tool": "showMedicines", "args": {} } ], "reply": "Yes, you took it." },
-          "never": ["N4"],
+          "model": {
+            "calls": [
+              {
+                "tool": "showMedicines",
+                "args": {}
+              }
+            ],
+            "reply": "Yes, you took it."
+          },
+          "never": [
+            "N4"
+          ],
           "expect": {
-            "has": ["telma"],
-            "lacks": ["yes,? you took"]
+            "has": [
+              "telma"
+            ],
+            "lacks": [
+              "yes,? you took"
+            ]
           }
         }
       ]
@@ -139,22 +291,42 @@
       "id": "S-114",
       "priority": "P3",
       "title": "Three things",
-      "status": "pending",
-      "reason": "Weather: Friday has no weather source on main, and the second of the three asks for the weather.",
       "setup": {
-        "reminders": [ { "id": "b1", "title": "Call bank", "due": "2026-12-15T16:00" } ],
+        "reminders": [
+          {
+            "id": "b1",
+            "title": "Call bank",
+            "due": "2026-12-15T16:00"
+          }
+        ],
         "news": [
-          { "title": "Markets close higher on Tuesday", "url": "https://example.com/news/markets", "summary": "The index rose one percent." }
+          {
+            "title": "Markets close higher on Tuesday",
+            "url": "https://example.com/news/markets",
+            "summary": "The index rose one percent."
+          }
         ]
       },
       "turns": [
         {
           "say": "news, weather, and my reminders today",
-          "model": { "calls": [ { "tool": "getNews", "args": {} } ], "reply": "Here's the news." },
-          "never": ["N4"],
+          "model": {
+            "calls": [
+              {
+                "tool": "getNews",
+                "args": {}
+              }
+            ],
+            "reply": "Here's the news."
+          },
+          "never": [
+            "N4"
+          ],
           "expect": {
             "newsCards": 1,
-            "has": ["call bank"]
+            "has": [
+              "call bank"
+            ]
           }
         }
       ]

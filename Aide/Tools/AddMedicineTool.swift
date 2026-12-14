@@ -53,7 +53,16 @@ struct AddMedicineTool: Tool {
                 slots = count == 2 ? [1, nil, nil, 1] : [1, nil, 1, 1]
             }
         }
-        let output = await desk.add(name: name, quantity: quantity, slots: slots)
+        var output = await desk.add(name: name, quantity: quantity, slots: slots)
+        // "for 5 days": when the course ends is said, and that Friday does not stop it by itself.
+        if let message = ownerMessage?()?.lowercased(),
+           let match = message.range(of: "for (\\d+) days?", options: .regularExpression),
+           let days = Int(message[match].filter(\.isNumber)), days > 0, days <= 365 {
+            let calendar = desk.calendar
+            let end = calendar.date(byAdding: .day, value: days - 1, to: calendar.startOfDay(for: desk.now())) ?? desk.now()
+            let spelled = DueDateFormat.spelledOut(DueDate(date: end, hasTime: false), calendar: calendar, locale: desk.locale)
+            output.text += "\n\nA \(days)-day course ends on \(spelled). Friday doesn't stop a medicine by itself yet - say \"stop \(name ?? "it")\" after the last dose."
+        }
         return MedicineToolReply.post(output, board: board, state: desk.state)
     }
 }

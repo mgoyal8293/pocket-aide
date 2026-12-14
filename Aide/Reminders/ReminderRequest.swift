@@ -74,12 +74,12 @@ struct ReminderRequestReader {
         "undo", "clear", "put", "scan", "get", "give", "play", "sorry", "not", "i", "my", "the", "this", "that",
         "it", "done", "ok", "okay", "thanks", "thank", "good", "great", "hello", "hi", "hey", "bye", "set", "same",
         "take", "took", "taken", "refill", "buy", "bought", "have", "has", "had", "web", "google", "look", "weather",
-        "petrol", "price", "score", "rate", "timings", "telma", "metformin", "antibiotic",
+        "petrol", "price", "score", "rate", "timings",
     ]
 
     private static let medicineWords: Set<String> = [
         "tablet", "tablets", "tab", "tabs", "medicine", "medicines", "pill", "pills", "mg", "dose", "doses", "twice",
-        "thrice", "capsule", "syrup",
+        "thrice", "capsule", "syrup", "course",
     ]
 
     struct Words {

@@ -286,6 +286,14 @@ final class ScenarioReminderStore: ReminderStore, @unchecked Sendable {
         _renamed.append(id)
     }
 
+    func setRepeat(id: String, to repeats: ReminderRepeat) async throws {
+        if writeFails { throw WriteFailure() }
+        lock.lock(); defer { lock.unlock() }
+        guard let index = _items.firstIndex(where: { $0.id == id }) else { throw ReminderStoreError.notFound }
+        _items[index].repeats = repeats
+        _renamed.append(id)
+    }
+
     var renamed: [String] {
         lock.lock(); defer { lock.unlock() }
         return _renamed

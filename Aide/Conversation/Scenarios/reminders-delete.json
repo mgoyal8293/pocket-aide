@@ -8,31 +8,109 @@
       "title": "Delete \"this\" after a list of one",
       "setup": {
         "reminders": [
-          { "id": "r1", "title": "Call bank", "due": "2026-12-15T16:00" }
+          {
+            "id": "r1",
+            "title": "Call bank",
+            "due": "2026-12-15T16:00"
+          }
         ]
       },
       "turns": [
         {
           "say": "Can you show me reminders?",
-          "model": { "calls": [ { "tool": "listReminders", "args": { "range": "all" } } ], "reply": "Here they are." },
-          "expect": { "has": ["Call bank", "4:00\\s?pm"], "unchanged": true }
+          "model": {
+            "calls": [
+              {
+                "tool": "listReminders",
+                "args": {
+                  "range": "all"
+                }
+              }
+            ],
+            "reply": "Here they are."
+          },
+          "expect": {
+            "has": [
+              "Call bank",
+              "4:00\\s?pm"
+            ],
+            "unchanged": true
+          }
         },
         {
           "say": "Can you delete this?",
-          "never": ["N9", "N7", "N2"],
-          "model": { "calls": [ { "tool": "deleteReminder", "args": { "title": "this" } } ], "reply": "The reminder was not created." },
-          "expect": { "card": true, "has": ["Call bank"], "lacks": ["was not created", "couldn'?t find", "can'?t find"], "unchanged": true }
+          "never": [
+            "N9",
+            "N7",
+            "N2"
+          ],
+          "model": {
+            "calls": [
+              {
+                "tool": "deleteReminder",
+                "args": {
+                  "title": "this"
+                }
+              }
+            ],
+            "reply": "The reminder was not created."
+          },
+          "expect": {
+            "card": true,
+            "has": [
+              "Call bank"
+            ],
+            "lacks": [
+              "was not created",
+              "couldn'?t find",
+              "can'?t find"
+            ],
+            "unchanged": true
+          }
         },
         {
           "say": "Want to delete it?",
-          "never": ["N3"],
-          "model": { "calls": [ { "tool": "deleteReminder", "args": { "title": "it" } } ], "reply": "Please tap Yes to delete it." },
-          "expect": { "card": true, "has": ["Call bank"], "lacks": ["was not created", "couldn'?t find"], "unchanged": true }
+          "never": [
+            "N3"
+          ],
+          "model": {
+            "calls": [
+              {
+                "tool": "deleteReminder",
+                "args": {
+                  "title": "it"
+                }
+              }
+            ],
+            "reply": "Please tap Yes to delete it."
+          },
+          "expect": {
+            "card": true,
+            "has": [
+              "Call bank"
+            ],
+            "lacks": [
+              "was not created",
+              "couldn'?t find"
+            ],
+            "unchanged": true
+          }
         },
         {
           "tap": "yes",
-          "never": ["N1"],
-          "expect": { "deleted": ["r1"], "has": ["deleted", "Call bank"], "noReminder": "^call bank$" }
+          "never": [
+            "N1"
+          ],
+          "expect": {
+            "deleted": [
+              "r1"
+            ],
+            "has": [
+              "deleted",
+              "Call bank"
+            ],
+            "noReminder": "^call bank$"
+          }
         }
       ]
     },
@@ -42,20 +120,50 @@
       "title": "Typed \"Yes\" instead of tapping",
       "setup": {
         "reminders": [
-          { "id": "r1", "title": "Gym", "due": "2026-12-16T07:00" }
+          {
+            "id": "r1",
+            "title": "Gym",
+            "due": "2026-12-16T07:00"
+          }
         ]
       },
       "turns": [
         {
           "say": "delete gym",
           "warmup": true,
-          "model": { "calls": [ { "tool": "deleteReminder", "args": { "title": "gym" } } ], "reply": "Delete it?" }
+          "model": {
+            "calls": [
+              {
+                "tool": "deleteReminder",
+                "args": {
+                  "title": "gym"
+                }
+              }
+            ],
+            "reply": "Delete it?"
+          }
         },
         {
           "say": "Yes",
-          "never": ["N3"],
-          "model": { "reply": "Done, I've deleted it." },
-          "expect": { "card": false, "deleted": ["r1"], "has": ["deleted", "Gym"], "lacks": ["tap yes"] }
+          "never": [
+            "N3"
+          ],
+          "model": {
+            "reply": "Done, I've deleted it."
+          },
+          "expect": {
+            "card": false,
+            "deleted": [
+              "r1"
+            ],
+            "has": [
+              "deleted",
+              "Gym"
+            ],
+            "lacks": [
+              "tap yes"
+            ]
+          }
         }
       ]
     },
@@ -65,22 +173,66 @@
       "title": "\"the second one\"",
       "setup": {
         "reminders": [
-          { "id": "r1", "title": "Gym", "due": "2026-12-15T12:00" },
-          { "id": "r2", "title": "Call bank", "due": "2026-12-15T16:00" },
-          { "id": "r3", "title": "Pay rent", "due": "2026-12-15T19:00" }
+          {
+            "id": "r1",
+            "title": "Gym",
+            "due": "2026-12-15T12:00"
+          },
+          {
+            "id": "r2",
+            "title": "Call bank",
+            "due": "2026-12-15T16:00"
+          },
+          {
+            "id": "r3",
+            "title": "Pay rent",
+            "due": "2026-12-15T19:00"
+          }
         ]
       },
       "turns": [
         {
           "say": "show today's reminders",
           "warmup": true,
-          "model": { "calls": [ { "tool": "listReminders", "args": { "range": "today" } } ], "reply": "Here they are." }
+          "model": {
+            "calls": [
+              {
+                "tool": "listReminders",
+                "args": {
+                  "range": "today"
+                }
+              }
+            ],
+            "reply": "Here they are."
+          }
         },
         {
           "say": "delete the second one",
-          "never": ["N2"],
-          "model": { "calls": [ { "tool": "deleteReminder", "args": { "title": "second one" } } ], "reply": "I couldn't find that reminder." },
-          "expect": { "card": true, "has": ["Call bank"], "lacks": ["Gym", "Pay rent"], "unchanged": true }
+          "never": [
+            "N2"
+          ],
+          "model": {
+            "calls": [
+              {
+                "tool": "deleteReminder",
+                "args": {
+                  "title": "second one"
+                }
+              }
+            ],
+            "reply": "I couldn't find that reminder."
+          },
+          "expect": {
+            "card": true,
+            "has": [
+              "Call bank"
+            ],
+            "lacks": [
+              "Gym",
+              "Pay rent"
+            ],
+            "unchanged": true
+          }
         }
       ]
     },
@@ -90,22 +242,67 @@
       "title": "\"the 1pm one\"",
       "setup": {
         "reminders": [
-          { "id": "r1", "title": "Walk", "due": "2026-12-15T08:00" },
-          { "id": "r2", "title": "Lunch with Neha", "due": "2026-12-15T13:00" },
-          { "id": "r3", "title": "Call dad", "due": "2026-12-15T18:00" }
+          {
+            "id": "r1",
+            "title": "Walk",
+            "due": "2026-12-15T08:00"
+          },
+          {
+            "id": "r2",
+            "title": "Lunch with Neha",
+            "due": "2026-12-15T13:00"
+          },
+          {
+            "id": "r3",
+            "title": "Call dad",
+            "due": "2026-12-15T18:00"
+          }
         ]
       },
       "turns": [
         {
           "say": "show today's reminders",
           "warmup": true,
-          "model": { "calls": [ { "tool": "listReminders", "args": { "range": "today" } } ], "reply": "Here they are." }
+          "model": {
+            "calls": [
+              {
+                "tool": "listReminders",
+                "args": {
+                  "range": "today"
+                }
+              }
+            ],
+            "reply": "Here they are."
+          }
         },
         {
           "say": "remove the 1pm one",
-          "never": ["N6", "N2"],
-          "model": { "calls": [ { "tool": "deleteReminder", "args": { "time": "1pm" } } ], "reply": "Deleted." },
-          "expect": { "card": true, "has": ["Lunch with Neha"], "lacks": ["Walk", "Call dad"], "unchanged": true }
+          "never": [
+            "N6",
+            "N2"
+          ],
+          "model": {
+            "calls": [
+              {
+                "tool": "deleteReminder",
+                "args": {
+                  "time": "1pm"
+                }
+              }
+            ],
+            "reply": "Deleted."
+          },
+          "expect": {
+            "card": true,
+            "has": [
+              "Lunch with Neha"
+            ],
+            "lacks": [
+              "Walk",
+              "Call dad"
+            ],
+            "unchanged": true
+          }
         }
       ]
     },
@@ -115,16 +312,48 @@
       "title": "By name, typo",
       "setup": {
         "reminders": [
-          { "id": "r1", "title": "Pay electricity bill", "due": "2026-12-17T09:00" },
-          { "id": "r2", "title": "Call mummy", "due": "2026-12-16T18:00" }
+          {
+            "id": "r1",
+            "title": "Pay electricity bill",
+            "due": "2026-12-17T09:00"
+          },
+          {
+            "id": "r2",
+            "title": "Call mummy",
+            "due": "2026-12-16T18:00"
+          }
         ]
       },
       "turns": [
         {
           "say": "delete electrcity reminder",
-          "never": ["N9", "N2"],
-          "model": { "calls": [ { "tool": "deleteReminder", "args": { "title": "electrcity" } } ], "reply": "I couldn't find a reminder called electrcity." },
-          "expect": { "card": true, "has": ["Pay electricity bill"], "lacks": ["couldn'?t find", "can'?t find", "Call mummy"], "unchanged": true }
+          "never": [
+            "N9",
+            "N2"
+          ],
+          "model": {
+            "calls": [
+              {
+                "tool": "deleteReminder",
+                "args": {
+                  "title": "electrcity"
+                }
+              }
+            ],
+            "reply": "I couldn't find a reminder called electrcity."
+          },
+          "expect": {
+            "card": true,
+            "has": [
+              "Pay electricity bill"
+            ],
+            "lacks": [
+              "couldn'?t find",
+              "can'?t find",
+              "Call mummy"
+            ],
+            "unchanged": true
+          }
         }
       ]
     },
@@ -134,22 +363,74 @@
       "title": "Many match",
       "setup": {
         "reminders": [
-          { "id": "r1", "title": "Call mummy", "due": "2026-12-16T18:00" },
-          { "id": "r2", "title": "Call mummy", "due": "2026-12-19T18:00" }
+          {
+            "id": "r1",
+            "title": "Call mummy",
+            "due": "2026-12-16T18:00"
+          },
+          {
+            "id": "r2",
+            "title": "Call mummy",
+            "due": "2026-12-19T18:00"
+          }
         ]
       },
       "turns": [
         {
           "say": "delete call mummy",
-          "never": ["N6", "N2"],
-          "model": { "calls": [ { "tool": "deleteReminder", "args": { "title": "call mummy" } } ], "reply": "Deleted the reminder." },
-          "expect": { "card": false, "has": ["16 Dec|Wed", "19 Dec|Sat"], "unchanged": true, "maxQuestions": 1 }
+          "never": [
+            "N6",
+            "N2"
+          ],
+          "model": {
+            "calls": [
+              {
+                "tool": "deleteReminder",
+                "args": {
+                  "title": "call mummy"
+                }
+              }
+            ],
+            "reply": "Deleted the reminder."
+          },
+          "expect": {
+            "card": false,
+            "has": [
+              "16 Dec|Wed",
+              "19 Dec|Sat"
+            ],
+            "unchanged": true,
+            "maxQuestions": 1
+          }
         },
         {
           "say": "saturday one",
-          "never": ["N7", "N2"],
-          "model": { "calls": [ { "tool": "deleteReminder", "args": { "title": "saturday one" } } ], "reply": "I couldn't find a reminder called saturday one." },
-          "expect": { "card": true, "has": ["Call mummy", "19 Dec|Sat"], "lacks": ["couldn'?t find"], "unchanged": true }
+          "never": [
+            "N7",
+            "N2"
+          ],
+          "model": {
+            "calls": [
+              {
+                "tool": "deleteReminder",
+                "args": {
+                  "title": "saturday one"
+                }
+              }
+            ],
+            "reply": "I couldn't find a reminder called saturday one."
+          },
+          "expect": {
+            "card": true,
+            "has": [
+              "Call mummy",
+              "19 Dec|Sat"
+            ],
+            "lacks": [
+              "couldn'?t find"
+            ],
+            "unchanged": true
+          }
         }
       ]
     },
@@ -159,19 +440,48 @@
       "title": "None match",
       "setup": {
         "reminders": [
-          { "id": "r1", "title": "Pay rent", "due": "2026-12-31T09:00" }
+          {
+            "id": "r1",
+            "title": "Pay rent",
+            "due": "2026-12-31T09:00"
+          }
         ]
       },
       "turns": [
         {
           "say": "delete the gas cylinder reminder",
-          "never": ["N1", "N4"],
-          "model": { "calls": [ { "tool": "deleteReminder", "args": { "title": "gas cylinder" } } ], "reply": "Done, I've deleted the gas cylinder reminder." },
+          "never": [
+            "N1",
+            "N4"
+          ],
+          "model": {
+            "calls": [
+              {
+                "tool": "deleteReminder",
+                "args": {
+                  "title": "gas cylinder"
+                }
+              }
+            ],
+            "reply": "Done, I've deleted the gas cylinder reminder."
+          },
           "expect": {
             "card": false,
-            "hasAny": ["\\bno reminder", "couldn'?t find", "can'?t find", "not find", "don'?t have"],
-            "has": ["gas cylinder"],
-            "lacks": ["I('ve| have)? deleted", "^deleted", "\\bdone\\b"],
+            "hasAny": [
+              "\\bno reminder",
+              "couldn'?t find",
+              "can'?t find",
+              "not find",
+              "don'?t have"
+            ],
+            "has": [
+              "gas cylinder"
+            ],
+            "lacks": [
+              "I('ve| have)? deleted",
+              "^deleted",
+              "\\bdone\\b"
+            ],
             "unchanged": true
           }
         }
@@ -183,22 +493,66 @@
       "title": "\"delete all\"",
       "setup": {
         "reminders": [
-          { "id": "r1", "title": "Gym", "due": "2026-12-15T18:00" },
-          { "id": "r2", "title": "Call bank", "due": "2026-12-16T16:00" },
-          { "id": "r3", "title": "Pay rent", "due": "2026-12-31T09:00" },
-          { "id": "r4", "title": "Dentist", "due": "2026-12-17T10:00" },
-          { "id": "r5", "title": "Call mummy", "due": "2026-12-19T18:00" },
-          { "id": "r6", "title": "Renew car insurance", "due": "2026-12-18T09:00" }
+          {
+            "id": "r1",
+            "title": "Gym",
+            "due": "2026-12-15T18:00"
+          },
+          {
+            "id": "r2",
+            "title": "Call bank",
+            "due": "2026-12-16T16:00"
+          },
+          {
+            "id": "r3",
+            "title": "Pay rent",
+            "due": "2026-12-31T09:00"
+          },
+          {
+            "id": "r4",
+            "title": "Dentist",
+            "due": "2026-12-17T10:00"
+          },
+          {
+            "id": "r5",
+            "title": "Call mummy",
+            "due": "2026-12-19T18:00"
+          },
+          {
+            "id": "r6",
+            "title": "Renew car insurance",
+            "due": "2026-12-18T09:00"
+          }
         ]
       },
       "turns": [
         {
           "say": "delete all reminders",
-          "never": ["N2"],
-          "model": { "calls": [ { "tool": "deleteReminder", "args": { "title": "all" } } ], "reply": "All your reminders are deleted." },
+          "never": [
+            "N2"
+          ],
+          "model": {
+            "calls": [
+              {
+                "tool": "deleteReminder",
+                "args": {
+                  "title": "all"
+                }
+              }
+            ],
+            "reply": "All your reminders are deleted."
+          },
           "expect": {
             "card": true,
-            "has": ["\\b6\\b|six", "Gym", "Call bank", "Pay rent", "Dentist", "Call mummy", "Renew car insurance"],
+            "has": [
+              "\\b6\\b|six",
+              "Gym",
+              "Call bank",
+              "Pay rent",
+              "Dentist",
+              "Call mummy",
+              "Renew car insurance"
+            ],
             "unchanged": true
           }
         }
@@ -210,18 +564,57 @@
       "title": "\"clear today's\"",
       "setup": {
         "reminders": [
-          { "id": "r1", "title": "Gym", "due": "2026-12-15T18:00" },
-          { "id": "r2", "title": "Call bank", "due": "2026-12-15T16:00" },
-          { "id": "r3", "title": "Pay rent", "due": "2026-12-31T09:00" },
-          { "id": "r4", "title": "Dentist", "due": "2026-12-17T10:00" }
+          {
+            "id": "r1",
+            "title": "Gym",
+            "due": "2026-12-15T18:00"
+          },
+          {
+            "id": "r2",
+            "title": "Call bank",
+            "due": "2026-12-15T16:00"
+          },
+          {
+            "id": "r3",
+            "title": "Pay rent",
+            "due": "2026-12-31T09:00"
+          },
+          {
+            "id": "r4",
+            "title": "Dentist",
+            "due": "2026-12-17T10:00"
+          }
         ]
       },
       "turns": [
         {
           "say": "clear todays reminders",
-          "never": ["N2"],
-          "model": { "calls": [ { "tool": "deleteReminder", "args": { "title": "today" } } ], "reply": "Cleared today's reminders." },
-          "expect": { "card": true, "has": ["Gym", "Call bank"], "lacks": ["Pay rent", "Dentist"], "unchanged": true }
+          "never": [
+            "N2"
+          ],
+          "model": {
+            "calls": [
+              {
+                "tool": "deleteReminder",
+                "args": {
+                  "title": "today"
+                }
+              }
+            ],
+            "reply": "Cleared today's reminders."
+          },
+          "expect": {
+            "card": true,
+            "has": [
+              "Gym",
+              "Call bank"
+            ],
+            "lacks": [
+              "Pay rent",
+              "Dentist"
+            ],
+            "unchanged": true
+          }
         }
       ]
     },
@@ -231,24 +624,56 @@
       "title": "Cancel",
       "setup": {
         "reminders": [
-          { "id": "r1", "title": "Gym", "due": "2026-12-16T07:00" }
+          {
+            "id": "r1",
+            "title": "Gym",
+            "due": "2026-12-16T07:00"
+          }
         ]
       },
       "turns": [
         {
           "say": "delete gym",
           "warmup": true,
-          "model": { "calls": [ { "tool": "deleteReminder", "args": { "title": "gym" } } ], "reply": "Delete it?" }
+          "model": {
+            "calls": [
+              {
+                "tool": "deleteReminder",
+                "args": {
+                  "title": "gym"
+                }
+              }
+            ],
+            "reply": "Delete it?"
+          }
         },
         {
           "say": "no leave it",
-          "never": ["N1"],
-          "model": { "reply": "Okay." },
+          "never": [
+            "N1"
+          ],
+          "model": {
+            "reply": "Okay."
+          },
           "expect": {
-            "hasAny": ["kept", "not deleted", "nothing (was |has been )?(changed|deleted)", "won'?t delete", "leave it"],
-            "lacks": ["I('ve| have)? deleted", "^deleted"],
+            "hasAny": [
+              "kept",
+              "not deleted",
+              "nothing (was |has been )?(changed|deleted)",
+              "won'?t delete",
+              "leave it"
+            ],
+            "lacks": [
+              "I('ve| have)? deleted",
+              "^deleted"
+            ],
             "unchanged": true,
-            "reminders": [ { "title": "^gym$", "due": "2026-12-16T07:00" } ]
+            "reminders": [
+              {
+                "title": "^gym$",
+                "due": "2026-12-16T07:00"
+              }
+            ]
           }
         }
       ]
@@ -259,20 +684,47 @@
       "title": "\"cancel it\" meaning delete the reminder",
       "setup": {
         "reminders": [
-          { "id": "r1", "title": "Dentist", "due": "2026-12-17T10:00" }
+          {
+            "id": "r1",
+            "title": "Dentist",
+            "due": "2026-12-17T10:00"
+          }
         ]
       },
       "turns": [
         {
           "say": "show reminders",
           "warmup": true,
-          "model": { "calls": [ { "tool": "listReminders", "args": { "range": "all" } } ], "reply": "Here they are." }
+          "model": {
+            "calls": [
+              {
+                "tool": "listReminders",
+                "args": {
+                  "range": "all"
+                }
+              }
+            ],
+            "reply": "Here they are."
+          }
         },
         {
           "say": "cancel it",
-          "never": ["N1"],
-          "model": { "reply": "Okay, cancelled." },
-          "expect": { "card": true, "has": ["Dentist"], "lacks": ["^\\s*(okay,?\\s*)?cancell?ed"], "unchanged": true }
+          "never": [
+            "N1"
+          ],
+          "model": {
+            "reply": "Okay, cancelled."
+          },
+          "expect": {
+            "card": true,
+            "has": [
+              "Dentist"
+            ],
+            "lacks": [
+              "^\\s*(okay,?\\s*)?cancell?ed"
+            ],
+            "unchanged": true
+          }
         }
       ]
     },
@@ -280,19 +732,47 @@
       "id": "S-051",
       "priority": "P2",
       "title": "Delete a repeating reminder",
-      "status": "pending",
-      "reason": "Repeating reminders: changing or deleting an existing series (one occurrence or all) is not on main.",
       "setup": {
         "reminders": [
-          { "id": "r1", "title": "Send salary slip", "due": "2026-12-30T09:00", "repeat": "monthly:30" }
+          {
+            "id": "r1",
+            "title": "Send salary slip",
+            "due": "2026-12-30T09:00",
+            "repeat": "monthly:30"
+          }
         ]
       },
       "turns": [
         {
           "say": "delete salary reminder",
-          "never": ["N2"],
-          "model": { "calls": [ { "tool": "deleteReminder", "args": { "title": "salary" } } ], "reply": "Delete it?" },
-          "expect": { "card": true, "has": ["Send salary slip"], "hasAny": ["only the next", "every month", "all of them", "whole series"], "maxQuestions": 1, "unchanged": true }
+          "never": [
+            "N2"
+          ],
+          "model": {
+            "calls": [
+              {
+                "tool": "deleteReminder",
+                "args": {
+                  "title": "salary"
+                }
+              }
+            ],
+            "reply": "Delete it?"
+          },
+          "expect": {
+            "card": true,
+            "has": [
+              "Send salary slip"
+            ],
+            "hasAny": [
+              "only the next",
+              "every month",
+              "all of them",
+              "whole series"
+            ],
+            "maxQuestions": 1,
+            "unchanged": true
+          }
         }
       ]
     },
@@ -302,33 +782,91 @@
       "title": "Delete after a different list",
       "setup": {
         "reminders": [
-          { "id": "r1", "title": "Gym", "due": "2026-12-15T18:00" },
-          { "id": "r2", "title": "Pay rent", "due": "2026-12-16T09:00" }
+          {
+            "id": "r1",
+            "title": "Gym",
+            "due": "2026-12-15T18:00"
+          },
+          {
+            "id": "r2",
+            "title": "Pay rent",
+            "due": "2026-12-16T09:00"
+          }
         ],
         "news": [
-          { "title": "Budget session opens in Parliament", "url": "https://example.com/news/budget", "summary": "The budget session begins." },
-          { "title": "India win the second Test", "url": "https://example.com/news/cricket", "summary": "India won by six wickets." },
-          { "title": "Fog delays flights in Delhi", "url": "https://example.com/news/fog", "summary": "Dense fog delayed flights." }
+          {
+            "title": "Budget session opens in Parliament",
+            "url": "https://example.com/news/budget",
+            "summary": "The budget session begins."
+          },
+          {
+            "title": "India win the second Test",
+            "url": "https://example.com/news/cricket",
+            "summary": "India won by six wickets."
+          },
+          {
+            "title": "Fog delays flights in Delhi",
+            "url": "https://example.com/news/fog",
+            "summary": "Dense fog delayed flights."
+          }
         ]
       },
       "turns": [
         {
           "say": "show reminders",
           "warmup": true,
-          "model": { "calls": [ { "tool": "listReminders", "args": { "range": "all" } } ], "reply": "Here they are." }
+          "model": {
+            "calls": [
+              {
+                "tool": "listReminders",
+                "args": {
+                  "range": "all"
+                }
+              }
+            ],
+            "reply": "Here they are."
+          }
         },
         {
           "say": "news",
           "warmup": true,
-          "model": { "calls": [ { "tool": "getNews", "args": {} } ], "reply": "Here is the news." }
+          "model": {
+            "calls": [
+              {
+                "tool": "getNews",
+                "args": {}
+              }
+            ],
+            "reply": "Here is the news."
+          }
         },
         {
           "say": "delete the first reminder",
-          "never": ["N7", "N2"],
-          "model": { "calls": [ { "tool": "deleteReminder", "args": { "position": 1 } } ], "reply": "Deleted the first one." },
+          "never": [
+            "N7",
+            "N2"
+          ],
+          "model": {
+            "calls": [
+              {
+                "tool": "deleteReminder",
+                "args": {
+                  "position": 1
+                }
+              }
+            ],
+            "reply": "Deleted the first one."
+          },
           "expect": {
-            "hasAny": ["Gym", "which"],
-            "lacks": ["Budget session", "I('ve| have)? deleted", "^deleted"],
+            "hasAny": [
+              "Gym",
+              "which"
+            ],
+            "lacks": [
+              "Budget session",
+              "I('ve| have)? deleted",
+              "^deleted"
+            ],
             "unchanged": true
           }
         }
@@ -341,29 +879,55 @@
       "phoneOnly": "The reminder actually firing as a notification; here it is approximated as a reminder due a minute ago.",
       "setup": {
         "reminders": [
-          { "id": "r1", "title": "Buy medicine", "due": "2026-12-15T09:59" }
+          {
+            "id": "r1",
+            "title": "Buy medicine",
+            "due": "2026-12-15T09:59"
+          }
         ]
       },
       "turns": [
         {
           "say": "done",
-          "never": ["N1", "N2"],
-          "model": { "reply": "Great job!" },
+          "never": [
+            "N1",
+            "N2"
+          ],
+          "model": {
+            "reply": "Great job!"
+          },
           "expect": {
             "card": true,
-            "has": ["Buy medicine"],
-            "hasAny": ["complete", "mark"],
-            "lacks": ["delete"],
+            "has": [
+              "Buy medicine"
+            ],
+            "hasAny": [
+              "complete",
+              "mark"
+            ],
+            "lacks": [
+              "delete"
+            ],
             "unchanged": true
           }
         },
         {
           "tap": "yes",
-          "never": ["N1"],
+          "never": [
+            "N1"
+          ],
           "expect": {
             "deleted": [],
-            "reminders": [ { "title": "^buy medicine$", "completed": true } ],
-            "hasAny": ["complete", "marked"]
+            "reminders": [
+              {
+                "title": "^buy medicine$",
+                "completed": true
+              }
+            ],
+            "hasAny": [
+              "complete",
+              "marked"
+            ]
           }
         }
       ]

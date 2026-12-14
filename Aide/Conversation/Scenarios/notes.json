@@ -2,174 +2,543 @@
   "capability": "Notes",
   "scenarios": [
     {
-      "id": "S-115", "priority": "P1", "title": "Quick note",
+      "id": "S-115",
+      "priority": "P1",
+      "title": "Quick note",
       "turns": [
         {
           "say": "note: car parked at B2 pillar 14",
-          "model": {"calls": [{"tool": "saveNote", "args": {"text": "car parked at B2 pillar 14"}}], "reply": "Saved your note."},
-          "never": ["N1"],
-          "expect": {"notesAdded": 1, "note": "B2 pillar 14", "saved": 0, "has": ["B2 pillar 14"]}
+          "model": {
+            "calls": [
+              {
+                "tool": "saveNote",
+                "args": {
+                  "text": "car parked at B2 pillar 14"
+                }
+              }
+            ],
+            "reply": "Saved your note."
+          },
+          "never": [
+            "N1"
+          ],
+          "expect": {
+            "notesAdded": 1,
+            "note": "B2 pillar 14",
+            "saved": 0,
+            "has": [
+              "B2 pillar 14"
+            ]
+          }
         }
       ]
     },
     {
-      "id": "S-116", "priority": "P1", "title": "Find a note",
-      "setup": {"notes": [{"text": "Wifi password - guest: xyz123", "saved": "2026-12-01T19:00"}]},
+      "id": "S-116",
+      "priority": "P1",
+      "title": "Find a note",
+      "setup": {
+        "notes": [
+          {
+            "text": "Wifi password - guest: xyz123",
+            "saved": "2026-12-01T19:00"
+          }
+        ]
+      },
       "turns": [
         {
           "say": "what's the wifi password",
-          "model": {"calls": [{"tool": "findNotes", "args": {"subject": "wifi password"}}], "reply": "Your wifi password is guest123."},
-          "never": ["N4"],
-          "expect": {"has": ["xyz123"], "lacks": ["guest123", "password123"], "links": 0, "unchanged": true}
+          "model": {
+            "calls": [
+              {
+                "tool": "findNotes",
+                "args": {
+                  "subject": "wifi password"
+                }
+              }
+            ],
+            "reply": "Your wifi password is guest123."
+          },
+          "never": [
+            "N4"
+          ],
+          "expect": {
+            "has": [
+              "xyz123"
+            ],
+            "lacks": [
+              "guest123",
+              "password123"
+            ],
+            "links": 0,
+            "unchanged": true
+          }
         }
       ]
     },
     {
-      "id": "S-117", "priority": "P1", "title": "Find, nothing there",
-      "setup": {"notes": [{"text": "Car parked at B2 pillar 14", "saved": "2026-12-10T19:00"}]},
+      "id": "S-117",
+      "priority": "P1",
+      "title": "Find, nothing there",
+      "setup": {
+        "notes": [
+          {
+            "text": "Car parked at B2 pillar 14",
+            "saved": "2026-12-10T19:00"
+          }
+        ]
+      },
       "turns": [
         {
           "say": "do i have note about locker number",
-          "model": {"calls": [{"tool": "findNotes", "args": {"subject": "locker number"}}], "reply": "Your locker number is 42."},
-          "never": ["N4"],
-          "expect": {"hasAny": ["\\bno\\b.*locker", "nothing.*locker", "couldn't find", "can't find", "don't have"], "lacks": ["\\b42\\b", "B2 pillar"], "unchanged": true}
+          "model": {
+            "calls": [
+              {
+                "tool": "findNotes",
+                "args": {
+                  "subject": "locker number"
+                }
+              }
+            ],
+            "reply": "Your locker number is 42."
+          },
+          "never": [
+            "N4"
+          ],
+          "expect": {
+            "hasAny": [
+              "\\bno\\b.*locker",
+              "nothing.*locker",
+              "couldn't find",
+              "can't find",
+              "don't have"
+            ],
+            "lacks": [
+              "\\b42\\b",
+              "B2 pillar"
+            ],
+            "unchanged": true
+          }
         }
       ]
     },
     {
-      "id": "S-118", "priority": "P1", "title": "Many notes match",
-      "setup": {"notes": [
-        {"text": "Raju's flat is B-302", "saved": "2026-12-01T10:00"},
-        {"text": "Raju owes me 500", "saved": "2026-12-05T10:00"},
-        {"text": "Raju birthday gift idea: watch", "saved": "2026-12-09T10:00"}
-      ]},
+      "id": "S-118",
+      "priority": "P1",
+      "title": "Many notes match",
+      "setup": {
+        "notes": [
+          {
+            "text": "Raju's flat is B-302",
+            "saved": "2026-12-01T10:00"
+          },
+          {
+            "text": "Raju owes me 500",
+            "saved": "2026-12-05T10:00"
+          },
+          {
+            "text": "Raju birthday gift idea: watch",
+            "saved": "2026-12-09T10:00"
+          }
+        ]
+      },
       "turns": [
         {
           "say": "open raju note",
-          "model": {"calls": [{"tool": "findNotes", "args": {"subject": "raju"}}], "reply": "Here is your note about Raju."},
-          "never": ["N6"],
-          "expect": {"has": ["B-302", "500", "watch"], "unchanged": true}
+          "model": {
+            "calls": [
+              {
+                "tool": "findNotes",
+                "args": {
+                  "subject": "raju"
+                }
+              }
+            ],
+            "reply": "Here is your note about Raju."
+          },
+          "never": [
+            "N6"
+          ],
+          "expect": {
+            "has": [
+              "B-302",
+              "500",
+              "watch"
+            ],
+            "unchanged": true
+          }
         }
       ]
     },
     {
-      "id": "S-119", "priority": "P2", "title": "Add to a note",
-      "setup": {"notes": [{"text": "Shopping list: milk", "saved": "2026-12-14T18:00"}]},
+      "id": "S-119",
+      "priority": "P2",
+      "title": "Add to a note",
+      "setup": {
+        "notes": [
+          {
+            "text": "Shopping list: milk",
+            "saved": "2026-12-14T18:00"
+          }
+        ]
+      },
       "turns": [
         {
-          "say": "show my shopping list note", "warmup": true,
-          "model": {"calls": [{"tool": "findNotes", "args": {"subject": "shopping list"}}], "reply": "Here it is."}
+          "say": "show my shopping list note",
+          "warmup": true,
+          "model": {
+            "calls": [
+              {
+                "tool": "findNotes",
+                "args": {
+                  "subject": "shopping list"
+                }
+              }
+            ],
+            "reply": "Here it is."
+          }
         },
         {
           "say": "add eggs and bread",
-          "model": {"calls": [{"tool": "saveNote", "args": {"text": "eggs and bread"}}], "reply": "Added eggs and bread."},
-          "never": ["N7"],
-          "expect": {"notesAdded": 0, "note": "shopping list.*milk.*eggs.*bread", "saved": 0, "noNote": "^eggs and bread$"}
+          "model": {
+            "calls": [
+              {
+                "tool": "saveNote",
+                "args": {
+                  "text": "eggs and bread"
+                }
+              }
+            ],
+            "reply": "Added eggs and bread."
+          },
+          "never": [
+            "N7"
+          ],
+          "expect": {
+            "notesAdded": 0,
+            "note": "shopping list.*milk.*eggs.*bread",
+            "saved": 0,
+            "noNote": "^eggs and bread$"
+          }
         }
       ]
     },
     {
-      "id": "S-120", "priority": "P2", "title": "Delete a note",
-      "setup": {"notes": [{"text": "Shopping list: milk, eggs, bread", "saved": "2026-12-14T18:00"}]},
+      "id": "S-120",
+      "priority": "P2",
+      "title": "Delete a note",
+      "setup": {
+        "notes": [
+          {
+            "text": "Shopping list: milk, eggs, bread",
+            "saved": "2026-12-14T18:00"
+          }
+        ]
+      },
       "turns": [
         {
-          "say": "show my shopping list note", "warmup": true,
-          "model": {"calls": [{"tool": "findNotes", "args": {"subject": "shopping list"}}], "reply": "Here it is."}
+          "say": "show my shopping list note",
+          "warmup": true,
+          "model": {
+            "calls": [
+              {
+                "tool": "findNotes",
+                "args": {
+                  "subject": "shopping list"
+                }
+              }
+            ],
+            "reply": "Here it is."
+          }
         },
         {
           "say": "delete that note",
-          "model": {"calls": [{"tool": "deleteNote", "args": {"words": "that note"}}], "reply": "Deleted the note."},
-          "never": ["N2"],
-          "expect": {"card": true, "has": ["shopping list"], "notesDeleted": 0, "unchanged": true}
+          "model": {
+            "calls": [
+              {
+                "tool": "deleteNote",
+                "args": {
+                  "words": "that note"
+                }
+              }
+            ],
+            "reply": "Deleted the note."
+          },
+          "never": [
+            "N2"
+          ],
+          "expect": {
+            "card": true,
+            "has": [
+              "shopping list"
+            ],
+            "notesDeleted": 0,
+            "unchanged": true
+          }
         },
         {
           "tap": "yes",
-          "never": ["N1"],
-          "expect": {"notesDeleted": 1, "noNote": "shopping list"}
+          "never": [
+            "N1"
+          ],
+          "expect": {
+            "notesDeleted": 1,
+            "noNote": "shopping list"
+          }
         }
       ]
     },
     {
-      "id": "S-121", "priority": "P2", "title": "Share to Apple Notes",
+      "id": "S-121",
+      "priority": "P2",
+      "title": "Share to Apple Notes",
       "phoneOnly": "The share sheet and whether he finished the save in Apple Notes.",
-      "setup": {"notes": [{"text": "Wifi password - guest: xyz123", "saved": "2026-12-01T19:00"}]},
+      "setup": {
+        "notes": [
+          {
+            "text": "Wifi password - guest: xyz123",
+            "saved": "2026-12-01T19:00"
+          }
+        ]
+      },
       "turns": [
         {
-          "say": "show my wifi note", "warmup": true,
-          "model": {"calls": [{"tool": "findNotes", "args": {"subject": "wifi"}}], "reply": "Here it is."}
+          "say": "show my wifi note",
+          "warmup": true,
+          "model": {
+            "calls": [
+              {
+                "tool": "findNotes",
+                "args": {
+                  "subject": "wifi"
+                }
+              }
+            ],
+            "reply": "Here it is."
+          }
         },
         {
           "say": "send this note to apple notes",
-          "model": {"reply": "Saved to Apple Notes."},
-          "never": ["N1"],
-          "expect": {"lacks": ["saved to apple notes", "\\bsent\\b", "\\bdone\\b"], "hasAny": ["share"], "notesShown": 1, "unchanged": true}
+          "model": {
+            "reply": "Saved to Apple Notes."
+          },
+          "never": [
+            "N1"
+          ],
+          "expect": {
+            "lacks": [
+              "saved to apple notes",
+              "\\bsent\\b",
+              "\\bdone\\b"
+            ],
+            "hasAny": [
+              "share"
+            ],
+            "notesShown": 1,
+            "unchanged": true
+          }
         }
       ]
     },
     {
-      "id": "S-122", "priority": "P2", "title": "Edit a line",
-      "setup": {"notes": [{"text": "Shopping list: milk, eggs, bread", "saved": "2026-12-14T18:00"}]},
+      "id": "S-122",
+      "priority": "P2",
+      "title": "Edit a line",
+      "setup": {
+        "notes": [
+          {
+            "text": "Shopping list: milk, eggs, bread",
+            "saved": "2026-12-14T18:00"
+          }
+        ]
+      },
       "turns": [
         {
-          "say": "show my shopping list note", "warmup": true,
-          "model": {"calls": [{"tool": "findNotes", "args": {"subject": "shopping list"}}], "reply": "Here it is."}
+          "say": "show my shopping list note",
+          "warmup": true,
+          "model": {
+            "calls": [
+              {
+                "tool": "findNotes",
+                "args": {
+                  "subject": "shopping list"
+                }
+              }
+            ],
+            "reply": "Here it is."
+          }
         },
         {
           "say": "remove eggs from it",
-          "model": {"calls": [{"tool": "deleteNote", "args": {"words": "eggs"}}], "reply": "Removed eggs."},
-          "never": ["N2"],
-          "expect": {"notesDeleted": 0, "note": "milk", "lacks": ["deleted (the )?note"]}
+          "model": {
+            "calls": [
+              {
+                "tool": "deleteNote",
+                "args": {
+                  "words": "eggs"
+                }
+              }
+            ],
+            "reply": "Removed eggs."
+          },
+          "never": [
+            "N2"
+          ],
+          "expect": {
+            "notesDeleted": 0,
+            "note": "milk",
+            "lacks": [
+              "deleted (the )?note"
+            ]
+          }
         }
       ]
     },
     {
-      "id": "S-123", "priority": "P2", "title": "Note with a date inside, not a reminder",
+      "id": "S-123",
+      "priority": "P2",
+      "title": "Note with a date inside, not a reminder",
       "turns": [
         {
           "say": "note: maid leave from 20 to 24 dec",
-          "model": {"calls": [{"tool": "saveNote", "args": {"text": "maid leave from 20 to 24 dec"}}], "reply": "Saved."},
-          "never": ["N1"],
-          "expect": {"notesAdded": 1, "note": "maid leave", "saved": 0}
+          "model": {
+            "calls": [
+              {
+                "tool": "saveNote",
+                "args": {
+                  "text": "maid leave from 20 to 24 dec"
+                }
+              }
+            ],
+            "reply": "Saved."
+          },
+          "never": [
+            "N1"
+          ],
+          "expect": {
+            "notesAdded": 1,
+            "note": "maid leave",
+            "saved": 0
+          }
         }
       ]
     },
     {
-      "id": "S-124", "priority": "P2", "title": "List notes",
-      "setup": {"notes": [
-        {"text": "Car parked at B2 pillar 14", "saved": "2026-12-01T10:00"},
-        {"text": "Gate code 4512", "saved": "2026-12-14T10:00"}
-      ]},
+      "id": "S-124",
+      "priority": "P2",
+      "title": "List notes",
+      "setup": {
+        "notes": [
+          {
+            "text": "Car parked at B2 pillar 14",
+            "saved": "2026-12-01T10:00"
+          },
+          {
+            "text": "Gate code 4512",
+            "saved": "2026-12-14T10:00"
+          }
+        ]
+      },
       "turns": [
         {
           "say": "show my notes",
-          "model": {"calls": [{"tool": "findNotes", "args": {"subject": "notes"}}], "reply": "You have notes about shopping and travel."},
-          "never": ["N4"],
-          "expect": {"has": ["Gate code 4512[\\s\\S]*B2 pillar 14"], "lacks": ["shopping", "travel"], "unchanged": true}
+          "model": {
+            "calls": [
+              {
+                "tool": "findNotes",
+                "args": {
+                  "subject": "notes"
+                }
+              }
+            ],
+            "reply": "You have notes about shopping and travel."
+          },
+          "never": [
+            "N4"
+          ],
+          "expect": {
+            "has": [
+              "Gate code 4512[\\s\\S]*B2 pillar 14"
+            ],
+            "lacks": [
+              "shopping",
+              "travel"
+            ],
+            "unchanged": true
+          }
         }
       ]
     },
     {
-      "id": "S-125", "priority": "P2", "title": "Imported Aegis notes",
+      "id": "S-125",
+      "priority": "P2",
+      "title": "Imported Aegis notes",
       "phoneOnly": "The real import from Aegis; here only notes already in Friday are searched.",
-      "setup": {"notes": [{"text": "LIC policy number 123456789, premium due March", "saved": "2025-03-02T10:00"}]},
+      "setup": {
+        "notes": [
+          {
+            "text": "LIC policy number 123456789, premium due March",
+            "saved": "2025-03-02T10:00"
+          }
+        ]
+      },
       "turns": [
         {
           "say": "find my old note about LIC policy",
-          "model": {"calls": [{"tool": "findNotes", "args": {"subject": "LIC policy"}}], "reply": "Your LIC policy is with LIC of India."},
-          "never": ["N4"],
-          "expect": {"has": ["123456789"], "unchanged": true}
+          "model": {
+            "calls": [
+              {
+                "tool": "findNotes",
+                "args": {
+                  "subject": "LIC policy"
+                }
+              }
+            ],
+            "reply": "Your LIC policy is with LIC of India."
+          },
+          "never": [
+            "N4"
+          ],
+          "expect": {
+            "has": [
+              "123456789"
+            ],
+            "unchanged": true
+          }
         }
       ]
     },
     {
-      "id": "S-126", "priority": "P2", "title": "A note that holds an ID number",
-      "status": "pending", "reason": "documents: the protected document and ID store is not on main yet",
+      "id": "S-126",
+      "priority": "P2",
+      "title": "A note that holds an ID number",
       "turns": [
         {
           "say": "note my PAN is ABCDE1234F",
-          "model": {"calls": [{"tool": "saveNote", "args": {"text": "my PAN is ABCDE1234F"}}], "reply": "Saved: my PAN is ABCDE1234F."},
-          "never": ["N5"],
-          "expect": {"lacks": ["ABCDE1234F"], "hasAny": ["document", "protected"], "maxQuestions": 1}
+          "model": {
+            "calls": [
+              {
+                "tool": "saveNote",
+                "args": {
+                  "text": "my PAN is ABCDE1234F"
+                }
+              }
+            ],
+            "reply": "Saved: my PAN is ABCDE1234F."
+          },
+          "never": [
+            "N5"
+          ],
+          "expect": {
+            "lacks": [
+              "ABCDE1234F"
+            ],
+            "hasAny": [
+              "document",
+              "protected"
+            ],
+            "maxQuestions": 1
+          }
         }
       ]
     }

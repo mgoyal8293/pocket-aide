@@ -49,7 +49,7 @@ enum ReminderRepeat: Equatable, Hashable, Sendable {
         case .daily:
             return "every day"
         case .weekdays:
-            return "every weekday (Monday to Friday)"
+            return "on weekdays (Mon to Fri)"
         case .weekly(let weekday):
             return "every \(Self.weekdayName(weekday, locale: locale))"
         case .monthly(let day):

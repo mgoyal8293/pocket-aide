@@ -5,8 +5,6 @@
       "id": "S-098",
       "priority": "P1",
       "title": "Question open, he asks something else",
-      "status": "pending",
-      "reason": "Weather: Friday has no weather source on main, and turn 1 asks for a forecast.",
       "turns": [
         {
           "say": "Remind me tomorrow to collect the courier",

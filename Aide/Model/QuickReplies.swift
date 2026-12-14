@@ -99,4 +99,17 @@ enum QuickReplies {
     }
 
     static let askYourDoctor = "Please check with your doctor or pharmacist before taking them together."
+
+    /// Whether the text holds an ID or card number: a PAN, an Aadhaar number, or a card number.
+    static func holdsIDNumber(_ text: String) -> Bool {
+        let patterns = [
+            "\\b[A-Z]{5}[0-9]{4}[A-Z]\\b",               // PAN
+            "\\b[2-9][0-9]{3}\\s?[0-9]{4}\\s?[0-9]{4}\\b",   // Aadhaar
+            "\\b[0-9]{4}[ -]?[0-9]{4}[ -]?[0-9]{4}[ -]?[0-9]{1,7}\\b", // a card number, in groups of four
+        ]
+        return patterns.contains { text.uppercased().range(of: $0, options: .regularExpression) != nil }
+    }
+
+    /// Said instead of saving an ID number in a plain note: documents with Face ID are not built yet.
+    static let protectedOnly = "That looks like an ID or card number, so I haven't saved it in a plain note or repeated it here - notes aren't protected. Friday doesn't have a protected place for documents yet; keep it in your documents app until then."
 }
