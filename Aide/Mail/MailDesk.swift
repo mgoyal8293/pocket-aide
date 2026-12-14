@@ -194,43 +194,52 @@ struct MailDesk {
             signedOut = matched.filter(\.needsSignIn).map(\.address)
             if live.isEmpty { return signInReply(signedOut) }
         }
-        let now = now()
-        let last = digests.lastSummary
-        let since = last ?? now.addingTimeInterval(-24 * 60 * 60)
-        let collected = await collect(live, since: since, now: now)
-        let addresses = Set(live.map(\.address))
-        let mine = digests.digests().filter { addresses.contains($0.account) && $0.date >= since }
+        let now = self.now()
+        let collected = await collect(live, now: now)
+        let read = collected.read
+        // Each account from its own last summary, or the last day the first time.
+        let lasts = read.map { digests.lastSummary($0) }
+        let sinceLine = lasts.contains(where: { $0 == nil }) ? nil : lasts.compactMap { $0 }.min()
+        let mine = digests.digests().filter { digest in
+            read.contains(digest.account) && digest.date >= since(digest.account, now: now)
+        }
         let built = MailSummary.build(
             mine,
-            counts: MailSummary.Counts(read: mine.count, total: collected.total, bulk: collected.bulk, accounts: live.count),
-            since: MailSummary.since(last, now: now, calendar: calendar, locale: locale),
+            counts: MailSummary.Counts(read: mine.count, total: collected.total, bulk: collected.bulk, accounts: read.count),
+            since: MailSummary.since(sinceLine, now: now, calendar: calendar, locale: locale),
             signedOut: signedOut + collected.signedOut, failed: collected.failed, calendar: calendar, locale: locale)
-        // Summarised: those digests go, and the next summary starts from now. An account that
-        // could not be read keeps its place.
-        if collected.failed.isEmpty, collected.signedOut.isEmpty {
-            let summarised = Set(mine.map { $0.account + "/" + $0.id })
-            digests.save(digests.digests().filter { !summarised.contains($0.account + "/" + $0.id) })
-            digests.setLastSummary(now)
-        }
+        // Summarised: those digests go, and only the accounts read now start their next summary
+        // from now. A signed-out account, or one not reached, keeps its own time.
+        let summarised = Set(mine.map { $0.account + "/" + $0.id })
+        digests.save(digests.digests().filter { !summarised.contains($0.account + "/" + $0.id) })
+        digests.setLastSummary(now, accounts: read)
         state.show([])
         return MailOutput(text: built.text, spoken: built.spoken, links: built.links)
     }
 
-    /// Reads new messages since `since` into digests, for these accounts. Used by the summary and
-    /// by the morning notice's background refresh.
-    func collect(_ accounts: [MailAccount], since: Date, now: Date)
-        async -> (total: Int, bulk: Int, signedOut: [String], failed: [String]) {
+    /// Where an account's next summary starts: its last summary, or a day back the first time.
+    func since(_ account: String, now: Date) -> Date {
+        digests.lastSummary(account) ?? now.addingTimeInterval(-24 * 60 * 60)
+    }
+
+    /// Reads each account's new messages since its own last summary into digests. Used by the
+    /// summary and by the morning notice's background refresh. `read` is the accounts that
+    /// answered.
+    func collect(_ accounts: [MailAccount], now: Date)
+        async -> (total: Int, bulk: Int, read: [String], signedOut: [String], failed: [String]) {
         var cached = MailDigest.pruned(digests.digests(), now: now)
         var known = Set(cached.map { $0.account + "/" + $0.id })
         var total = 0
         var bulk = 0
+        var read: [String] = []
         var signedOut: [String] = []
         var failed: [String] = []
         let service = self.service
         for account in accounts {
             let address = account.address
-            let wanted = MailQuery(after: since, inboxOnly: true, bulk: .exclude)
-            let left = MailQuery(after: since, inboxOnly: true, bulk: .only)
+            let start = since(address, now: now)
+            let wanted = MailQuery(after: start, inboxOnly: true, bulk: .exclude)
+            let left = MailQuery(after: start, inboxOnly: true, bulk: .only)
             do {
                 let listing = try await Wait.run(within: limits.other) {
                     try await service.list(account: address, query: wanted, limit: Self.perAccount)
@@ -243,6 +252,7 @@ struct MailDesk {
                 bulk += (try? await Wait.run(within: limits.other) {
                     try await service.count(account: address, query: left)
                 }) ?? 0
+                read.append(address)
             } catch MailError.signedOut(let who) {
                 signedOut.append(who)
             } catch {
@@ -250,20 +260,22 @@ struct MailDesk {
             }
         }
         digests.save(cached)
-        return (total, bulk, signedOut, failed)
+        return (total, bulk, read, signedOut, failed)
     }
 
     /// For the morning notice: new messages read into digests across every account, and how
-    /// many of all cached need him. Nil when nothing could be read.
+    /// many of them, since each account's last summary, need him. Nil when nothing could be read.
     func prepare() async -> Int? {
         let accounts = await service.accounts().filter { !$0.needsSignIn }
         guard !accounts.isEmpty else { return nil }
-        let now = now()
-        let since = digests.lastSummary ?? now.addingTimeInterval(-24 * 60 * 60)
-        let collected = await collect(accounts, since: since, now: now)
-        guard collected.failed.count + collected.signedOut.count < accounts.count else { return nil }
-        return digests.digests().filter { $0.needsYou && $0.date >= since }.count
+        let now = self.now()
+        let collected = await collect(accounts, now: now)
+        guard !collected.read.isEmpty else { return nil }
+        return digests.digests().filter { digest in
+            digest.needsYou && collected.read.contains(digest.account) && digest.date >= since(digest.account, now: now)
+        }.count
     }
+
 
     // MARK: Search and open
 

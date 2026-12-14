@@ -89,34 +89,60 @@ enum MailNotice {
         }
     }
 
-    /// Asks iOS for background time 30 minutes before the next notice, and sets the notice
-    /// itself: with the count when it is known, otherwise the plain line.
+    /// The notice for the day of `date`: one per day, so the next two can wait at once.
+    static func identifier(_ date: Date, calendar: Calendar) -> String {
+        notificationIdentifier + "-" + dayKey(date, calendar: calendar)
+    }
+
+    /// The next two notices: the coming one (with the count when `needYou` is known) and the one
+    /// after it, plain. A notice already waiting is kept unless a count replaces it, so the next
+    /// day's notice is always set even when iOS gives no background time and Friday is not opened.
+    static func plan(needYou: Int?, now: Date, settings: Settings, calendar: Calendar)
+        -> [(identifier: String, fire: Date, body: String, replaces: Bool)] {
+        let first = next(after: now, hour: settings.hour, minute: settings.minute, calendar: calendar)
+        let second = next(after: first, hour: settings.hour, minute: settings.minute, calendar: calendar)
+        return [
+            (identifier(first, calendar: calendar), first, body(needYou: needYou), needYou != nil),
+            (identifier(second, calendar: calendar), second, body(needYou: nil), false),
+        ]
+    }
+
+    /// Sets the next two notices and asks iOS for background time 30 minutes before the next one
+    /// still to be counted.
     static func schedule(needYou: Int? = nil, prepared: Bool = false, now: Date = Date(),
                          calendar: Calendar = .autoupdatingCurrent) async {
         let settings = Settings.read()
         let center = UNUserNotificationCenter.current()
+        let waiting = await center.pendingNotificationRequests().map(\.identifier)
+            .filter { $0.hasPrefix(notificationIdentifier) }
         guard settings.on else {
-            center.removePendingNotificationRequests(withIdentifiers: [notificationIdentifier])
+            center.removePendingNotificationRequests(withIdentifiers: waiting)
             BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: taskIdentifier)
             return
         }
         if prepared {
             UserDefaults.standard.set(dayKey(now, calendar: calendar), forKey: Keys.preparedDay)
         }
-        let fire = next(after: now, hour: settings.hour, minute: settings.minute, calendar: calendar)
-        let content = UNMutableNotificationContent()
-        content.title = "Friday"
-        content.body = body(needYou: needYou)
-        content.sound = .default
-        let parts = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: fire)
-        let trigger = UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)
-        center.removePendingNotificationRequests(withIdentifiers: [notificationIdentifier])
-        try? await center.add(UNNotificationRequest(identifier: notificationIdentifier, content: content, trigger: trigger))
+        let planned = plan(needYou: needYou, now: now, settings: settings, calendar: calendar)
+        // Notices for a time he no longer picks go.
+        let stale = waiting.filter { id in !planned.contains { $0.identifier == id } }
+        center.removePendingNotificationRequests(withIdentifiers: stale)
+        for notice in planned where notice.replaces || !waiting.contains(notice.identifier) {
+            let content = UNMutableNotificationContent()
+            content.title = "Friday"
+            content.body = notice.body
+            content.sound = .default
+            let parts = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: notice.fire)
+            let trigger = UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)
+            center.removePendingNotificationRequests(withIdentifiers: [notice.identifier])
+            try? await center.add(UNNotificationRequest(identifier: notice.identifier, content: content, trigger: trigger))
+        }
 
         let request = BGAppRefreshTaskRequest(identifier: taskIdentifier)
-        // The next notice's refresh: the one after this one when this one was just prepared.
-        let nextNotice = prepared && calendar.isDate(fire, inSameDayAs: now) ? next(after: fire, hour: settings.hour, minute: settings.minute, calendar: calendar) : fire
-        let refreshAt = nextNotice.addingTimeInterval(-30 * 60)
+        // The next notice not yet counted: the one after the coming one once that was counted.
+        let fire = planned[0].fire
+        let countedToday = prepared && calendar.isDate(fire, inSameDayAs: now)
+        let refreshAt = (countedToday ? planned[1].fire : fire).addingTimeInterval(-30 * 60)
         request.earliestBeginDate = refreshAt > now ? refreshAt : nil
         try? BGTaskScheduler.shared.submit(request)
     }

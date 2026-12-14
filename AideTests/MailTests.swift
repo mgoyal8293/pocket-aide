@@ -246,7 +246,8 @@ final class MailConversationTests: XCTestCase {
         XCTAssertEqual(reply.spoken, "3 mails need you.")
         // Summarised: the digests go, and the next summary starts from now.
         XCTAssertTrue(digests.digests().isEmpty)
-        XCTAssertEqual(digests.lastSummary, TestClock.now)
+        XCTAssertEqual(digests.lastSummary("first@example.com"), TestClock.now)
+        XCTAssertEqual(digests.lastSummary("second@example.com"), TestClock.now)
         let again = await session.reply(to: "any new mail")
         XCTAssertTrue(again.text.hasPrefix("Since 9:05"), again.text)
         XCTAssertTrue(again.text.contains("Nothing new."), again.text)
@@ -272,14 +273,16 @@ final class MailConversationTests: XCTestCase {
         let message = MailMessage(id: "d1", account: "first@example.com", fromName: "Rahul", fromAddress: "rahul@example.com",
                                   subject: "Flat papers", snippet: "secret words in the text", date: TestClock.now, labels: ["INBOX"])
         store.save([MailDigest(message, cachedAt: TestClock.now)])
-        store.setLastSummary(TestClock.now)
+        store.setLastSummary(TestClock.now, accounts: ["first@example.com"])
         XCTAssertEqual(FileMailDigestStore(url: url).digests().count, 1)
+        XCTAssertEqual(FileMailDigestStore(url: url).lastSummary("first@example.com"), TestClock.now)
+        XCTAssertNil(store.lastSummary("second@example.com"))
         let text = try String(contentsOf: url, encoding: .utf8)
         XCTAssertFalse(text.contains("secret words"))
         store.deleteAll()
         XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
         XCTAssertTrue(store.digests().isEmpty)
-        XCTAssertNil(store.lastSummary)
+        XCTAssertNil(store.lastSummary("first@example.com"))
     }
 
     func testSearchListsThenOpensOneWithoutKeepingIt() async {
@@ -342,6 +345,32 @@ final class MailConversationTests: XCTestCase {
         XCTAssertTrue(next.text.contains("From: second@example.com"), "The account he used last: \(next.text)")
     }
 
+    func testCheckingOneAccountLeavesTheOthersMailForTheNextSummary() async {
+        let (session, _, digests) = world(mailbox)
+        let one = await session.reply(to: "check second mail")
+        XCTAssertTrue(one.text.contains("Rahul Verma (2)"), one.text)
+        XCTAssertFalse(one.text.contains("credit card statement"), one.text)
+        XCTAssertNil(digests.lastSummary("first@example.com"), "The first account was not read")
+        let all = await session.reply(to: "what did I miss?")
+        XCTAssertTrue(all.text.contains("Bank: Your credit card statement is ready"), all.text)
+        XCTAssertFalse(all.text.contains("Rahul"), "Already summarised: \(all.text)")
+    }
+
+    func testASignedOutAccountKeepsItsPlaceUntilItIsSignedInAgain() async {
+        let service = MemoryMailService(accounts: [MailAccount(address: "first@example.com"),
+                                                   MailAccount(address: "second@example.com", needsSignIn: true)],
+                                        messages: mailbox)
+        let digests = MemoryMailDigestStore()
+        var dependencies = ToolRegistry.Dependencies(reminderStore: FakeReminderStore(), calendar: TestClock.calendar,
+                                                     locale: TestClock.locale, now: { TestClock.now })
+        dependencies.model = ScriptedModel.call(nil)
+        dependencies.mailService = service
+        dependencies.mailDigests = digests
+        _ = await AideSession(dependencies: dependencies).reply(to: "what did I miss?")
+        XCTAssertEqual(digests.lastSummary("first@example.com"), TestClock.now)
+        XCTAssertNil(digests.lastSummary("second@example.com"), "Its mail from the gap still comes next time")
+    }
+
     func testASignedOutAccountIsNamedWithHowToSignInAgain() async {
         let (session, _, _) = world(mailbox, accounts: [MailAccount(address: "first@example.com"),
                                                         MailAccount(address: "second@example.com", needsSignIn: true)])
@@ -366,6 +395,22 @@ final class MailNoticeTests: XCTestCase {
         XCTAssertFalse(MailNotice.dueOnOpen(settings, now: TestClock.now, preparedDay: "2026-12-14", calendar: calendar))
         XCTAssertFalse(MailNotice.dueOnOpen(MailNotice.Settings(on: true, hour: 10, minute: 0), now: TestClock.now, preparedDay: nil, calendar: calendar))
         XCTAssertFalse(MailNotice.dueOnOpen(MailNotice.Settings(on: false, hour: 8, minute: 0), now: TestClock.now, preparedDay: nil, calendar: calendar))
+    }
+
+    func testTheNextTwoNoticesAreAlwaysPlanned() {
+        let calendar = TestClock.calendar
+        let settings = MailNotice.Settings(on: true, hour: 8, minute: 0)
+        // A background refresh at 07:30 counted today's: today's has the count, tomorrow's waits plain.
+        let early = TestClock.date(2026, 12, 14, 7, 30)
+        let counted = MailNotice.plan(needYou: 4, now: early, settings: settings, calendar: calendar)
+        XCTAssertEqual(counted.map { $0.fire }, [TestClock.date(2026, 12, 14, 8, 0), TestClock.date(2026, 12, 15, 8, 0)])
+        XCTAssertEqual(counted.map { $0.body }, ["Mail summary ready - 4 need you", MailNotice.body(needYou: nil)])
+        XCTAssertEqual(counted.map { $0.replaces }, [true, false])
+        XCTAssertEqual(counted.map { $0.identifier }, ["mail-summary-2026-12-14", "mail-summary-2026-12-15"])
+        // Opened at 09:05 with no count: tomorrow's and the day after's, kept if already waiting.
+        let opened = MailNotice.plan(needYou: nil, now: TestClock.now, settings: settings, calendar: calendar)
+        XCTAssertEqual(opened.map { $0.fire }, [TestClock.date(2026, 12, 15, 8, 0), TestClock.date(2026, 12, 16, 8, 0)])
+        XCTAssertEqual(opened.map { $0.replaces }, [false, false])
     }
 
     func testTheNoticeSaysHowManyNeedHim() {

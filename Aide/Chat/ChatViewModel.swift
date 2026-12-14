@@ -290,16 +290,20 @@ final class ChatViewModel {
         await session.dependencies.mail.prepare()
     }
 
-    /// The morning notice's time has passed and iOS gave no background time for it: the digests
-    /// are read now, so "what did I miss?" is ready.
+    /// On every open the next two morning notices are set again, so one is always waiting. When
+    /// today's notice time has passed and iOS gave no background time for it, the digests are
+    /// read now, so "what did I miss?" is ready.
     private func prepareMailIfDue(now: Date) {
         let settings = MailNotice.Settings.read()
-        let prepared = UserDefaults.standard.string(forKey: MailNotice.Keys.preparedDay)
-        guard MailNotice.dueOnOpen(settings, now: now, preparedDay: prepared, calendar: session.dependencies.calendar) else { return }
+        guard settings.on else { return }
+        let preparedDay = UserDefaults.standard.string(forKey: MailNotice.Keys.preparedDay)
+        let due = MailNotice.dueOnOpen(settings, now: now, preparedDay: preparedDay, calendar: session.dependencies.calendar)
         Task { [weak self] in
-            guard let self else { return }
-            let count = await self.prepareMail()
-            await MailNotice.schedule(needYou: nil, prepared: count != nil)
+            var prepared = false
+            if due, let self {
+                prepared = await self.prepareMail() != nil
+            }
+            await MailNotice.schedule(needYou: nil, prepared: prepared)
         }
     }
 

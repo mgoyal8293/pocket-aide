@@ -37,13 +37,15 @@ struct MailDigest: Codable, Equatable, Sendable {
     }
 }
 
-/// Where the digests and the time of the last summary are kept.
+/// Where the digests and, for each account, the time of its last summary are kept. The time is
+/// kept per account, so mail in an account that was not read this time (signed out, not reached,
+/// or not the one asked about) still comes in the next summary.
 protocol MailDigestStore: AnyObject, Sendable {
     func digests() -> [MailDigest]
     func save(_ digests: [MailDigest])
-    var lastSummary: Date? { get }
-    func setLastSummary(_ date: Date)
-    /// "Sign out everywhere": every digest and the summary time go.
+    func lastSummary(_ account: String) -> Date?
+    func setLastSummary(_ date: Date, accounts: [String])
+    /// "Sign out everywhere": every digest and every summary time go.
     func deleteAll()
 }
 
@@ -51,11 +53,10 @@ protocol MailDigestStore: AnyObject, Sendable {
 final class MemoryMailDigestStore: MailDigestStore, @unchecked Sendable {
     private let lock = NSLock()
     private var stored: [MailDigest] = []
-    private var summary: Date?
+    private var summaries: [String: Date] = [:]
 
-    init(_ digests: [MailDigest] = [], lastSummary: Date? = nil) {
+    init(_ digests: [MailDigest] = []) {
         stored = digests
-        summary = lastSummary
     }
 
     func digests() -> [MailDigest] {
@@ -68,20 +69,22 @@ final class MemoryMailDigestStore: MailDigestStore, @unchecked Sendable {
         stored = digests
     }
 
-    var lastSummary: Date? {
+    func lastSummary(_ account: String) -> Date? {
         lock.lock(); defer { lock.unlock() }
-        return summary
+        return summaries[account.lowercased()]
     }
 
-    func setLastSummary(_ date: Date) {
+    func setLastSummary(_ date: Date, accounts: [String]) {
         lock.lock(); defer { lock.unlock() }
-        summary = date
+        for account in accounts {
+            summaries[account.lowercased()] = date
+        }
     }
 
     func deleteAll() {
         lock.lock(); defer { lock.unlock() }
         stored = []
-        summary = nil
+        summaries = [:]
     }
 }
 
@@ -91,7 +94,7 @@ final class MemoryMailDigestStore: MailDigestStore, @unchecked Sendable {
 final class FileMailDigestStore: MailDigestStore, @unchecked Sendable {
     private struct Contents: Codable {
         var digests: [MailDigest]
-        var lastSummary: Date?
+        var lastSummaries: [String: Date]?
     }
 
     private let lock = NSLock()
@@ -111,7 +114,7 @@ final class FileMailDigestStore: MailDigestStore, @unchecked Sendable {
     private func read() -> Contents {
         guard let data = try? Data(contentsOf: url),
               let contents = try? JSONDecoder().decode(Contents.self, from: data)
-        else { return Contents(digests: [], lastSummary: nil) }
+        else { return Contents(digests: [], lastSummaries: nil) }
         return contents
     }
 
@@ -135,15 +138,19 @@ final class FileMailDigestStore: MailDigestStore, @unchecked Sendable {
         write(contents)
     }
 
-    var lastSummary: Date? {
+    func lastSummary(_ account: String) -> Date? {
         lock.lock(); defer { lock.unlock() }
-        return read().lastSummary
+        return read().lastSummaries?[account.lowercased()]
     }
 
-    func setLastSummary(_ date: Date) {
+    func setLastSummary(_ date: Date, accounts: [String]) {
         lock.lock(); defer { lock.unlock() }
         var contents = read()
-        contents.lastSummary = date
+        var summaries = contents.lastSummaries ?? [:]
+        for account in accounts {
+            summaries[account.lowercased()] = date
+        }
+        contents.lastSummaries = summaries
         write(contents)
     }
 
