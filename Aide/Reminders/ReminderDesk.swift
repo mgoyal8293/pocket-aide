@@ -210,12 +210,18 @@ struct ReminderDesk {
     /// "prepone dentist by 1 hour", "postpone the gym by 30 min", "push it by an hour": earlier or
     /// later by that much, on a card. "push everything after lunch by an hour" moves what the last
     /// list showed after that one.
+    /// "move the amex payment reminder to 2 days earlier": the same, with the direction said last.
     func shift(_ text: String) async -> ReminderFollowUpOutput? {
         let keys = ReminderRequestReader.words(text).keys.filter { $0 != "," }
-        guard let verb = keys.first, let by = keys.firstIndex(of: "by"), by > 0 else { return nil }
-        let earlier = ["prepone", "advance", "preponed"].contains(verb)
+        let directions = ["earlier": true, "sooner": true, "later": false]
+        let said = keys.last.flatMap { directions[$0] }
+        guard let verb = keys.first,
+              let by = keys.firstIndex(of: "by") ?? (said != nil ? keys.lastIndex(of: "to") : nil), by > 0
+        else { return nil }
+        let earlier = ["prepone", "advance", "preponed"].contains(verb) || said == true
         guard earlier || ["postpone", "push", "delay", "shift", "move"].contains(verb),
-              let minutes = Self.minutes(in: Array(keys[(by + 1)...])), minutes > 0
+              let minutes = Self.minutes(in: Array(keys[(by + 1)...])) ?? Self.days(in: Array(keys[(by + 1)...])),
+              minutes > 0
         else { return nil }
         let subject = Array(keys[1..<by])
         var targets: [ReminderItem] = []
@@ -309,6 +315,15 @@ struct ReminderDesk {
     }
 
     /// "30 min", "1 hour", "an hour", "half an hour", "2 hrs" anywhere in the words.
+    /// "2 days", "a day": in minutes, for moving a reminder by whole days.
+    static func days(in keys: [String]) -> Int? {
+        for (index, key) in keys.enumerated() where index + 1 < keys.count && ["day", "days"].contains(keys[index + 1]) {
+            let amount: Int? = Int(key) ?? WhenReader.numberWords[key] ?? (["a", "an", "one"].contains(key) ? 1 : nil)
+            if let amount { return amount * 24 * 60 }
+        }
+        return nil
+    }
+
     static func minutes(in keys: [String]) -> Int? {
         for (index, key) in keys.enumerated() {
             let next = index + 1 < keys.count ? keys[index + 1] : ""
