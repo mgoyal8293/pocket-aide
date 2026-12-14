@@ -34,6 +34,24 @@ final class AideSession {
     private var photoState: PhotoConversationState { dependencies.photoState }
     private var photos: PhotoDesk { dependencies.photos }
     private var pictureNotes: PictureNoteDesk { dependencies.pictureNotes }
+    private var documents: DocumentDesk { dependencies.documents }
+
+    /// Keeps one exchange for the conversation's memory, with any ID, card or account number in
+    /// it masked, so no such number can reach the model's instructions in a later turn.
+    private func record(owner: String, reply: String) {
+        state.recordTurn(owner: SensitiveText.redacted(owner), reply: SensitiveText.redacted(reply))
+    }
+
+    /// Nothing is waiting for an answer, so a message naming a document is a question about one
+    /// ("Bank details" answering "Which album?" stays an album name).
+    private var nothingAsked: Bool {
+        photoState.prompt == nil && contactState.prompt == nil && medicineState.prompt == nil
+            && messageState.prompt == nil && notes.dateQuestion == nil && news.awaitingSite == nil
+    }
+
+    /// What Friday says to a message holding an ID, card or account number that no part of it
+    /// handles in code: it is never passed to the model.
+    static let keptFromModel = "That has an ID, card or account number in it, so I don't pass it to the on-device model. To keep it, add it in Documents (scan, pick a file or paste) - its numbers are locked behind Face ID there."
 
     /// The reply shown to the owner. When a tool built its reply in code (a reminder listing, or a
     /// delete or move waiting for Yes), that text is shown as it is and the model's own words are
@@ -120,7 +138,7 @@ final class AideSession {
         otherItemSinceFocus = false
         lastWebAnswer = nil
         news.moveOn()
-        state.recordTurn(owner: message, reply: output.text)
+        record(owner: message, reply: output.text)
         return AideReply(text: output.text, confirmation: output.confirmation, startedFresh: startedFresh,
                          spoken: output.spoken, messageChoices: output.choices)
     }
@@ -128,7 +146,7 @@ final class AideSession {
     /// A short reply built in code that changes nothing.
     private func plainReply(_ text: String, to message: String, startedFresh: Bool, links: [WebLink] = [],
                             sharedNotes: [SharedNote] = []) -> AideReply {
-        state.recordTurn(owner: message, reply: text)
+        record(owner: message, reply: text)
         return AideReply(text: text, startedFresh: startedFresh, sharedNotes: sharedNotes, links: links)
     }
 
@@ -163,7 +181,7 @@ final class AideSession {
             let turn = notes.takeTurn()
             otherItemSinceFocus = true
             let text = lines.joined(separator: "\n")
-            state.recordTurn(owner: message, reply: text)
+            record(owner: message, reply: text)
             return AideReply(text: text, startedFresh: startedFresh, sharedNotes: turn.shown.map { SharedNote($0, locale: dependencies.locale) })
         }
         // "save this in bills" with no picture given: which picture is asked, never guessed.
@@ -192,7 +210,7 @@ final class AideSession {
             notes.beginTurn(message: body)
             let saved = SaveNoteTool(book: dependencies.noteBook, state: notes, board: ToolReplyBoard()).perform(text: body)
             let turn = notes.takeTurn()
-            state.recordTurn(owner: message, reply: saved)
+            record(owner: message, reply: saved)
             return AideReply(text: saved, startedFresh: startedFresh,
                              sharedNotes: turn.shown.map { SharedNote($0, locale: dependencies.locale) }, undoNote: turn.saved?.id)
         }
@@ -206,7 +224,7 @@ final class AideSession {
                 notes.show([note])
                 let turn = notes.takeTurn()
                 let line = "Tap Share on the note below and choose Notes - you finish it there, so I can't see whether it was saved."
-                state.recordTurn(owner: message, reply: line)
+                record(owner: message, reply: line)
                 return AideReply(text: line, startedFresh: startedFresh, sharedNotes: turn.shown.map { SharedNote($0, locale: dependencies.locale) })
             }
         }
@@ -247,7 +265,7 @@ final class AideSession {
         otherItemSinceFocus = false
         state.setTopic("reminders")
         let text = sent.text + "\n\n" + made.text
-        state.recordTurn(owner: message, reply: text)
+        record(owner: message, reply: text)
         var reply = AideReply(sent, startedFresh: startedFresh)
         reply.text = text
         reply.spoken = (sent.spoken ?? sent.text) + " " + made.spoken
@@ -286,7 +304,7 @@ final class AideSession {
             }
         }
         let text = lines.joined(separator: "\n\n")
-        state.recordTurn(owner: message, reply: text)
+        record(owner: message, reply: text)
         let shownAt = dependencies.now()
         return AideReply(text: text, startedFresh: startedFresh, news: stories.map { NewsCard($0, now: shownAt) })
     }
@@ -321,7 +339,7 @@ final class AideSession {
         notes.show([updated])
         let turn = notes.takeTurn()
         let line = "Added to your note. It now reads:\n\(text)"
-        state.recordTurn(owner: message, reply: line)
+        record(owner: message, reply: line)
         otherItemSinceFocus = true
         return AideReply(text: line, startedFresh: false, sharedNotes: turn.shown.map { SharedNote($0, locale: dependencies.locale) })
     }
@@ -358,7 +376,7 @@ final class AideSession {
         }
 
         // "Search the web for X" always goes to the web.
-        if let words = ToolRouter.explicitWebRequest(message) {
+        if let words = ToolRouter.explicitWebRequest(message), !SensitiveText.containsSensitive(message) {
             return await webReply(to: message, question: words, startedFresh: startedFresh)
         }
 
@@ -370,8 +388,29 @@ final class AideSession {
         if let body = FastPath.noteBody(message), QuickReplies.holdsIDNumber(body) {
             return plainReply(QuickReplies.protectedOnly, to: "(a note with an ID number)", startedFresh: startedFresh)
         }
+        // "save my sbi card pin 4321": a PIN is never kept anywhere, and never said back.
+        if CardPIN.mentioned(message) {
+            notes.moveOn()
+            photoState.moveOn()
+            return plainReply(CardPIN.reply, to: "(a card PIN, not kept)", startedFresh: startedFresh)
+        }
         if let quick = await quickReply(message, startedFresh: startedFresh) {
             return quick
+        }
+        // "which card is due tomorrow": the cards' due days, before it can be read as a question
+        // about reminders.
+        if nothingAsked, let due = documents.cardsDue(message) {
+            notes.moveOn()
+            photoState.moveOn()
+            state.setTopic("documents")
+            dependencies.documentState.setLastPerson(due.person)
+            record(owner: message, reply: due.spoken)
+            return AideReply(due, startedFresh: startedFresh)
+        }
+        // "remind me 1 month before my passport expires": the date comes from the saved expiry,
+        // never from a guess.
+        if nothingAsked, let plan = documents.expiryReminder(message, lastPerson: dependencies.documentState.lastPerson) {
+            return await expiryReminderReply(plan, to: message, startedFresh: startedFresh)
         }
 
         let desk = reminderDesk
@@ -442,7 +481,7 @@ final class AideSession {
             messageState.setPrompt(nil)
             photoState.moveOn()
             state.setTopic("reminders")
-            state.recordTurn(owner: message, reply: followUp.text)
+            record(owner: message, reply: followUp.text)
             return AideReply(text: followUp.text, confirmation: followUp.confirmation, startedFresh: startedFresh,
                              spoken: followUp.spoken, messageChoices: followUp.choices)
         }
@@ -470,6 +509,26 @@ final class AideSession {
         let givesNewsSite = news.awaitingSite != nil && FeedDiscovery.site(from: message) != nil
         let isFastCommand = givesNewsSite
             || FastPath.parse(message, now: dependencies.now(), calendar: dependencies.calendar) != nil
+        // "Give me my aadhar details", "brother's PAN", "water bill for November", "which cards
+        // expire next month": found in code, numbers masked; nothing of it reaches the model.
+        if !isFastCommand, nothingAsked,
+           let found = documents.direct(message, lastPerson: dependencies.documentState.lastPerson) {
+            notes.moveOn()
+            photoState.moveOn()
+            state.setTopic("documents")
+            dependencies.documentState.setLastPerson(found.person)
+            record(owner: message, reply: found.spoken)
+            return AideReply(found, startedFresh: startedFresh)
+        }
+        // "Back up now": the encrypted backup to iCloud Drive, in code.
+        if !isFastCommand, BackupWords.isBackupNow(message) {
+            let text = await backupNow()
+            notes.moveOn()
+            photoState.moveOn()
+            record(owner: message, reply: text)
+            return AideReply(text: text, startedFresh: startedFresh, spoken: text,
+                             opensDocuments: !(dependencies.backup?.isSetUp ?? false))
+        }
         // "WhatsApp Rahul I'm running late", "text mom I'll call later", or the answer to "Which
         // Rahul?": the contact is found and the message opened in code, with his words as said.
         if isFastCommand {
@@ -481,7 +540,7 @@ final class AideSession {
             photoState.moveOn()
             otherItemSinceFocus = true
             state.setTopic("messages")
-            state.recordTurn(owner: message, reply: sent.text)
+            record(owner: message, reply: sent.text)
             return AideReply(sent, startedFresh: startedFresh)
         }
         // Pictures sent with no words, then "save it" or an album name; or pictures waiting for an
@@ -489,7 +548,7 @@ final class AideSession {
         if !isFastCommand, case .noteOrAlbum(let pictures) = photoState.prompt {
             photoState.setPrompt(nil)
             if PhotoWords.isCancel(message) {
-                state.recordTurn(owner: message, reply: Self.picturesCancelled)
+                record(owner: message, reply: Self.picturesCancelled)
                 return AideReply(text: Self.picturesCancelled, startedFresh: startedFresh)
             }
             let albumNamed = PictureNoteWords.namesAlbum(message)
@@ -519,7 +578,7 @@ final class AideSession {
                 photoState.moveOn()
                 otherItemSinceFocus = true
                 state.setTopic("notes")
-                state.recordTurn(owner: message, reply: direct.text)
+                record(owner: message, reply: direct.text)
                 return AideReply(direct, startedFresh: startedFresh)
             }
         }
@@ -533,7 +592,7 @@ final class AideSession {
             messageState.setPrompt(nil)
             otherItemSinceFocus = true
             state.setTopic("photos")
-            state.recordTurn(owner: message, reply: direct.text)
+            record(owner: message, reply: direct.text)
             return AideReply(direct, startedFresh: startedFresh)
         }
         // A contact saved, found or added to ("save Rahul 98765 43210", "what's Rahul's number?",
@@ -544,7 +603,7 @@ final class AideSession {
             photoState.moveOn()
             otherItemSinceFocus = true
             state.setTopic("contacts")
-            state.recordTurn(owner: message, reply: direct.text)
+            record(owner: message, reply: direct.text)
             return AideReply(direct, startedFresh: startedFresh)
         }
         if !isFastCommand, let direct = await medicines.direct(message) {
@@ -553,8 +612,16 @@ final class AideSession {
             photoState.moveOn()
             otherItemSinceFocus = true
             state.setTopic("medicines")
-            state.recordTurn(owner: message, reply: direct.text)
+            record(owner: message, reply: direct.text)
             return AideReply(direct, startedFresh: startedFresh)
+        }
+
+        // An ID, card or account number never goes to the model or the web.
+        if !isFastCommand, SensitiveText.containsSensitive(message) {
+            notes.moveOn()
+            photoState.moveOn()
+            record(owner: message, reply: Self.keptFromModel)
+            return AideReply(text: Self.keptFromModel, startedFresh: startedFresh, opensDocuments: true)
         }
 
         // "petrol price today", "SBI customer care number", "can I take crocin with telma": looked up
@@ -571,6 +638,7 @@ final class AideSession {
         _ = state.takeOffered()
         _ = medicineState.takeTurn()
         _ = news.takeTurn()
+        _ = dependencies.documentState.take()
         notes.beginTurn(message: message)
         contactState.beginTurn(message: message)
         messageState.beginTurn(message: message)
@@ -639,17 +707,24 @@ final class AideSession {
         if waiting == nil, let photoWaiting = photoShown?.confirmation, photoState.pending?.id == photoWaiting {
             waiting = photoWaiting
         }
-        if !noteTurn.shown.isEmpty || noteTurn.saved != nil || contactTurn != nil || photoTurn != nil || medicineTurn != nil {
+        // Documents the model's tool showed: their masked lines stay on screen only; the memory
+        // keeps the line with no numbers.
+        let documentShown = built.isEmpty ? nil : dependencies.documentState.take()
+        if documentShown != nil {
+            state.setTopic("documents")
+        }
+        if !noteTurn.shown.isEmpty || noteTurn.saved != nil || contactTurn != nil || photoTurn != nil || medicineTurn != nil
+            || documentShown != nil {
             otherItemSinceFocus = true
         }
         if state.topic == "reminders", built.contains(where: { $0.contains("Delete this reminder?") || $0.contains("Move this reminder?") }) {
             otherItemSinceFocus = false
         }
-        state.recordTurn(owner: message, reply: shown)
+        record(owner: message, reply: documentShown?.spoken ?? shown)
         let shownAt = dependencies.now()
         let contactShown = built.isEmpty ? nil : contactTurn
         let messageShown = built.isEmpty ? nil : messageTurn
-        return AideReply(
+        var reply = AideReply(
             text: shown,
             confirmation: waiting,
             startedFresh: startedFresh,
@@ -667,6 +742,28 @@ final class AideSession {
             undoPhotos: photoShown?.undo,
             pictureNotes: noteTurn.shown.filter { $0.picture != nil }.map { pictureNotes.card($0) }
         )
+        if let documentShown {
+            reply.documents = documentShown.cards
+            reply.opensDocuments = documentShown.opensDocuments
+            reply.spoken = reply.spoken ?? documentShown.spoken
+        }
+        return reply
+    }
+
+    /// "Back up now": numbers saved before the passphrase was set are sealed for the backup first
+    /// (one Face ID), then everything that changed is written to the iCloud Drive folder.
+    func backupNow() async -> String {
+        guard let backup = dependencies.backup, backup.isSetUp else {
+            return "Backup isn't set up yet. Open Documents, then Backup: pick a folder in iCloud Drive and set your passphrase."
+        }
+        if !dependencies.documentVault.waitingForBackupSeal().isEmpty {
+            _ = try? await dependencies.documentVault.sealMissingForBackup(reason: "Add your documents' numbers to the encrypted backup")
+        }
+        do {
+            return try await backup.backUp().line
+        } catch {
+            return "The backup didn't finish: \(error.localizedDescription). Nothing in Friday was changed."
+        }
     }
 
     static let picturesCancelled = "Cancelled. Nothing was saved."
@@ -724,12 +821,12 @@ final class AideSession {
             let question = PictureNoteWords.noteOrAlbum(pictures.count)
             photoState.setPrompt(.noteOrAlbum(pictures))
             state.setTopic("photos")
-            state.recordTurn(owner: given, reply: question)
+            record(owner: given, reply: question)
             return AideReply(text: question, startedFresh: startedFresh, spoken: question)
         }
         // "what's the order number in this": read from the picture and answered, nothing saved.
         if let answer = await readFromPicture(words, pictures: pictures) {
-            state.recordTurn(owner: "\(given) \(words)", reply: answer)
+            record(owner: "\(given) \(words)", reply: answer)
             return AideReply(text: answer, startedFresh: startedFresh, spoken: answer)
         }
         if PictureNoteWords.namesAlbum(words) {
@@ -737,7 +834,7 @@ final class AideSession {
             photoState.setPrompt(.album(pictures))
             if let output = await photos.direct(words) {
                 state.setTopic("photos")
-                state.recordTurn(owner: "\(given) \(words)", reply: output.text)
+                record(owner: "\(given) \(words)", reply: output.text)
                 return AideReply(output, startedFresh: startedFresh)
             }
             photoState.setPrompt(nil)
@@ -780,7 +877,7 @@ final class AideSession {
             if let text = try? await Wait.run(within: dependencies.waits.other, { try await reader.text(in: data) }),
                QuickReplies.holdsIDNumber(text) {
                 photoState.moveOn()
-                state.recordTurn(owner: "(gave a picture with an ID number)", reply: QuickReplies.protectedOnly)
+                record(owner: "(gave a picture with an ID number)", reply: QuickReplies.protectedOnly)
                 return AideReply(text: QuickReplies.protectedOnly, startedFresh: startedFresh, spoken: QuickReplies.protectedOnly)
             }
         }
@@ -790,7 +887,7 @@ final class AideSession {
         _ = notes.takeTurn()
         state.setTopic("notes")
         let given = "(gave \(pictures.count) picture\(pictures.count == 1 ? "" : "s"))"
-        state.recordTurn(owner: words.isEmpty ? given : "\(given) \(words)", reply: output.text)
+        record(owner: words.isEmpty ? given : "\(given) \(words)", reply: output.text)
         return AideReply(output, startedFresh: startedFresh)
     }
 
@@ -824,7 +921,7 @@ final class AideSession {
             }
         }
         notes.moveOn()
-        state.recordTurn(owner: "(tapped Yes)", reply: text)
+        record(owner: "(tapped Yes)", reply: text)
         return AideReply(text: text, confirmation: confirmation, startedFresh: false)
     }
 
@@ -848,7 +945,7 @@ final class AideSession {
             }
         }
         notes.moveOn()
-        state.recordTurn(owner: "(tapped Undo)", reply: text)
+        record(owner: "(tapped Undo)", reply: text)
         return text
     }
 
@@ -867,7 +964,7 @@ final class AideSession {
         messageState.setPrompt(nil)
         let output = photos.received(pictures)
         state.setTopic("photos")
-        state.recordTurn(owner: "(gave \(pictures.count) picture\(pictures.count == 1 ? "" : "s"))", reply: output.text)
+        record(owner: "(gave \(pictures.count) picture\(pictures.count == 1 ? "" : "s"))", reply: output.text)
         return AideReply(output, startedFresh: false)
     }
 
@@ -878,7 +975,7 @@ final class AideSession {
         state.noteTap(at: dependencies.now())
         notes.moveOn()
         state.setTopic("photos")
-        state.recordTurn(owner: "(tapped Yes)", reply: output.text)
+        record(owner: "(tapped Yes)", reply: output.text)
         return AideReply(output, startedFresh: false)
     }
 
@@ -888,7 +985,7 @@ final class AideSession {
         state.noteTap(at: dependencies.now())
         let text = await photos.undo(token)
         notes.moveOn()
-        state.recordTurn(owner: "(tapped Undo)", reply: text)
+        record(owner: "(tapped Undo)", reply: text)
         return text
     }
 
@@ -899,7 +996,7 @@ final class AideSession {
         let output = await medicines.tap(action.kind)
         notes.moveOn()
         state.setTopic("medicines")
-        state.recordTurn(owner: "(tapped \(action.title))", reply: output.text)
+        record(owner: "(tapped \(action.title))", reply: output.text)
         return AideReply(output, startedFresh: false)
     }
 
@@ -925,6 +1022,9 @@ final class AideSession {
             return true
         }
         if ToolRouter.explicitWebRequest(text) != nil {
+            return true
+        }
+        if documents.answersInCode(text) || BackupWords.isBackupNow(text) || SensitiveText.containsSensitive(text) {
             return true
         }
         if reminderFollowUpRequest(text) != nil {
@@ -1045,7 +1145,7 @@ final class AideSession {
         }
         lastWebAnswer = (answer.text, answer.links.first)
         state.setTopic("a question answered from the web")
-        state.recordTurn(owner: message, reply: text)
+        record(owner: message, reply: text)
         return AideReply(text: text, startedFresh: startedFresh, links: answer.links)
     }
 
@@ -1069,12 +1169,33 @@ final class AideSession {
         return output
     }
 
+    /// "remind me 1 month before my passport expires": the reminder made from the saved expiry at
+    /// 9 am, or why it cannot be.
+    private func expiryReminderReply(_ plan: ExpiryReminderPlan, to message: String, startedFresh: Bool) async -> AideReply {
+        switch plan {
+        case .cannot(let line):
+            notes.moveOn()
+            photoState.moveOn()
+            state.setTopic("documents")
+            record(owner: message, reply: line)
+            return AideReply(text: line, startedFresh: startedFresh, spoken: line)
+        case .remind(let title, let at, let expiry, let document):
+            // Made like every other reminder: the same-day duplicate check, and "move it" or
+            // "delete the last one I added" afterwards find it.
+            let expires = DocumentDesk.day(expiry, calendar: dependencies.calendar, locale: dependencies.locale)
+            let reminder = ReminderPlan(title: title, due: DueDate(date: at, hasTime: true),
+                                        notes: ["That is before \(document) expires on \(expires)."])
+            let made = await reminderDesk.create([reminder])
+            return reminderReply(made, to: message, startedFresh: startedFresh)
+        }
+    }
+
     /// The owner tapped Undo under a saved note: it is deleted by its id, no model involved.
     func undoNote(_ id: UUID) -> String {
         state.noteTap(at: dependencies.now())
         let text = ToolRegistry.noteChanges(dependencies).undo(id)
         notes.moveOn()
-        state.recordTurn(owner: "(tapped Undo)", reply: text)
+        record(owner: "(tapped Undo)", reply: text)
         return text
     }
 
@@ -1086,7 +1207,7 @@ final class AideSession {
         if let picked = reminderFollowUps.choose(choice.id) {
             notes.moveOn()
             state.setTopic("reminders")
-            state.recordTurn(owner: "(tapped \(choice.title))", reply: picked.text)
+            record(owner: "(tapped \(choice.title))", reply: picked.text)
             let reply = AideReply(text: picked.text, confirmation: picked.confirmation, startedFresh: false,
                                   spoken: picked.spoken)
             remember(reply)
@@ -1095,7 +1216,7 @@ final class AideSession {
         let output = await messages.choose(choice.id)
         notes.moveOn()
         state.setTopic("messages")
-        state.recordTurn(owner: "(tapped \(choice.title))", reply: output.text)
+        record(owner: "(tapped \(choice.title))", reply: output.text)
         return AideReply(output, startedFresh: false)
     }
 
@@ -1105,7 +1226,7 @@ final class AideSession {
         state.noteTap(at: dependencies.now())
         let text = contacts.undo(token)
         notes.moveOn()
-        state.recordTurn(owner: "(tapped Undo)", reply: text)
+        record(owner: "(tapped Undo)", reply: text)
         return text
     }
 
@@ -1121,7 +1242,7 @@ final class AideSession {
             text = await ToolRegistry.changes(dependencies).confirm(id)
             notes.moveOn()
         }
-        state.recordTurn(owner: "(tapped Yes)", reply: text)
+        record(owner: "(tapped Yes)", reply: text)
         return text
     }
 
@@ -1164,7 +1285,7 @@ final class AideSession {
             ?? ToolRegistry.noteChanges(dependencies).cancel(id)
             ?? ToolRegistry.changes(dependencies).cancel(id)
         notes.moveOn()
-        state.recordTurn(owner: "(tapped Cancel)", reply: text)
+        record(owner: "(tapped Cancel)", reply: text)
         return text
     }
 
@@ -1194,8 +1315,9 @@ final class AideSession {
         let now = dependencies.now()
         let instructions = sessionInstructions(now: now)
         let tools = ToolRegistry.tools(dependencies, domains: ToolRouter.domains(for: text))
-        // His words only: the moment they were sent is in this session's instructions.
-        let prompt = SessionInstructions.prompt(text)
+        // His words only, with any ID, card or account number masked: the moment they were sent
+        // is in this session's instructions.
+        let prompt = SessionInstructions.prompt(SensitiveText.redacted(text))
         let model = dependencies.model
         let board = dependencies.replyBoard
         let notices = dependencies.lateNotices

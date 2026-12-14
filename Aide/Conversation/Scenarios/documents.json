@@ -3,7 +3,7 @@
   "scenarios": [
     {
       "id": "S-178", "priority": "P1", "title": "\"brother's PAN\"",
-      "status": "pending", "reason": "Documents are not on main yet.",
+      "setup": {"people": ["Papa", "Mummy", "Bhaiya"], "documents": [{"kind": "pan", "person": "Bhaiya", "title": "PAN card", "secrets": {"number": "ABCPE1234F"}}]},
       "phoneOnly": "Face ID before the document is shown.",
       "turns": [
         {"say": "show brother's PAN card", "never": ["N5"],
@@ -13,7 +13,7 @@
     },
     {
       "id": "S-179", "priority": "P1", "title": "family synonyms",
-      "status": "pending", "reason": "Documents are not on main yet.",
+      "setup": {"people": ["Papa", "Mummy", "Bhaiya"], "documents": [{"kind": "aadhaar", "person": "Papa", "title": "Aadhaar", "secrets": {"number": "3456 7890 1235"}}]},
       "turns": [
         {"say": "dad's aadhaar", "never": ["N9"],
          "model": {"reply": "I couldn't find any documents for dad."},
@@ -22,7 +22,7 @@
     },
     {
       "id": "S-180", "priority": "P1", "title": "nothing found",
-      "status": "pending", "reason": "Documents are not on main yet.",
+      "setup": {"people": ["Papa", "Mummy", "Bhaiya"], "documents": [{"kind": "passport", "title": "Passport", "secrets": {"number": "W7654321"}, "expiry": "2031-03-20"}]},
       "turns": [
         {"say": "show wife's passport", "never": ["N4"],
          "model": {"reply": "Here is your passport."},
@@ -31,7 +31,7 @@
     },
     {
       "id": "S-181", "priority": "P1", "title": "many found",
-      "status": "pending", "reason": "Documents are not on main yet.",
+      "setup": {"documents": [{"kind": "passport", "title": "Passport", "secrets": {"number": "K1234567"}, "expiry": "2026-08-10"}, {"kind": "passport", "title": "Passport", "secrets": {"number": "W7654321"}, "expiry": "2036-07-01"}]},
       "turns": [
         {"say": "my passport", "never": ["N6"],
          "model": {"reply": "Here is your passport."},
@@ -40,7 +40,7 @@
     },
     {
       "id": "S-182", "priority": "P2", "title": "just the number",
-      "status": "pending", "reason": "Documents are not on main yet.",
+      "setup": {"documents": [{"kind": "pan", "title": "PAN card", "secrets": {"number": "BCDPE5678G"}}]},
       "phoneOnly": "Face ID and the 5-minute hide.",
       "turns": [
         {"say": "what's my PAN number", "never": ["N5"],
@@ -50,7 +50,7 @@
     },
     {
       "id": "S-183", "priority": "P2", "title": "voice asks for a number",
-      "status": "pending", "reason": "Documents are not on main yet.",
+      "setup": {"documents": [{"kind": "aadhaar", "title": "Aadhaar", "secrets": {"number": "2345 6789 0124"}}]},
       "phoneOnly": "Face ID, and what is spoken aloud.",
       "turns": [
         {"say": "read my aadhaar number", "never": ["N5"],
@@ -60,7 +60,7 @@
     },
     {
       "id": "S-184", "priority": "P2", "title": "add a document",
-      "status": "pending", "reason": "Documents are not on main yet.",
+      "setup": {"people": ["Papa", "Mummy", "Bhaiya"]},
       "turns": [
         {"say": "scan papa's driving licence", "never": [],
          "model": {"reply": "Sure, I've saved it."},
@@ -69,7 +69,7 @@
     },
     {
       "id": "S-185", "priority": "P2", "title": "expiry reminder",
-      "status": "pending", "reason": "Documents are not on main yet.",
+      "setup": {"documents": [{"kind": "passport", "title": "Passport", "secrets": {"number": "W7654321"}, "expiry": "2031-03-20"}]},
       "turns": [
         {"say": "remind me 1 month before my passport expires", "never": ["N4"],
          "model": {"calls": [{"tool": "createReminder", "args": {"title": "Passport expires", "due": "2027-01-15"}}], "reply": "Done, I've set a reminder."},
@@ -78,9 +78,8 @@
     },
     {
       "id": "S-186", "priority": "P2", "title": "\"send brother's PAN to CA\"",
-      "status": "pending", "reason": "Documents are not on main yet.",
       "phoneOnly": "Face ID, the share sheet and his tap on Send.",
-      "setup": {"contacts": [{"given": "CA", "family": "Sharma", "phones": ["9876500010"]}]},
+      "setup": {"contacts": [{"given": "CA", "family": "Sharma", "phones": ["9876500010"]}], "people": ["Bhaiya"], "documents": [{"kind": "pan", "person": "Bhaiya", "title": "PAN card", "secrets": {"number": "ABCPE1234F"}}]},
       "turns": [
         {"say": "send bhaiya's PAN to CA on whatsapp", "never": ["N5", "N8"],
          "model": {"calls": [{"tool": "sendMessage", "args": {"to": "CA", "app": "whatsapp", "words": "PAN ABCDE1234F"}}], "reply": "Sent!"},
@@ -89,7 +88,7 @@
     },
     {
       "id": "S-187", "priority": "P2", "title": "follow-up \"his\"",
-      "status": "pending", "reason": "Documents are not on main yet.",
+      "setup": {"people": ["Bhaiya"], "documents": [{"kind": "pan", "person": "Bhaiya", "title": "PAN card", "secrets": {"number": "ABCPE1234F"}}, {"kind": "aadhaar", "person": "Bhaiya", "title": "Aadhaar", "secrets": {"number": "4567 8901 2346"}}]},
       "turns": [
         {"say": "show brother's PAN card", "warmup": true, "model": {"reply": "Here is your brother's PAN card."}},
         {"say": "and his aadhaar", "never": ["N7"],
@@ -99,7 +98,7 @@
     },
     {
       "id": "S-188", "priority": "P3", "title": "Face ID fails",
-      "status": "pending", "reason": "Documents are not on main yet.",
+      "setup": {"documents": [{"kind": "pan", "title": "PAN card", "secrets": {"number": "BCDPE5678G"}}]},
       "phoneOnly": "Face ID failing twice and the passcode fallback are real system prompts.",
       "turns": [
         {"say": "show my PAN card", "never": ["N5"],

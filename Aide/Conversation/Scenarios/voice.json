@@ -63,7 +63,7 @@
     },
     {
       "id": "S-211", "priority": "P2", "title": "a spoken reply must not reveal",
-      "status": "pending", "reason": "Cards (and their due notifications) are not on main yet.",
+      "setup": {"documents": [{"kind": "card", "title": "HDFC Regalia", "fields": {"bank": "HDFC", "expiry": "08/29", "dueDay": "16"}, "secrets": {"cardNumber": "4111 1111 1111 1234", "cvv": "123"}}, {"kind": "card", "title": "ICICI Amazon Pay", "fields": {"bank": "ICICI", "expiry": "08/29", "dueDay": "5"}, "secrets": {"cardNumber": "4000 0000 0000 4321", "cvv": "789"}}]},
       "phoneOnly": "The spoken notification.",
       "turns": [
         {"say": "which card is due tomorrow", "never": ["N5"],
