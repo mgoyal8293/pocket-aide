@@ -70,8 +70,8 @@ struct WebAnswerTool {
         let summarizer = self.summarizer
         let passage = pick.passage
         if text.count > Self.shortEnough,
-           let shortened = try? await Wait.run(within: limits.model, { await summarizer.summarize(question: question, passage: passage) }),
-           let summary = shortened,
+           // `try?` flattens the summary's own nil into one optional.
+           let summary = try? await Wait.run(within: limits.model, { await summarizer.summarize(question: question, passage: passage) }),
            let checked = SourceCheck.supported(summary, in: passage) {
             text = checked
         }

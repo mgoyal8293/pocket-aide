@@ -97,7 +97,8 @@ final class ImageSaveHangTests: XCTestCase {
         let id = try XCTUnwrap(ask.confirmation)
 
         let started = Date()
-        let done = try XCTUnwrap(await aide.confirmPhotos(id))
+        let answered = await aide.confirmPhotos(id)
+        let done = try XCTUnwrap(answered)
         XCTAssertLessThan(Date().timeIntervalSince(started), 5, "Given up on at the limit, not waited on for ever")
         XCTAssertTrue(done.text.hasPrefix("Saving the picture took too long - nothing was saved."), done.text)
         XCTAssertNil(done.undoPhotos)
@@ -111,7 +112,8 @@ final class ImageSaveHangTests: XCTestCase {
         let aide = session(TimedPhotoStore(base: StuckPhotoStore(base, appliesFirst: true), limits: quickWaits))
         _ = aide.receive([picture])
         let ask = await aide.reply(to: "save it to Goa")
-        let done = try XCTUnwrap(await aide.confirmPhotos(try XCTUnwrap(ask.confirmation)))
+        let answered = await aide.confirmPhotos(try XCTUnwrap(ask.confirmation))
+        let done = try XCTUnwrap(answered)
         XCTAssertTrue(done.text.hasPrefix("Saving the picture took a long time, but Photos shows it finished"), done.text)
         XCTAssertEqual(try XCTUnwrap(base.album(titled: "Goa")).members, ["p3"])
     }
