@@ -6,6 +6,13 @@ struct AideApp: App {
     @State private var chat = SharedChat.model
     @Environment(\.scenePhase) private var scenePhase
 
+    init() {
+        // The morning mail notice's background refresh must be registered while the app launches.
+        MailNotice.register {
+            await SharedChat.prepareMail()
+        }
+    }
+
     var body: some Scene {
         WindowGroup {
             ChatView(model: chat)

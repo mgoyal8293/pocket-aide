@@ -246,10 +246,60 @@ final class ChatViewModel {
         dependencies.notesExporter?.exportIfDue(now: now, calendar: dependencies.calendar, locale: dependencies.locale)
         // The Action Button's exchanges are on screen now; the copy kept for them can go.
         inbox.clear()
+        refreshMailSignIn()
+        prepareMailIfDue(now: now)
         // A first medicine added from the Action Button leaves iOS's notifications question for
         // here, where it can be shown. Asking does nothing once it has been answered.
         if let medicines = try? dependencies.medicineStore.all(), !medicines.isEmpty {
             Task { await session.requestNotificationPermission() }
+        }
+    }
+
+    /// A Gmail account Google signed out ("Sign in to <account> again"), for the line at the top.
+    private(set) var mailSignInNeeded: String?
+
+    /// Reads whether Google ended a Gmail sign-in.
+    func refreshMailSignIn() {
+        let service = session.dependencies.mailService
+        Task { [weak self] in
+            let accounts = await service.accounts()
+            self?.mailSignInNeeded = accounts.first(where: \.needsSignIn)?.address
+        }
+    }
+
+    /// Settings > Gmail, from the More menu.
+    func makeGmailSettings() -> GmailSettingsModel {
+        let dependencies = session.dependencies
+        return GmailSettingsModel(auth: .shared, digests: dependencies.mailDigests, mailState: dependencies.mailState,
+                                  changed: { [weak self] in self?.refreshMailSignIn() })
+    }
+
+    /// The line at the top was tapped: Google's sign-in for that account, in one tap.
+    func signInToMailAgain(_ account: String) async {
+        do {
+            let address = try await GoogleAuth.shared.signIn(loginHint: account)
+            messages.append(ChatMessage(role: .notice, text: "Signed in to \(address) again."))
+        } catch {
+            messages.append(ChatMessage(role: .notice, text: "Not signed in to \(account): \(MailDesk.reason(error))."))
+        }
+        refreshMailSignIn()
+    }
+
+    /// New mail read into one-line digests for the morning notice; how many need him, or nil.
+    func prepareMail() async -> Int? {
+        await session.dependencies.mail.prepare()
+    }
+
+    /// The morning notice's time has passed and iOS gave no background time for it: the digests
+    /// are read now, so "what did I miss?" is ready.
+    private func prepareMailIfDue(now: Date) {
+        let settings = MailNotice.Settings.read()
+        let prepared = UserDefaults.standard.string(forKey: MailNotice.Keys.preparedDay)
+        guard MailNotice.dueOnOpen(settings, now: now, preparedDay: prepared, calendar: session.dependencies.calendar) else { return }
+        Task { [weak self] in
+            guard let self else { return }
+            let count = await self.prepareMail()
+            await MailNotice.schedule(needYou: nil, prepared: count != nil)
         }
     }
 
@@ -468,6 +518,10 @@ final class ChatViewModel {
         // News speaks only its count; a web answer speaks its one or two lines, never its links.
         speakIfOn(reply.spoken ?? reply.text)
         refreshLowStock()
+        // Reading mail may have found that Google ended a sign-in.
+        if !reply.links.isEmpty || reply.text.contains("Sign in to") {
+            refreshMailSignIn()
+        }
         // From the Action Button, iOS's question waits until Friday is next opened (`becameActive`).
         if reply.asksNotificationPermission, !askedFromOutside {
             // Asked only after the reply saying why is on screen, and apart from the request: iOS's

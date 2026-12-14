@@ -61,6 +61,12 @@ enum ToolRegistry {
         var pictureReader: any PictureTextReading = NoPictureText()
         /// Labels what kind of item a picture is when code cannot tell. Nothing by default.
         var itemLabeler: any ItemLabeling = NoItemLabel()
+        /// Gmail. No mail by default, so tests never reach Google; the scenarios give a fake mailbox.
+        var mailService: any MailService = NoMailService()
+        /// The one-line digests of new mail, kept 7 days or until summarised.
+        var mailDigests: any MailDigestStore = MemoryMailDigestStore()
+        /// The mail last listed, the email waiting for Yes, and the account last sent from.
+        var mailState = MailConversationState()
 
         static func live() -> Dependencies {
             let notes = FileNoteStore.live()
@@ -84,8 +90,17 @@ enum ToolRegistry {
                 waits: waits,
                 noteImages: noteImages,
                 pictureReader: VisionTextReader(),
-                itemLabeler: OnDeviceItemLabel()
+                itemLabeler: OnDeviceItemLabel(),
+                mailService: GmailService(auth: .shared),
+                mailDigests: FileMailDigestStore.live(),
+                mailState: MailConversationState(defaults: .standard)
             )
+        }
+
+        /// Gmail: what he missed, search, open, and sending after Yes.
+        var mail: MailDesk {
+            MailDesk(service: mailService, digests: mailDigests, state: mailState, contacts: contactStore,
+                     calendar: calendar, locale: locale, now: now, limits: waits)
         }
 
         /// Notes saved from pictures: reading them, the reminder, finding and deleting them.

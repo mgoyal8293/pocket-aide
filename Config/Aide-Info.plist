@@ -18,6 +18,14 @@
 	</array>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Friday needs full access because albums do: it finds the photos you name and adds or moves them into your albums only after you tap Yes, and never deletes a photo.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>fetch</string>
+	</array>
+	<key>BGTaskSchedulerPermittedIdentifiers</key>
+	<array>
+		<string>io.github.mgoyal8293.pocketaide.mail-refresh</string>
+	</array>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>Friday turns what you say into text on this iPhone, without sending your voice anywhere, and sends it as your message.</string>
 </dict>

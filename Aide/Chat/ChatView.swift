@@ -21,6 +21,8 @@ struct ChatView: View {
     @State private var composing: MessageSend?
     /// The voice picker, opened from the More menu.
     @State private var choosingVoice = false
+    /// Settings > Gmail, opened from the More menu.
+    @State private var gmailSettings: GmailSettingsModel?
 
     private static let typingID = "typing"
 
@@ -64,6 +66,17 @@ struct ChatView: View {
                     if let lowStock = model.lowStockNotice {
                         topNotice(lowStock)
                     }
+                    if let account = model.mailSignInNeeded {
+                        // Google ended a Gmail sign-in: one tap opens its sign-in again.
+                        Button {
+                            Task { await model.signInToMailAgain(account) }
+                        } label: {
+                            topNotice("Google ended the Gmail sign-in for \(account). Tap to sign in again.")
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(model.isResponding)
+                        .accessibilityHint("Opens Google's sign-in for this account")
+                    }
                 }
             }
             .navigationTitle("Friday")
@@ -98,6 +111,9 @@ struct ChatView: View {
             }
             .sheet(isPresented: $choosingVoice) {
                 VoicePicker(preferences: model.preferences) { choosingVoice = false }
+            }
+            .sheet(item: $gmailSettings) { settings in
+                GmailSettingsView(model: settings) { gmailSettings = nil }
             }
             .fileImporter(isPresented: $choosingExportFolder, allowedContentTypes: [.folder]) { result in
                 if case .success(let url) = result {
@@ -445,6 +461,11 @@ struct ChatView: View {
                 choosingVoice = true
             } label: {
                 Label("Voice", systemImage: "waveform.circle")
+            }
+            Button {
+                gmailSettings = model.makeGmailSettings()
+            } label: {
+                Label("Gmail", systemImage: "envelope")
             }
             Button {
                 selfTest = model.makeSelfTest()

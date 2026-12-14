@@ -137,6 +137,11 @@ extension AideReply {
                   undoNote: output.undoNote, spoken: output.spoken, pictureNotes: output.cards)
     }
 
+    init(_ output: MailOutput, startedFresh: Bool) {
+        self.init(text: output.text, confirmation: output.confirmation, startedFresh: startedFresh,
+                  spoken: output.spoken, links: output.links)
+    }
+
     init(_ output: MessageOutput, startedFresh: Bool) {
         self.init(text: output.text, startedFresh: startedFresh, spoken: output.spoken,
                   messageChoices: output.choices, messageSend: output.send)

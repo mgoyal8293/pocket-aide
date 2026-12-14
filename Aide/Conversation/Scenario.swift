@@ -113,6 +113,33 @@ struct ScenarioSetup: Codable, Sendable {
         var members: [String]?
     }
 
+    /// A made-up Gmail: the accounts signed in and the messages in them. Never real mail.
+    struct Mail: Codable, Sendable {
+        struct Account: Codable, Sendable {
+            var address: String
+            /// Google ended this sign-in.
+            var signedOut: Bool?
+        }
+
+        struct Message: Codable, Sendable {
+            var id: String
+            /// The account's address; the first account when nil.
+            var account: String?
+            /// "HDFC Bank <alerts@bank.example>".
+            var from: String
+            var subject: String
+            var snippet: String?
+            var body: String?
+            /// Minutes before the clock it arrived; 60 when nil.
+            var ago: Int?
+            /// Gmail's labels; ["INBOX"] when nil.
+            var labels: [String]?
+        }
+
+        var accounts: [Account]
+        var messages: [Message]?
+    }
+
     var reminders: [Reminder]?
     /// "granted" (the default), "denied", "restricted".
     var reminderAccess: String?
@@ -133,6 +160,7 @@ struct ScenarioSetup: Codable, Sendable {
     var photoAccess: String?
     /// The text read from any picture given in the chat.
     var pictureText: String?
+    var mail: Mail?
 }
 
 /// One turn: something he says or taps, what the stand-in model does if the message reaches it,
@@ -239,6 +267,8 @@ struct ScenarioExpect: Codable, Sendable {
     var notesShown: Int?
     /// At least this many contact cards shown.
     var contactsShown: Int?
+    /// Emails sent this turn.
+    var mailsSent: Int?
 }
 
 /// Any JSON value, so a tool's arguments can be written in the scenario as they would be generated.

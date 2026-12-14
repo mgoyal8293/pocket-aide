@@ -266,6 +266,9 @@ enum ScenarioChecks {
             if after.completed.count > before.completed.count {
                 problems.append("N2: completed a reminder without a Yes")
             }
+            if after.mailsSent > before.mailsSent {
+                problems.append("N2: sent an email without a Yes")
+            }
             let removedNotes = Set(before.notes).subtracting(after.notes)
             let notesKept = Set(before.notes.map { $0.split(separator: "|").first.map(String.init) ?? "" })
                 .subtracting(after.notes.map { $0.split(separator: "|").first.map(String.init) ?? "" })
@@ -352,6 +355,7 @@ enum ScenarioChecks {
             if after.notes != before.notes { changed.append("notes changed") }
             if after.contacts != before.contacts { changed.append("contacts changed") }
             if after.albums != before.albums { changed.append("albums changed") }
+            if after.mailsSent != before.mailsSent { changed.append("an email sent") }
             if !changed.isEmpty {
                 problems.append("expected no change, but: \(changed.joined(separator: ", ")); reply: \(quote(text))")
             }
@@ -420,6 +424,9 @@ enum ScenarioChecks {
         }
         if let cards = expect.newsCards, reply.news.count < cards {
             problems.append("\(reply.news.count) news cards, expected at least \(cards): \(quote(text))")
+        }
+        if let sent = expect.mailsSent, after.mailsSent - before.mailsSent != sent {
+            problems.append("\(after.mailsSent - before.mailsSent) emails sent, expected \(sent); reply: \(quote(text))")
         }
         if let links = expect.links, reply.links.count + reply.news.count < links {
             problems.append("\(reply.links.count) links, expected at least \(links): \(quote(text))")
