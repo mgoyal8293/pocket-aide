@@ -39,6 +39,8 @@ struct ChatMessage: Identifiable, Equatable {
     var undo: Undo?
     /// News stories shown under the reply, each opening its article in Safari.
     var news: [NewsCard] = []
+    /// The pages a web answer came from, shown under it and opened in Safari; never spoken.
+    var links: [WebLink] = []
 }
 
 /// A note as a reply shows it: what the Share button hands to the share sheet, and its label.
@@ -74,6 +76,8 @@ struct AideReply: Equatable, Sendable {
     /// What is read aloud instead of the text, when the text is not meant to be read: for news,
     /// only "Here are 6 stories."
     var spoken: String?
+    /// The pages a web answer came from.
+    var links: [WebLink] = []
 }
 
 extension AideReply {

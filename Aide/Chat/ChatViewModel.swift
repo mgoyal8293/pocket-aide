@@ -172,8 +172,10 @@ final class ChatViewModel {
             actions: reply.actions,
             sharedNotes: reply.sharedNotes,
             undo: reply.undoNote.map { ChatMessage.Undo(noteID: $0) },
-            news: reply.news
+            news: reply.news,
+            links: reply.links
         ))
+        // News speaks only its count; a web answer speaks its one or two lines, never its links.
         speakIfOn(reply.spoken ?? reply.text)
         refreshLowStock()
         if reply.asksNotificationPermission {
