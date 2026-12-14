@@ -30,6 +30,12 @@ final class ChatViewModel {
     /// A message to open in WhatsApp or the composer once the chat screen is in front: set when a
     /// reply that shows it has been added, so he sees the words before anything opens.
     private(set) var pendingSend: MessageSend?
+    /// Stops the request now running: the spinner's Cancel.
+    @ObservationIgnored private var cancelHandle: CancelHandle?
+
+    static let requestCancelled = "Cancelled. If that was already making a change, its reply will show here when it finishes."
+    static let requestTookTooLong = "That took too long, so I stopped waiting. If it was already making a change, its reply will show here when it finishes."
+    static let finishedLate = "This finished after you stopped waiting:"
 
     init(session: AideSession? = nil, preferences: Preferences? = nil, speaker: (any ReplySpeaking)? = nil,
          inbox: (any ChatInbox)? = nil) {
@@ -102,8 +108,54 @@ final class ChatViewModel {
         messages.append(ChatMessage(role: .owner, text: choice.title))
         isResponding = true
         defer { isResponding = false }
-        let reply = await session.choose(choice)
+        let session = self.session
+        guard let reply = await waitFor({ await session.choose(choice) }, late: { [weak self] in self?.showLateReply($0) }) else { return }
         await show(reply)
+    }
+
+    // MARK: Waiting
+
+    /// The spinner's Cancel: the request stops being waited for at once, and the screen is usable.
+    func cancelWaiting() {
+        cancelHandle?.cancel()
+    }
+
+    /// Runs one request's work under the chat's last limit and Cancel. Nil when it was stopped;
+    /// the reply saying so is added here. The work's own waits have shorter limits that answer
+    /// first and say exactly what did not finish; this one catches anything without one.
+    private func waitFor<T: Sendable>(_ work: @escaping @MainActor @Sendable () async -> T,
+                                      late: @escaping @MainActor @Sendable (T) -> Void) async -> T? {
+        let handle = CancelHandle()
+        cancelHandle = handle
+        defer {
+            if cancelHandle === handle { cancelHandle = nil }
+        }
+        do {
+            return try await Wait.run(within: session.dependencies.waits.request, cancel: handle, late: { outcome in
+                guard case .success(let value) = outcome else { return }
+                Task { @MainActor in late(value) }
+            }) {
+                await work()
+            }
+        } catch {
+            let text = (error as? WaitError) == .timedOut ? Self.requestTookTooLong : Self.requestCancelled
+            messages.append(ChatMessage(role: .aide, text: text))
+            speakIfOn(text)
+            return nil
+        }
+    }
+
+    /// A reply that arrived after the owner stopped waiting for it, shown so he knows what happened.
+    private func showLateReply(_ reply: AideReply) {
+        guard reply.text != AideSession.modelStopped else { return }
+        messages.append(ChatMessage(role: .notice, text: Self.finishedLate))
+        Task { await show(reply) }
+    }
+
+    private func showLateText(_ text: String) {
+        guard text != AideSession.modelStopped else { return }
+        messages.append(ChatMessage(role: .notice, text: Self.finishedLate))
+        messages.append(ChatMessage(role: .aide, text: text))
     }
 
     /// Reads which medicines are at their refill lead, for the line at the top. It works whether
@@ -120,7 +172,8 @@ final class ChatViewModel {
         messages.append(ChatMessage(role: .owner, text: action.title))
         isResponding = true
         defer { isResponding = false }
-        let reply = await session.tap(action)
+        let session = self.session
+        guard let reply = await waitFor({ await session.tap(action) }, late: { [weak self] in self?.showLateReply($0) }) else { return }
         await show(reply)
     }
 
@@ -214,7 +267,9 @@ final class ChatViewModel {
         messages[index].photoUndo?.used = true
         isResponding = true
         defer { isResponding = false }
-        let text = await session.undoPhotos(undo.token)
+        let session = self.session
+        let token = undo.token
+        guard let text = await waitFor({ await session.undoPhotos(token) }, late: { [weak self] in self?.showLateText($0) }) else { return }
         messages.append(ChatMessage(role: .aide, text: text))
         speakIfOn(text)
     }
@@ -278,7 +333,10 @@ final class ChatViewModel {
 
         isResponding = true
         defer { isResponding = false }
-        let reply = await session.reply(to: text)
+        let session = self.session
+        guard let reply = await waitFor({ await session.reply(to: text) }, late: { [weak self] in self?.showLateReply($0) }) else {
+            return
+        }
         if reply.startedFresh {
             // Earlier replies can no longer be answered, and the owner sees where the new
             // conversation begins: just above the message that began it.
@@ -351,20 +409,39 @@ final class ChatViewModel {
         messages[index].confirmation?.state = yes ? .confirmed : .cancelled
         isResponding = true
         defer { isResponding = false }
-        // A photo add or move: its reply shows the photos and Undo.
-        if yes, let sorted = await session.confirmPhotos(confirmation.changeID) {
+        let session = self.session
+        let changeID = confirmation.changeID
+        let answered = await waitFor({ () async -> Answered in
+            // A photo add or move: its reply shows the photos and Undo.
+            if yes, let sorted = await session.confirmPhotos(changeID) {
+                return .reply(sorted)
+            }
+            if yes {
+                return .text(await session.confirm(changeID))
+            }
+            return .text(session.cancel(changeID))
+        }, late: { [weak self] answered in
+            switch answered {
+            case .reply(let reply): self?.showLateReply(reply)
+            case .text(let text): self?.showLateText(text)
+            }
+        })
+        switch answered {
+        case .reply(let sorted)?:
             await show(sorted)
+        case .text(let text)?:
+            messages.append(ChatMessage(role: .aide, text: text))
+            speakIfOn(text)
+            refreshLowStock()
+        case nil:
             return
         }
-        let text: String
-        if yes {
-            text = await session.confirm(confirmation.changeID)
-        } else {
-            text = session.cancel(confirmation.changeID)
-        }
-        messages.append(ChatMessage(role: .aide, text: text))
-        speakIfOn(text)
-        refreshLowStock()
+    }
+
+    /// What Yes or Cancel came back with.
+    private enum Answered: Sendable {
+        case reply(AideReply)
+        case text(String)
     }
 
     private func speakIfOn(_ reply: String) {

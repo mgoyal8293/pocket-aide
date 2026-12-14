@@ -37,6 +37,8 @@ enum ReminderAccess: Equatable, Sendable {
     case granted
     case denied
     case restricted
+    /// iOS did not answer the permission question in time; nothing was done.
+    case unanswered
 }
 
 /// Where reminders are written and read. The app uses EventKit; tests use a fake.

@@ -28,6 +28,25 @@ struct PhotoDesk {
                 state.setPrompt(nil)
                 return PhotoOutput(text: "Cancelled. Nothing was saved to Photos.")
             }
+            // "Save this with the info": reading what is in a picture is not something Friday
+            // does yet. Said with an album ("save it to Receipts with the info"), the picture is
+            // saved there and the reply says the rest cannot be done; said without one, the
+            // question stays open. Before this, the whole sentence was taken for an album name.
+            if PhotoWords.asksToRead(text) {
+                if let title = PhotoWords.albumAnswer(text) {
+                    var output = await planSave(pictures, to: title)
+                    output.text += " " + Self.cannotReadYet
+                    return output
+                }
+                let question = Self.whichAlbum(pictures)
+                return PhotoOutput(text: Self.cannotReadYet + " " + question, spoken: Self.cannotReadYetSpoken,
+                                   strip: PhotoStrip(pictures: pictures))
+            }
+            // "Save it", "yes": a save with no album named asks again rather than guessing one.
+            if PhotoWords.isSaveWithoutAlbum(text) {
+                let question = Self.whichAlbum(pictures)
+                return PhotoOutput(text: question, spoken: question, strip: PhotoStrip(pictures: pictures))
+            }
             // A request for another area ("remind me to call mom") is not an album name.
             let domains = ToolRouter.domains(for: text)
             let otherArea = domains.count == 1 && !domains.contains(.photos)
@@ -37,13 +56,29 @@ struct PhotoDesk {
             // Not an answer: the question is dropped and the message read as a new request.
             state.setPrompt(nil)
         }
-        guard let command = command(text) else { return nil }
+        guard let command = command(text) else {
+            // "Read the text in this screenshot": answered at once, not sent to a model that
+            // cannot see pictures.
+            if Self.asksToReadAPicture(text) {
+                return PhotoOutput(text: Self.cannotReadYet + " " + Self.whatICanDo, spoken: Self.cannotReadYetSpoken)
+            }
+            return nil
+        }
         return await perform(command)
+    }
+
+    static let whatICanDo = "I can save pictures to an album: tap the photo button, pick them, and say which album."
+
+    /// A message that names a picture and asks for what is in it.
+    static func asksToReadAPicture(_ text: String) -> Bool {
+        PhotoWords.asksToRead(text) && PhotoWords.mightBePhotos(text, hasSelection: false)
+            && !text.lowercased().contains("album") && !ToolRouter.namesOtherArea(text)
+            && ToolRouter.domains(for: text) == [.photos]
     }
 
     /// Whether `direct` answers this in code, so it works while the model is unavailable.
     func answersInCode(_ text: String) -> Bool {
-        state.prompt != nil || command(text) != nil
+        state.prompt != nil || command(text) != nil || Self.asksToReadAPicture(text)
     }
 
     private func command(_ text: String) -> PhotoCommand? {
@@ -114,6 +149,14 @@ struct PhotoDesk {
             let token = state.offerUndo(PhotoUndo(kind: .madeAlbum(albumID: id, title: title)))
             let text = "Made a new album, \(title). It's empty; say \"put the photos from yesterday in \(title)\" to fill it."
             return PhotoOutput(text: text, spoken: "Made a new album, \(title).", undo: token)
+        } catch let error where WaitError.isStop(error) {
+            // Read back: the album is there or it is not.
+            if let made = Self.album(named: title, in: (try? store.albums()) ?? []) {
+                let text = "Making the album took a long time, but Photos shows it finished: \(made.title) is there."
+                return PhotoOutput(text: text, spoken: text)
+            }
+            let text = "Making the album \(title) took too long - nothing was made. Photos didn't answer, so I stopped waiting."
+            return PhotoOutput(text: text, spoken: "Making the album took too long - nothing was made.")
         } catch {
             return PhotoOutput(text: "I couldn't make the album \(title) (\(error.localizedDescription)). Nothing was changed.")
         }
@@ -234,7 +277,8 @@ struct PhotoDesk {
             removeFrom: isMove ? pick.sourceAlbumID : nil,
             remove: isMove ? pick.ids : [])
         let pending = PendingPhotoChange(id: UUID(), change: change, pick: pick, targetTitle: targetTitle,
-                                         createsAlbum: target == nil, isMove: isMove, newlyAdded: newly, pictures: [])
+                                         createsAlbum: target == nil, isMove: isMove, newlyAdded: newly, pictures: [],
+                                         targetCountBefore: target?.count)
         state.offer(pending)
 
         let what = Self.describe(pickWithoutSource: pick)
@@ -271,10 +315,19 @@ struct PhotoDesk {
             return PhotoOutput(text: "I couldn't read those pictures. Try picking them again.")
         }
         state.setPrompt(.album(pictures))
-        let these = pictures.count == 1 ? "this picture" : "these \(pictures.count) pictures"
-        let question = "Which album should I save \(these) to? Say its name, or a new one."
+        let question = Self.whichAlbum(pictures)
         return PhotoOutput(text: question, spoken: question, strip: PhotoStrip(pictures: pictures))
     }
+
+    static func whichAlbum(_ pictures: [DroppedPicture]) -> String {
+        let these = pictures.count == 1 ? "this picture" : "these \(pictures.count) pictures"
+        return "Which album should I save \(these) to? Say its name, or a new one."
+    }
+
+    /// Reading the text or details in a picture is a later piece of work; until then Friday says so
+    /// at once instead of trying.
+    static let cannotReadYet = "I can't read what's in a picture yet - its text, numbers or details - so nothing was read from it."
+    static let cannotReadYetSpoken = "I can't read what's in a picture yet."
 
     private func planSave(_ pictures: [DroppedPicture], to title: String) async -> PhotoOutput {
         state.setPrompt(nil)
@@ -299,7 +352,8 @@ struct PhotoDesk {
         let change = PhotoChange(createAlbum: target == nil ? title : nil, addTo: target?.id, add: newly, newImages: newImages)
         let pick = PhotoPick(ids: inLibrary, description: these, sourceAlbumID: nil, sourceTitle: nil)
         let pending = PendingPhotoChange(id: UUID(), change: change, pick: pick, targetTitle: targetTitle,
-                                         createsAlbum: target == nil, isMove: false, newlyAdded: newly, pictures: pictures)
+                                         createsAlbum: target == nil, isMove: false, newlyAdded: newly, pictures: pictures,
+                                         targetCountBefore: target?.count)
         state.offer(pending)
         let question = "Save \(these) to \(targetTitle)?"
         var notes: [String] = []
@@ -326,6 +380,8 @@ struct PhotoDesk {
         let result: PhotoChangeResult
         do {
             result = try await store.apply(pending.change)
+        } catch let error where WaitError.isStop(error) {
+            return unanswered(pending, cancelled: (error as? WaitError) != .timedOut)
         } catch {
             let text = "I couldn't change Photos (\(error.localizedDescription)). Nothing was changed."
             return PhotoOutput(text: text, spoken: "I couldn't change Photos. Nothing was changed.")
@@ -361,6 +417,51 @@ struct PhotoDesk {
         return PhotoOutput(text: text, spoken: text, strip: strip, undo: token)
     }
 
+    /// Photos did not answer the change block in time. The library is read back, so the reply says
+    /// whether the change happened or nothing was saved - never "maybe".
+    private func unanswered(_ pending: PendingPhotoChange, cancelled: Bool) -> PhotoOutput {
+        let doing: String
+        if !pending.pictures.isEmpty {
+            doing = pending.pictures.count == 1 ? "Saving the picture" : "Saving the pictures"
+        } else {
+            doing = pending.isMove ? "Moving the photos" : "Adding the photos"
+        }
+        let strip = pending.pictures.isEmpty ? PhotoStrip(assetIDs: pending.pick.ids) : PhotoStrip(pictures: pending.pictures)
+        if landed(pending) {
+            let text = "\(doing) took a long time, but Photos shows it finished: they're in \(pending.targetTitle). Undo isn't offered for this one; you can change it in the Photos app."
+            return PhotoOutput(text: text, spoken: "\(doing) took a long time, but it finished.", strip: strip)
+        }
+        let nothing = pending.pictures.isEmpty ? "nothing was changed" : "nothing was saved"
+        if cancelled {
+            let text = "\(doing) was cancelled - \(nothing)."
+            return PhotoOutput(text: text, spoken: text, strip: strip)
+        }
+        let text = "\(doing) took too long - \(nothing). Photos didn't answer, so I stopped waiting. Please try again."
+        return PhotoOutput(text: text, spoken: "\(doing) took too long - \(nothing).", strip: strip)
+    }
+
+    /// Whether the change is in the library now, read back after a change block that did not
+    /// answer: the album it makes exists, the photos it adds are there, or the album grew.
+    private func landed(_ pending: PendingPhotoChange) -> Bool {
+        guard let albums = try? store.albums() else { return false }
+        let target = pending.createsAlbum
+            ? Self.album(named: pending.targetTitle, in: albums)
+            : albums.first(where: { $0.id == pending.change.addTo })
+        guard let target else { return false }
+        if pending.createsAlbum { return true }
+        if !pending.newlyAdded.isEmpty {
+            let present = (try? store.members(of: target.id, among: pending.newlyAdded)) ?? []
+            return present.count == pending.newlyAdded.count
+        }
+        if !pending.change.newImages.isEmpty, let before = pending.targetCountBefore {
+            return target.count > before
+        }
+        if pending.isMove, let source = pending.change.removeFrom {
+            return ((try? store.members(of: source, among: pending.change.remove)) ?? [""]).isEmpty
+        }
+        return false
+    }
+
     /// The owner tapped Cancel. Nil when the id is not a photo change.
     func cancel(_ id: UUID) -> String? {
         guard state.takePending(id) != nil else { return nil }
@@ -380,6 +481,11 @@ struct PhotoDesk {
                     return "\(title) has photos in it now, so I left it. Removing an album never deletes its photos; you can remove it in the Photos app."
                 }
                 _ = try await store.apply(PhotoChange(deleteAlbum: albumID))
+            } catch let error where WaitError.isStop(error) {
+                let gone = !((try? store.albums()) ?? []).contains(where: { $0.id == albumID })
+                return gone
+                    ? "Undo took a long time, but Photos shows it finished: the album \(title) is gone again."
+                    : "Undo took too long - nothing was changed. \(title) is still there."
             } catch {
                 return "I couldn't undo that (\(error.localizedDescription)). \(title) is still there."
             }
@@ -407,6 +513,14 @@ struct PhotoDesk {
                     return "\(title) is no longer in Photos, so nothing was changed."
                 }
                 _ = try await store.apply(change)
+            } catch let error where WaitError.isStop(error) {
+                // Read back: the photos Friday added are out of the album (or the album is gone).
+                let albums = (try? store.albums()) ?? []
+                let stillThere = albums.contains(where: { $0.id == albumID })
+                    && !((try? store.members(of: albumID, among: added)) ?? []).isEmpty
+                return stillThere
+                    ? "Undo took too long - nothing was changed. The photos are still in \(title)."
+                    : "Undo took a long time, but Photos shows it finished: the photos are out of \(title)."
             } catch {
                 return "I couldn't undo that (\(error.localizedDescription)). Nothing was changed."
             }
@@ -440,6 +554,11 @@ struct PhotoDesk {
         var access = store.access()
         if access == .notDetermined {
             access = await store.requestAccess()
+            if access == .notDetermined {
+                // iOS's question was not answered in time.
+                let text = "The Photos permission question took too long to answer, so nothing was changed. Please try again."
+                return PhotoOutput(text: text, spoken: text)
+            }
         }
         switch access {
         case .full:

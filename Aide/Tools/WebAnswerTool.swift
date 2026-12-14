@@ -44,6 +44,9 @@ struct WebAnswerTool {
     let search: any WebSearching
     var recent: any WebSearching = NoWebSearch()
     let summarizer: any WebSummarizing
+    /// The search is a network wait; the shortening is a model call. Past its limit the search
+    /// says so, and the shortening is skipped and the passage shown as found.
+    var limits: WaitLimits = .standard
 
     /// A passage this short is shown as it is, without asking the model to shorten it.
     static let shortEnough = 160
@@ -56,17 +59,20 @@ struct WebAnswerTool {
         let service = WebQuery.isAboutRecentEvents(question) ? recent : search
         let sources: [WebSource]
         do {
-            sources = try await service.search(query)
+            sources = try await Wait.run(within: limits.other) { try await service.search(query) }
         } catch {
-            return WebAnswer(text: WebAnswer.unreachable, links: [])
+            return WebAnswer(text: WaitError.isStop(error) ? WebAnswer.tookTooLong : WebAnswer.unreachable, links: [])
         }
         guard let pick = WebAnswerPicker.pick(question: question, from: sources) else {
             return WebAnswer(text: WebAnswer.notFound, links: [])
         }
         var text = pick.passage
+        let summarizer = self.summarizer
+        let passage = pick.passage
         if text.count > Self.shortEnough,
-           let summary = await summarizer.summarize(question: question, passage: pick.passage),
-           let checked = SourceCheck.supported(summary, in: pick.passage) {
+           let shortened = try? await Wait.run(within: limits.model, { await summarizer.summarize(question: question, passage: passage) }),
+           let summary = shortened,
+           let checked = SourceCheck.supported(summary, in: passage) {
             text = checked
         }
         return WebAnswer(text: text, links: pick.links)

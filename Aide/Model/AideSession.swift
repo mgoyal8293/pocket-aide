@@ -255,7 +255,12 @@ final class AideSession {
 
     /// Asks iOS for notifications, after the reply explaining why has been shown.
     func requestNotificationPermission() async {
-        await medicines.requestNotificationPermission()
+        let medicines = self.medicines
+        // iOS's question waits on the owner; past the limit the chat stops waiting and his answer
+        // still reaches iOS whenever he gives it.
+        _ = try? await Wait.run(within: dependencies.waits.permission) {
+            await medicines.requestNotificationPermission()
+        }
     }
 
     /// Whether `text` can be answered with the model unavailable: a fast-path command, a
@@ -355,7 +360,8 @@ final class AideSession {
         news.awaitSite(for: nil)
         let tool = WebAnswerTool(search: dependencies.webSearch,
                                  recent: NewsHeadlineSearch(desk: dependencies.newsDesk),
-                                 summarizer: dependencies.webSummarizer)
+                                 summarizer: dependencies.webSummarizer,
+                                 limits: dependencies.waits)
         let answer = await tool.answer(question)
         state.setTopic("a question answered from the web")
         state.recordTurn(owner: message, reply: answer.text)
@@ -431,18 +437,35 @@ final class AideSession {
         photoState.reset()
     }
 
+    /// What the owner sees when the model has not answered within its limit and no tool did
+    /// anything; when a tool did, its own reply is shown instead.
+    static let modelTookTooLong = "The on-device model took too long to answer, so I stopped it. Nothing was changed. Please try again, or say it more simply."
+    /// The request was stopped from the chat while the model was answering.
+    static let modelStopped = "Stopped. Nothing was changed."
+
     private func modelReply(to text: String) async -> String {
         let now = dependencies.now()
-        let session = freshSession(now: now, message: text)
+        let instructions = sessionInstructions(now: now)
+        let tools = ToolRegistry.tools(dependencies, domains: ToolRouter.domains(for: text))
         let prompt = SessionInstructions.prompt(
             text,
             sentAt: now,
             timeZone: dependencies.calendar.timeZone,
             locale: dependencies.locale
         )
+        let model = dependencies.model
         do {
-            let response = try await session.respond(to: prompt)
-            return response.content
+            // The model and every tool it calls share one limit. Past it the session is told to
+            // stop and is not waited for.
+            return try await Wait.run(within: dependencies.waits.model) {
+                try await model.respond(instructions, tools, prompt)
+            }
+        } catch WaitError.timedOut {
+            return Self.modelTookTooLong
+        } catch WaitError.cancelled {
+            return Self.modelStopped
+        } catch is CancellationError {
+            return Self.modelStopped
         } catch let error as LanguageModelSession.ToolCallError {
             return "I couldn't finish that: \(error.underlyingError.localizedDescription)"
         } catch let error as LanguageModelSession.GenerationError {
@@ -461,23 +484,19 @@ final class AideSession {
         }
     }
 
-    /// A new session for this message, its instructions carrying the summary of the thread.
-    private func freshSession(now: Date, message: String) -> LanguageModelSession {
+    /// The instructions for this message's new session, carrying the summary of the thread.
+    private func sessionInstructions(now: Date) -> String {
         let summary = NoteSummary.adding(
             notes.noteJustShown,
             to: ConversationSummary.text(state, now: now, calendar: dependencies.calendar, locale: dependencies.locale,
                                          medicines: medicineState, contacts: contactState,
                                          messages: messageState, photos: photoState),
             locale: dependencies.locale)
-        let instructions = SessionInstructions.text(
+        return SessionInstructions.text(
             now: now,
             timeZone: dependencies.calendar.timeZone,
             locale: dependencies.locale,
             summary: summary
-        )
-        return LanguageModelSession(
-            tools: ToolRegistry.tools(dependencies, domains: ToolRouter.domains(for: message)),
-            instructions: instructions
         )
     }
 }
