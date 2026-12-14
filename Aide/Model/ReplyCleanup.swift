@@ -12,7 +12,7 @@ enum ReplyCleanup {
     static let nothingSaid = "Sorry, I didn't get that. Please say it again."
 
     /// Shown in place of a reply that claims a reminder change no tool made.
-    static let unbackedClaim = "Nothing was created or changed. Please say it again with the reminder's name, for example: delete the call mom one."
+    static let unbackedClaim = "Nothing was created or changed. Please say it again, with the reminder's name and what to do with it."
 
     /// Shown in place of "tap Yes" when nothing is waiting for Yes.
     static let noButtons = "Nothing is waiting for Yes, so nothing was changed. Say which reminder, for example: delete the call mom one."

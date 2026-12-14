@@ -76,6 +76,8 @@ struct MoveReminderTool: Tool {
         case .inPast(let due):
             let shown = "\(DueDateFormat.spelledOut(due, calendar: calendar, locale: locale)) is already in the past, so \"\(item.title)\" was not moved. When should it move to?"
             board.post(shown)
+            let newWhen = SpokenReminder.when(due, now: now(), calendar: calendar, locale: locale)
+            state.noteSpoken("\(SpokenReminder.title(item)): \(newWhen) has already passed, so it was not moved. When should it move to?")
             return ToolReplyText.shown(shown)
         case .unreadable(let message):
             return message

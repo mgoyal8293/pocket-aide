@@ -25,8 +25,10 @@ enum ReminderFollowUp: Equatable, Sendable {
     /// whole.
     private static let object = "(?:this one|that one|the one|this reminder|that reminder|the reminder|it|this|that)"
 
+    /// "Cancel" is not here: it is the word on the card's own button, and "cancel it" while a card
+    /// waits means "don't", never "delete".
     private static let deletePattern =
-        "^(?:delete|remove|cancel|drop|erase|clear|scrap|discard|get rid of) \(object)$"
+        "^(?:delete|remove|drop|erase|scrap|discard|get rid of) \(object)$"
 
     private static let movePattern =
         "^(?:move|reschedule|push|shift|change|postpone|make) \(object)(?: back| forward| out)? (?:to |till |until |for |at |on )?(.+)$"
