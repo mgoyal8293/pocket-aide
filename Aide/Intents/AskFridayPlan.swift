@@ -10,6 +10,9 @@ enum AskFridayPlan {
         /// The reply asks Yes or Cancel: Friday is opened on that question and nothing is done
         /// from the intent.
         case openForConfirm(dialog: String, shown: String)
+        /// The reply opens WhatsApp or the message composer, or asks which contact with buttons:
+        /// Friday is opened, and the chat opens the message once it is in front.
+        case openForMessage(dialog: String, shown: String)
     }
 
     static let askDialog = "What would you like?"
@@ -35,6 +38,8 @@ enum AskFridayPlan {
             return .reply(dialog: spoken, shown: shown)
         case .needsConfirm(let question):
             return .openForConfirm(dialog: question + " " + confirmInApp, shown: question)
+        case .needsApp(let shown, let spoken):
+            return .openForMessage(dialog: spoken, shown: shown)
         case .busy:
             return .reply(dialog: busy, shown: busy)
         }

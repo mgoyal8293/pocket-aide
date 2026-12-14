@@ -7,7 +7,8 @@ import SwiftUI
 /// answers with a spoken dialog and a small snippet, without bringing Friday to the front.
 ///
 /// Friday is opened only when it has to be: a reply that asks Yes or Cancel (a delete, a move,
-/// removing a medicine) opens on that question and nothing is changed from here; a request that
+/// removing a medicine) opens on that question and nothing is changed from here; a message to send
+/// opens Friday, which opens WhatsApp or the message composer with the words filled in; a request that
 /// may touch Reminders before iOS has asked for access runs with Friday open, where iOS can ask;
 /// and if the system cannot ask for the request, Friday opens listening instead.
 struct AskFridayIntent: AppIntent {
@@ -60,6 +61,17 @@ struct AskFridayIntent: AppIntent {
         case .openForConfirm(let dialog, let shown):
             // The question is already in the chat with its Yes and Cancel buttons.
             try? await continueInForeground(nil, alwaysConfirm: false)
+            return .result(dialog: "\(dialog)", view: AskFridaySnippet(request: text, reply: shown))
+        case .openForMessage(let dialog, let shown):
+            // WhatsApp and the message composer open only with Friday in front; the chat opens
+            // the message there. If Friday cannot come forward, nothing opens later by surprise.
+            do {
+                try await continueInForeground(nil, alwaysConfirm: false)
+            } catch {
+                _ = chat.takePendingSend()
+                let line = "Open Friday to send it: the message is in the chat."
+                return .result(dialog: "\(line)", view: AskFridaySnippet(request: text, reply: shown + "\n\n" + line))
+            }
             return .result(dialog: "\(dialog)", view: AskFridaySnippet(request: text, reply: shown))
         }
     }

@@ -87,7 +87,7 @@ over the old one).
     publishes in its own page.
 - **Quick commands.** *"Remind me to X at 6pm"* (also *tomorrow*, *tonight*, *on Friday*),
   *"note: ..."*, *"show today's reminders"*, *"when did I last ..."*, *"export my notes"*, the
-  news commands above and the contact requests below are
+  news commands above and the contact and message requests below are
   read by the app's own code first, which is far quicker than the on-device model; anything the code
   cannot read completely goes to the model as before. These also work while Apple Intelligence is
   unavailable.
@@ -157,12 +157,38 @@ over the old one).
     Friday**. With **Limited Access** (iOS 18 and later), Friday can see only the contacts you
     shared, plus the ones it saves; finding says so, with how many it can see (and their names when
     there are five or fewer), and how to share more.
+- **Send a WhatsApp or a text.** Say *"WhatsApp Rahul I'm running late"* or *"text mom I'll call
+  later"* (also *"message Rahul ..."*, *"send Rahul a WhatsApp saying ..."*, *"send a text to mom:
+  ..."*, *"message Priya on WhatsApp ..."*). Friday finds the contact with the same lookup as
+  *"what's Rahul's number?"*, shows the message in the chat, then opens it for you to tap **send**:
+  - **WhatsApp** opens through WhatsApp's official click-to-chat link,
+    `https://wa.me/<number>?text=<your words>`
+    ([WhatsApp Help Center: how to use click to chat](https://faq.whatsapp.com/5913398998672934)),
+    with the number in international form. A number saved without a country code (no `+` or `00`)
+    takes the code of the iPhone's region (**Settings > General > Language & Region**), its leading
+    0 dropped. If WhatsApp is not installed, Friday says so and opens nothing.
+  - **A text** (*"text"*, *"SMS"*, *"message"*) opens the iPhone's own message composer with the
+    contact and your words filled in; Messages decides SMS or iMessage. If the phone cannot send
+    texts, Friday says so. When the composer closes, the chat says whether it was sent or cancelled.
+  - **Your words are sent exactly as you said them**, without the command: never reworded by the
+    model. When the model reads a wording the code did not, its words are checked in code against
+    your message and nothing opens if they differ.
+  - **Several matches** (*"Which Rahul?"*) or a contact with several numbers (*"Which number for
+    Mom?"*) ask one short question with a button per choice; you can also say *"the second one"* or
+    *"work"*. No match says so and how to save the contact. Without words (*"WhatsApp Priya"*)
+    Friday asks what the message should say.
+  - **Follow-up.** *"Send it to Priya too"* sends the same words to Priya, in the same app (or say
+    *"... on WhatsApp"*).
+  - **Nothing reads your messages** - iOS gives apps no way to - and nothing is sent without your own
+    tap in WhatsApp or the composer. **Open WhatsApp again** / **Open Messages again** under the
+    reply reopens it.
 - **Ask from the Action Button.** Put **Ask Friday** on the iPhone's Action Button (steps below).
   Press it, say what you want, and Friday does it through the same path as the chat and answers in a
   small panel, without opening the app. Anything that needs **Yes** or **Cancel** (deleting or moving
   a reminder, deleting a note, removing a medicine) opens Friday on that question instead, and
-  nothing changes until you tap **Yes**. Every exchange is added to the chat, so it is there when
-  you next open Friday.
+  nothing changes until you tap **Yes**. A WhatsApp or a text opens Friday, which then opens WhatsApp
+  or the message composer with your words filled in (and *"Which Rahul?"* opens Friday on its
+  buttons). Every exchange is added to the chat, so it is there when you next open Friday.
 - **Plain questions** get a plain, short answer. Anything Friday has no tool for yet (mail and so
   on) gets "I can't do that yet" and a list of what it can do.
 - The first time you ask for or about a reminder, iOS asks whether the app may use Reminders. If you say no,
@@ -290,7 +316,8 @@ What to expect:
 - The phone must be unlocked.
 - The answer appears in a small panel and is read out where iOS speaks it; a list is shown with only
   its count read, as in the chat.
-- Friday comes to the front only when it must: a question waiting for **Yes** or **Cancel**; the
+- Friday comes to the front only when it must: a question waiting for **Yes** or **Cancel**; a
+  WhatsApp or a text to open; the
   first reminder request, so iOS can ask for Reminders access; or if iOS could not ask you for the
   request, in which case Friday opens with the mic already listening.
 - If iOS shows a text box instead of listening, tap the mic on the keyboard and speak.
@@ -326,6 +353,7 @@ Code layout:
 | `Aide/Reminders` | Due-date checks and the EventKit reminder store |
 | `Aide/Medicines` | The medicine planner: its arithmetic (`MedicineMaths`), the store on the phone, the conversation and the refill notifications |
 | `Aide/Contacts` | Contacts: the store over the Contacts framework, the reader for "save Rahul ...", the check that every field is in the owner's words, finding, Undo, the system contact card for Edit, and `ContactLookup` - find contacts by name with their numbers, for features that reach someone |
+| `Aide/Messages` | Sending a WhatsApp or a text: the reader for "WhatsApp Rahul ..." and "text mom ...", the wa.me link and the international number for it, the several-matches question, and the system message composer |
 | `AideTests` | Unit tests (nothing in them needs the model or the network); `AideTests/Feeds` holds the sample RSS, Atom and HTML pages the news tests read |
 
 To add a capability: add a tool file under `Aide/Tools` and one line in `ToolRegistry.swift`.

@@ -27,6 +27,9 @@ final class ChatViewModel {
     @ObservationIgnored private var askedFromOutside = false
     /// The Action Button asked for Friday to open listening: the mic starts once the screen is up.
     private(set) var listenRequested = false
+    /// A message to open in WhatsApp or the composer once the chat screen is in front: set when a
+    /// reply that shows it has been added, so he sees the words before anything opens.
+    private(set) var pendingSend: MessageSend?
 
     init(session: AideSession? = nil, preferences: Preferences? = nil, speaker: (any ReplySpeaking)? = nil,
          inbox: (any ChatInbox)? = nil) {
@@ -69,6 +72,38 @@ final class ChatViewModel {
         guard listenRequested else { return false }
         listenRequested = false
         return true
+    }
+
+    /// The message waiting to be opened; it is used up.
+    func takePendingSend() -> MessageSend? {
+        defer { pendingSend = nil }
+        return pendingSend
+    }
+
+    /// The owner tapped "Open WhatsApp again" or "Open Messages again" under a reply.
+    func reopen(_ send: MessageSend) {
+        guard !isResponding else { return }
+        pendingSend = send
+    }
+
+    /// What became of a message: the composer was closed, or WhatsApp could not be opened.
+    func noteSendOutcome(_ line: String) {
+        messages.append(ChatMessage(role: .notice, text: line))
+    }
+
+    /// The owner tapped "Rahul Verma" or "mobile" under "Which Rahul?".
+    func choose(messageID: UUID, _ choice: MessageChoice) async {
+        guard !isResponding,
+              let index = messages.firstIndex(where: { $0.id == messageID }),
+              messages[index].chosenMessageChoice == nil
+        else { return }
+        speaker.stop()
+        messages[index].chosenMessageChoice = choice.id
+        messages.append(ChatMessage(role: .owner, text: choice.title))
+        isResponding = true
+        defer { isResponding = false }
+        let reply = await session.choose(choice)
+        await show(reply)
     }
 
     /// Reads which medicines are at their refill lead, for the line at the top. It works whether
@@ -237,8 +272,13 @@ final class ChatViewModel {
             spoken: reply.spoken,
             links: reply.links,
             contacts: reply.contacts,
-            contactUndo: reply.undoContact.map { ContactUndoButton(token: $0) }
+            contactUndo: reply.undoContact.map { ContactUndoButton(token: $0) },
+            messageChoices: reply.messageChoices,
+            messageSend: reply.messageSend
         ))
+        if let send = reply.messageSend {
+            pendingSend = send
+        }
         // News speaks only its count; a web answer speaks its one or two lines, never its links.
         speakIfOn(reply.spoken ?? reply.text)
         refreshLowStock()
@@ -261,6 +301,7 @@ final class ChatViewModel {
         speaker.stop()
         session.startOver()
         messages = []
+        pendingSend = nil
     }
 
     /// The owner tapped Yes or Cancel on a reply asking before a delete or move.

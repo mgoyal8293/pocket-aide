@@ -13,6 +13,8 @@ struct ChatView: View {
     @State private var selfTest: SelfTestRunner?
     @State private var choosingExportFolder = false
     @State private var editingContact: ContactEditTarget?
+    /// The message composer, open with a recipient and his words filled in.
+    @State private var composing: MessageSend?
 
     private static let typingID = "typing"
 
@@ -81,6 +83,13 @@ struct ChatView: View {
                 ContactEditor(contactID: target.id) { editingContact = nil }
                     .ignoresSafeArea()
             }
+            .sheet(item: $composing) { send in
+                MessageComposer(send: send) { outcome in
+                    composing = nil
+                    model.noteSendOutcome(outcome.line(to: send.name))
+                }
+                .ignoresSafeArea()
+            }
             .fileImporter(isPresented: $choosingExportFolder, allowedContentTypes: [.folder]) { result in
                 if case .success(let url) = result {
                     model.chooseExportFolder(url)
@@ -96,12 +105,37 @@ struct ChatView: View {
             if phase == .active {
                 model.becameActive()
                 listenIfAsked()
+                openPendingSend()
             } else if speech.isListening {
                 speech.stop()
             }
         }
         .onChange(of: model.listenRequested) {
             listenIfAsked()
+        }
+        .onChange(of: model.pendingSend) {
+            openPendingSend()
+        }
+    }
+
+    /// A reply showed a message to send: a moment after it is on screen, WhatsApp or the message
+    /// composer opens with his words filled in. From the Action Button this waits until Friday
+    /// is in front. Nothing is sent until he taps send there.
+    private func openPendingSend() {
+        guard scenePhase == .active, model.pendingSend != nil, composing == nil,
+              let send = model.takePendingSend()
+        else { return }
+        Task {
+            try? await Task.sleep(for: .milliseconds(900))
+            switch send.channel {
+            case .whatsApp:
+                guard let link = send.link else { return }
+                if !(await MessageOpener.open(link)) {
+                    model.noteSendOutcome("WhatsApp couldn't be opened, so nothing was sent to \(send.name).")
+                }
+            case .messages:
+                composing = send
+            }
         }
     }
 
@@ -147,6 +181,10 @@ struct ChatView: View {
                             model.undoContact(messageID: message.id)
                         }, onEditContact: { id in
                             editingContact = ContactEditTarget(id: id)
+                        }, onChoose: { choice in
+                            Task { await model.choose(messageID: message.id, choice) }
+                        }, onReopen: { send in
+                            model.reopen(send)
                         })
                         .id(message.id)
                     }
@@ -397,6 +435,8 @@ private struct MessageRow: View {
     let onUndo: () -> Void
     let onUndoContact: () -> Void
     let onEditContact: (String) -> Void
+    let onChoose: (MessageChoice) -> Void
+    let onReopen: (MessageSend) -> Void
 
     var body: some View {
         switch message.role {
@@ -429,6 +469,23 @@ private struct MessageRow: View {
                 if !message.contacts.isEmpty || message.contactUndo != nil {
                     ContactCards(cards: message.contacts, undo: message.contactUndo, enabled: canAnswer,
                                  onUndo: onUndoContact, onEdit: onEditContact)
+                }
+                if !message.messageChoices.isEmpty {
+                    MessageChoiceButtons(choices: message.messageChoices, chosen: message.chosenMessageChoice,
+                                         enabled: canAnswer, onChoose: onChoose)
+                }
+                if let send = message.messageSend {
+                    Button {
+                        onReopen(send)
+                    } label: {
+                        Label("Open \(send.channel.appName) again",
+                              systemImage: send.channel == .whatsApp ? "arrow.up.right.square" : "message.fill")
+                            .font(.footnote.weight(.medium))
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(!canAnswer)
+                    .padding(.leading, 4)
+                    .accessibilityHint("Opens \(send.channel.appName) to \(send.name) with the message filled in")
                 }
             }
         case .notice:
@@ -636,6 +693,35 @@ private struct ContactCards: View {
         let stored = ContactNumber.stored(number)
         guard !ContactNumber.digits(stored).isEmpty else { return nil }
         return URL(string: scheme + stored)
+    }
+}
+
+/// Under "Which Rahul?": a button per contact or number. Once one is tapped, the rest give way to
+/// what was chosen.
+private struct MessageChoiceButtons: View {
+    let choices: [MessageChoice]
+    let chosen: UUID?
+    let enabled: Bool
+    let onChoose: (MessageChoice) -> Void
+
+    var body: some View {
+        if let chosen, let picked = choices.first(where: { $0.id == chosen }) {
+            Text("You chose \(picked.title)")
+                .font(.footnote)
+                .foregroundStyle(Theme.textSecondary)
+                .padding(.leading, 4)
+        } else {
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(choices) { choice in
+                    Button(choice.title) { onChoose(choice) }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .lineLimit(1)
+                }
+            }
+            .disabled(!enabled)
+            .padding(.leading, 4)
+        }
     }
 }
 

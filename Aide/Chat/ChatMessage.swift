@@ -47,6 +47,11 @@ struct ChatMessage: Identifiable, Equatable {
     var contacts: [ContactCard] = []
     /// Undo under a reply that saved a contact or added a detail to one.
     var contactUndo: ContactUndoButton?
+    /// "Which Rahul?": a button per contact or number, and the one tapped.
+    var messageChoices: [MessageChoice] = []
+    var chosenMessageChoice: UUID?
+    /// The message this reply opens in WhatsApp or Messages, with a button to open it again.
+    var messageSend: MessageSend?
 }
 
 /// Undo under a contact reply: the change it reverses, and whether it was used.
@@ -94,9 +99,18 @@ struct AideReply: Equatable, Sendable {
     var contacts: [ContactCard] = []
     /// The contact change the reply's Undo reverses.
     var undoContact: UUID?
+    /// "Which Rahul?": the choices to tap.
+    var messageChoices: [MessageChoice] = []
+    /// The message to open in WhatsApp or Messages once the reply is shown.
+    var messageSend: MessageSend?
 }
 
 extension AideReply {
+    init(_ output: MessageOutput, startedFresh: Bool) {
+        self.init(text: output.text, startedFresh: startedFresh, spoken: output.spoken,
+                  messageChoices: output.choices, messageSend: output.send)
+    }
+
     init(_ output: ContactOutput, startedFresh: Bool) {
         self.init(text: output.text, startedFresh: startedFresh, spoken: output.spoken,
                   contacts: output.cards, undoContact: output.undo)

@@ -60,6 +60,8 @@ enum SessionInstructions {
 
         \(contactsRule)
 
+        \(messagesRule)
+
         \(neverClaimRule)
 
         When the owner just asks a general question or chats, answer it plainly and briefly without \
@@ -90,6 +92,16 @@ enum SessionInstructions {
         the name empty. The owner sees a contact tool's reply exactly as written, so reply only with: OK.
         """
 
+    /// How a request to send a message goes to its tool. The words are the owner's, copied
+    /// exactly; code checks them and opens nothing otherwise.
+    static let messagesRule = """
+        Messages: to send a WhatsApp or a text to a contact, call sendMessage with the name, the \
+        app, and the words to send copied exactly from the owner's message, never reworded. For \
+        "send it to Priya too" leave the words empty. Friday only opens WhatsApp or Messages with \
+        the words filled in; the owner taps send. The owner sees the tool's reply exactly as \
+        written, so reply only with: OK.
+        """
+
     /// When to use the notes tools. Notes answer questions about the past from what was saved.
     static let notesRule = """
         When the owner asks to keep a fact ("note: ...", "remember that ..."), call saveNote once \
@@ -107,7 +119,7 @@ enum SessionInstructions {
         """
 
     /// What Aide can do today, named when it is asked for something it cannot do yet.
-    static let capabilities = "create a reminder; list your reminders for today, tomorrow, a date, overdue ones, or the next few days; delete or move a reminder once you tap Yes; save notes and answer questions from them, such as when you last bought oil; keep your medicines: list them, refill, update quantity, change dosage, add and remove; save a contact to your Contacts and find one by name, company or note; show the latest news, or news about a topic; and answer a quick factual question from the web - say \"search the web for\" and what you want to know"
+    static let capabilities = "create a reminder; list your reminders for today, tomorrow, a date, overdue ones, or the next few days; delete or move a reminder once you tap Yes; save notes and answer questions from them, such as when you last bought oil; keep your medicines: list them, refill, update quantity, change dosage, add and remove; save a contact to your Contacts and find one by name, company or note; open WhatsApp or Messages to a contact with your words filled in, for you to tap send; show the latest news, or news about a topic; and answer a quick factual question from the web - say \"search the web for\" and what you want to know"
 
     /// The rule that stops the model answering from nothing.
     static let neverClaimRule = """

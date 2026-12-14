@@ -41,6 +41,10 @@ enum ToolRegistry {
         var contactStore: any ContactStore = MemoryContactStore()
         /// The contact last talked about, the question waiting for an answer, and Undo.
         var contactState = ContactConversationState()
+        /// The question waiting about a message, and the message last opened.
+        var messageState = MessageConversationState()
+        /// Whether WhatsApp is installed and texts can be sent. Both yes by default, for tests.
+        var messageApps: any MessageApps = EveryMessageApp()
 
         static func live() -> Dependencies {
             let notes = FileNoteStore.live()
@@ -56,8 +60,15 @@ enum ToolRegistry {
                 newsDesk: NewsDesk.live(locale: .autoupdatingCurrent),
                 webSearch: CombinedWebSearch(),
                 webSummarizer: OnDeviceWebSummarizer(),
-                contactStore: SystemContactStore()
+                contactStore: SystemContactStore(),
+                messageApps: SystemMessageApps()
             )
+        }
+
+        /// WhatsApp and text messages to a contact, found with the contacts lookup.
+        var messages: MessageDesk {
+            MessageDesk(store: contactStore, contactState: contactState, state: messageState,
+                        apps: messageApps, region: InternationalNumber.region(of: locale))
         }
 
         var noteBook: NoteBook {
@@ -87,6 +98,9 @@ enum ToolRegistry {
         }
         if domains.contains(.contacts) {
             tools += contactTools(dependencies)
+        }
+        if domains.contains(.messages) {
+            tools.append(SendMessageTool(desk: dependencies.messages, board: dependencies.replyBoard))
         }
         return tools
     }
