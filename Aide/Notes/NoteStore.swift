@@ -5,6 +5,9 @@ protocol NoteStore: Sendable {
     /// Every note, oldest saved first.
     func all() throws -> [Note]
     func add(_ note: Note) throws
+    /// Replaces the note with the same id. Returns false when there was none.
+    @discardableResult
+    func update(_ note: Note) throws -> Bool
     /// Removes the note with this id. Returns false when there was none.
     @discardableResult
     func delete(id: UUID) throws -> Bool
@@ -45,6 +48,16 @@ final class FileNoteStore: NoteStore, @unchecked Sendable {
         var notes = try load()
         notes.append(note)
         try write(notes)
+    }
+
+    @discardableResult
+    func update(_ note: Note) throws -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        var notes = try load()
+        guard let index = notes.firstIndex(where: { $0.id == note.id }) else { return false }
+        notes[index] = note
+        try write(notes)
+        return true
     }
 
     @discardableResult
@@ -113,6 +126,14 @@ final class MemoryNoteStore: NoteStore, @unchecked Sendable {
     func add(_ note: Note) throws {
         lock.lock(); defer { lock.unlock() }
         notes.append(note)
+    }
+
+    @discardableResult
+    func update(_ note: Note) throws -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        guard let index = notes.firstIndex(where: { $0.id == note.id }) else { return false }
+        notes[index] = note
+        return true
     }
 
     @discardableResult

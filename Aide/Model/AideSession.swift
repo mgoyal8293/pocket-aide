@@ -33,6 +33,7 @@ final class AideSession {
     private var messages: MessageDesk { dependencies.messages }
     private var photoState: PhotoConversationState { dependencies.photoState }
     private var photos: PhotoDesk { dependencies.photos }
+    private var pictureNotes: PictureNoteDesk { dependencies.pictureNotes }
 
     /// The reply shown to the owner. When a tool built its reply in code (a reminder listing, or a
     /// delete or move waiting for Yes), that text is shown as it is and the model's own words are
@@ -87,6 +88,44 @@ final class AideSession {
             state.setTopic("messages")
             state.recordTurn(owner: message, reply: sent.text)
             return AideReply(sent, startedFresh: startedFresh)
+        }
+        // Pictures sent with no words, then "save it" or an album name; or pictures waiting for an
+        // album, then words that ask for a note ("save this with the info").
+        if !isFastCommand, case .noteOrAlbum(let pictures) = photoState.prompt {
+            photoState.setPrompt(nil)
+            if PhotoWords.isCancel(message) {
+                state.recordTurn(owner: message, reply: Self.picturesCancelled)
+                return AideReply(text: Self.picturesCancelled, startedFresh: startedFresh)
+            }
+            let albumNamed = PictureNoteWords.namesAlbum(message)
+                || (!PictureNoteWords.wantsNote(message) && !PhotoWords.isSaveWithoutAlbum(message)
+                    && PhotoWords.looksLikeAName(message) && PhotoWords.albumAnswer(message) != nil)
+            if albumNamed {
+                photoState.setPrompt(.album(pictures))
+            } else if PhotoWords.isSaveWithoutAlbum(message) || PictureNoteWords.wantsNote(message) {
+                return await savePictureNote(pictures, words: message, startedFresh: startedFresh)
+            }
+        }
+        if !isFastCommand, case .album(let pictures) = photoState.prompt,
+           PictureNoteWords.wantsNote(message), !PictureNoteWords.namesAlbum(message),
+           !PhotoWords.looksLikeAName(message) {
+            photoState.setPrompt(nil)
+            return await savePictureNote(pictures, words: message, startedFresh: startedFresh)
+        }
+        // Notes saved with a picture: the date asked for its reminder, "my Uber coupon",
+        // "coupons expiring this month", "delete my Uber coupon" - all in code.
+        if !isFastCommand, photoState.prompt == nil {
+            notes.beginTurn(message: message)
+            if let direct = await pictureNotes.direct(message) {
+                _ = notes.takeTurn()
+                medicineState.setPrompt(nil)
+                contactState.setPrompt(nil)
+                messageState.setPrompt(nil)
+                photoState.moveOn()
+                state.setTopic("notes")
+                state.recordTurn(owner: message, reply: direct.text)
+                return AideReply(direct, startedFresh: startedFresh)
+            }
         }
         // Photos picked, sorted into albums or listed ("move the last 5 screenshots to Receipts",
         // "show my albums", "add those to Family too") are handled in code; an add or move waits
@@ -198,8 +237,127 @@ final class AideSession {
             messageChoices: messageShown?.choices ?? [],
             messageSend: messageShown?.send,
             photos: photoShown?.strip,
-            undoPhotos: photoShown?.undo
+            undoPhotos: photoShown?.undo,
+            pictureNotes: noteTurn.shown.filter { $0.picture != nil }.map { pictureNotes.card($0) }
         )
+    }
+
+    static let picturesCancelled = "Cancelled. Nothing was saved."
+
+    /// Pictures sent from the message box, with his words. Words that name an album
+    /// ("save it to Receipts") save them there after Yes, as before; any other words save one
+    /// note with the pictures, what was read from them and - when asked - a reminder. With no
+    /// words Friday asks which of the two he wants.
+    func reply(to text: String, pictures: [DroppedPicture]) async -> AideReply {
+        guard !pictures.isEmpty else { return await reply(to: text) }
+        let words = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let startedFresh = state.noteMessage(at: dependencies.now())
+        if startedFresh {
+            medicineState.reset()
+            notes.reset()
+            news.reset()
+            contactState.reset()
+            messageState.reset()
+            photoState.reset()
+        }
+        medicineState.setPrompt(nil)
+        contactState.setPrompt(nil)
+        messageState.setPrompt(nil)
+        let given = "(gave \(pictures.count) picture\(pictures.count == 1 ? "" : "s"))"
+        if words.isEmpty {
+            notes.moveOn()
+            let question = PictureNoteWords.noteOrAlbum(pictures.count)
+            photoState.setPrompt(.noteOrAlbum(pictures))
+            state.setTopic("photos")
+            state.recordTurn(owner: given, reply: question)
+            return AideReply(text: question, startedFresh: startedFresh, spoken: question)
+        }
+        if PictureNoteWords.namesAlbum(words) {
+            notes.moveOn()
+            photoState.setPrompt(.album(pictures))
+            if let output = await photos.direct(words) {
+                state.setTopic("photos")
+                state.recordTurn(owner: "\(given) \(words)", reply: output.text)
+                return AideReply(output, startedFresh: startedFresh)
+            }
+            photoState.setPrompt(nil)
+        }
+        return await savePictureNote(pictures, words: words, startedFresh: startedFresh)
+    }
+
+    /// One note from the pictures and his words.
+    private func savePictureNote(_ pictures: [DroppedPicture], words: String, startedFresh: Bool) async -> AideReply {
+        notes.beginTurn(message: words)
+        photoState.moveOn()
+        let output = await pictureNotes.save(pictures, words: words)
+        _ = notes.takeTurn()
+        state.setTopic("notes")
+        let given = "(gave \(pictures.count) picture\(pictures.count == 1 ? "" : "s"))"
+        state.recordTurn(owner: words.isEmpty ? given : "\(given) \(words)", reply: output.text)
+        return AideReply(output, startedFresh: startedFresh)
+    }
+
+    /// Yes on deleting a note saved with a picture: the note and its picture go, and when it had a
+    /// reminder, the reply asks - with its own Yes and Cancel - whether to delete that too. Nil
+    /// when the id is not a picture note's delete.
+    func confirmNote(_ id: UUID) async -> AideReply? {
+        guard let pending = notes.pending, pending.id == id, pending.note.picture != nil,
+              let result = ToolRegistry.noteChanges(dependencies).confirmDelete(id)
+        else { return nil }
+        state.noteTap(at: dependencies.now())
+        var text = result.text
+        var confirmation: UUID?
+        if let linked = result.deleted?.picture?.reminder {
+            let store = dependencies.reminderStore
+            let access = await store.requestAccess()
+            let item = access == .granted ? ((try? await store.reminder(id: linked.id)) ?? nil) : nil
+            if let item, !item.isCompleted {
+                _ = state.takeOffered()
+                let change = PendingReminderChange(reminder: item, kind: .delete)
+                if state.offer(change) {
+                    _ = state.takeOffered()
+                    confirmation = change.id
+                    let due = ReminderChangeReply.dueLine(item.due, calendar: dependencies.calendar, locale: dependencies.locale)
+                    text += "\n\nIt had a reminder, \"\(item.title)\", due \(due). Delete that reminder too?"
+                }
+            } else if access == .granted {
+                text += " Its reminder is no longer in Reminders."
+            } else {
+                text += " Its reminder, \"\(linked.title)\", is still in Reminders; delete it there if you no longer want it."
+            }
+        }
+        notes.moveOn()
+        state.recordTurn(owner: "(tapped Yes)", reply: text)
+        return AideReply(text: text, confirmation: confirmation, startedFresh: false)
+    }
+
+    /// Whether Undo under this saved note also has a reminder to take back.
+    func noteHasReminder(_ id: UUID) -> Bool {
+        ((try? dependencies.noteStore.all()) ?? []).first { $0.id == id }?.picture?.reminder != nil
+    }
+
+    /// Undo under a note saved with a picture: the note, its picture and the reminder made with it
+    /// all go, by their ids.
+    func undoPictureNote(_ id: UUID) async -> String {
+        state.noteTap(at: dependencies.now())
+        let result = ToolRegistry.noteChanges(dependencies).undoNote(id)
+        var text = result.text
+        if let linked = result.removed?.picture?.reminder {
+            do {
+                try await dependencies.reminderStore.delete(id: linked.id)
+                text += " Its reminder, \"\(linked.title)\", is deleted too."
+            } catch {
+                text += " Its reminder, \"\(linked.title)\", couldn't be deleted (\(error.localizedDescription)); delete it in Reminders if you no longer want it."
+            }
+        }
+        notes.moveOn()
+        state.recordTurn(owner: "(tapped Undo)", reply: text)
+        return text
+    }
+
+    /// A picture kept with a note, for its card.
+    func notePicture(_ name: String) -> Data? {
+        dependencies.noteImages.data(name)
     }
 
     /// Pictures the owner gave in the chat through the photo picker: Friday asks which album
@@ -273,7 +431,8 @@ final class AideSession {
             return true
         }
         guard let command = FastPath.parse(text, now: dependencies.now(), calendar: dependencies.calendar) else {
-            return messages.answersInCode(text) || photos.answersInCode(text) || contacts.answersInCode(text) || medicines.answersInCode(text) || webQuestion(in: text) != nil
+            return messages.answersInCode(text) || pictureNotes.answersInCode(text) || photos.answersInCode(text)
+                || contacts.answersInCode(text) || medicines.answersInCode(text) || webQuestion(in: text) != nil
         }
         if command == .whenWasThat {
             return notes.noteJustShown != nil

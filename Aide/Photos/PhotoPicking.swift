@@ -20,6 +20,12 @@ enum PhotoPicking {
         return pictures
     }
 
+    /// A picture pasted from the clipboard: it has no library identifier, so its data is kept.
+    static func picture(from image: UIImage) -> DroppedPicture? {
+        guard let data = image.pngData() ?? image.jpegData(compressionQuality: 0.9) else { return nil }
+        return DroppedPicture(assetID: nil, data: data, thumbnail: thumbnail(data))
+    }
+
     private static func thumbnail(_ data: Data?) -> Data? {
         guard let data, let image = UIImage(data: data) else { return nil }
         let longest = max(image.size.width, image.size.height, 1)

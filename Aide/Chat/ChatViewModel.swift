@@ -8,6 +8,9 @@ import Observation
 final class ChatViewModel {
     var messages: [ChatMessage] = []
     var draft = ""
+    /// Pictures picked or pasted into the message box. They wait there, each with an x to take it
+    /// out, and go only when he taps send - together with his words.
+    private(set) var attachments: [DroppedPicture] = []
     private(set) var isResponding = false
     private(set) var availabilityNotice: String?
     /// "Metformin runs out in 8 days": medicines at their refill lead, shown at the top.
@@ -64,7 +67,7 @@ final class ChatViewModel {
         askedFromOutside = true
         defer { askedFromOutside = false }
         draft = text
-        await send()
+        await send(includingPictures: false)
         if draft.isEmpty {
             draft = typed
         }
@@ -188,7 +191,24 @@ final class ChatViewModel {
     }
 
     var canSend: Bool {
-        !isResponding && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        !isResponding && (!draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attachments.isEmpty)
+    }
+
+    /// The most pictures the box holds at once.
+    static let mostAttachments = 10
+
+    /// Pictures picked with the photo button or pasted: they wait in the box. Nothing is sent.
+    func attach(_ pictures: [DroppedPicture]) {
+        let usable = pictures.filter { $0.data != nil || $0.assetID != nil }
+        guard !usable.isEmpty else { return }
+        speaker.stop()
+        let room = max(0, Self.mostAttachments - attachments.count)
+        attachments += usable.prefix(room)
+    }
+
+    /// The x on a picture in the box.
+    func removeAttachment(_ id: UUID) {
+        attachments.removeAll { $0.id == id }
     }
 
     /// Reads the model's availability and sets the one-line notice shown above the chat.
@@ -246,6 +266,20 @@ final class ChatViewModel {
               let undo = messages[index].undo, !undo.used
         else { return }
         messages[index].undo?.used = true
+        // A note saved with a picture may have made a reminder, which Undo deletes too.
+        if session.noteHasReminder(undo.noteID) {
+            isResponding = true
+            let session = self.session
+            let noteID = undo.noteID
+            Task { [self] in
+                let text = await self.waitFor({ await session.undoPictureNote(noteID) }, late: { [weak self] in self?.showLateText($0) })
+                self.isResponding = false
+                guard let text else { return }
+                self.messages.append(ChatMessage(role: .aide, text: text))
+                self.speakIfOn(text)
+            }
+            return
+        }
         let text = session.undoNote(undo.noteID)
         messages.append(ChatMessage(role: .aide, text: text))
         speakIfOn(text)
@@ -291,6 +325,11 @@ final class ChatViewModel {
         speakIfOn(reply.spoken ?? reply.text)
     }
 
+    /// A picture kept with a note, for its card.
+    func notePicture(_ name: String) -> Data? {
+        session.notePicture(name)
+    }
+
     /// A thumbnail for the strip under a message: the picture's own small copy, or one read from
     /// the photo library.
     func thumbnail(_ thumb: PhotoThumb) async -> Data? {
@@ -322,10 +361,29 @@ final class ChatViewModel {
     }
 
     func send() async {
+        await send(includingPictures: true)
+    }
+
+    /// Sends what is in the box. A request from the Action Button leaves pictures in the box alone.
+    private func send(includingPictures: Bool) async {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, !isResponding else { return }
+        let pictures = includingPictures ? attachments : []
+        guard !text.isEmpty || !pictures.isEmpty, !isResponding else { return }
         speaker.stop()
         draft = ""
+        if !pictures.isEmpty {
+            attachments = []
+            let label = pictures.count == 1 ? "1 picture" : "\(pictures.count) pictures"
+            messages.append(ChatMessage(role: .owner, text: text.isEmpty ? label : text, photos: PhotoStrip(pictures: pictures)))
+            // Read on the phone and saved in code: answered with the model unavailable too.
+            isResponding = true
+            defer { isResponding = false }
+            let session = self.session
+            guard let reply = await waitFor({ await session.reply(to: text, pictures: pictures) },
+                                            late: { [weak self] in self?.showLateReply($0) }) else { return }
+            await show(reply)
+            return
+        }
         messages.append(ChatMessage(role: .owner, text: text))
 
         refreshAvailability()
@@ -373,7 +431,8 @@ final class ChatViewModel {
             messageChoices: reply.messageChoices,
             messageSend: reply.messageSend,
             photos: reply.photos,
-            photoUndo: reply.undoPhotos.map { PhotoUndoButton(token: $0) }
+            photoUndo: reply.undoPhotos.map { PhotoUndoButton(token: $0) },
+            pictureNotes: reply.pictureNotes
         ))
         if let send = reply.messageSend {
             pendingSend = send
@@ -423,6 +482,10 @@ final class ChatViewModel {
             // A photo add or move: its reply shows the photos and Undo.
             if yes, let sorted = await session.confirmPhotos(changeID) {
                 return .reply(sorted)
+            }
+            // A note saved with a picture: its reply may ask about the reminder, with Yes and Cancel.
+            if yes, let deleted = await session.confirmNote(changeID) {
+                return .reply(deleted)
             }
             if yes {
                 return .text(await session.confirm(changeID))

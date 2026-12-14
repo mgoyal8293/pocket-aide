@@ -9,7 +9,6 @@ import UniformTypeIdentifiers
 struct ChatView: View {
     @Bindable var model: ChatViewModel
     @Environment(\.scenePhase) private var scenePhase
-    @FocusState private var fieldFocused: Bool
     @State private var speech = SpeechInput()
     /// What was typed before the mic was tapped; heard words follow it in the box.
     @State private var typedBeforeListening = ""
@@ -199,6 +198,8 @@ struct ChatView: View {
                             Task { await model.undoPhotos(messageID: message.id) }
                         }, loadThumbnail: { thumb in
                             await model.thumbnail(thumb)
+                        }, loadNotePicture: { name in
+                            model.notePicture(name)
                         })
                         .id(message.id)
                     }
@@ -254,29 +255,29 @@ struct ChatView: View {
     }
 
     private var messageBox: some View {
-        HStack(alignment: .bottom, spacing: 2) {
-            photoButton
-            TextField(
-                "Message",
-                text: $model.draft,
-                prompt: Text(speech.isListening ? "Listening..." : "Message Friday")
-                    .foregroundColor(Theme.textSecondary),
-                axis: .vertical
-            )
-            .font(.system(size: 18))
-            .foregroundStyle(Theme.textPrimary)
-            .lineLimit(1...5)
-            .focused($fieldFocused)
-            .submitLabel(.send)
-            .onSubmit(send)
-            .padding(.leading, 2)
-            .padding(.vertical, 13)
-            .onChange(of: model.draft) { _, text in
-                draftChanged(text)
+        VStack(alignment: .leading, spacing: 0) {
+            if !model.attachments.isEmpty {
+                attachmentStrip
             }
+            HStack(alignment: .bottom, spacing: 2) {
+                photoButton
+                // Long-press Paste takes a picture as well as text; a picture waits in the box.
+                MessageTextView(
+                    text: $model.draft,
+                    placeholder: speech.isListening ? "Listening..." : "Message Friday",
+                    onPasteImages: { images in
+                        guard !model.isResponding else { return }
+                        model.attach(images.compactMap(PhotoPicking.picture(from:)))
+                    }
+                )
+                .padding(.leading, 2)
+                .onChange(of: model.draft) { _, text in
+                    draftChanged(text)
+                }
 
-            micButton
-            sendButton
+                micButton
+                sendButton
+            }
         }
         .padding(.trailing, 4)
         .padding(.vertical, 2)
@@ -288,10 +289,55 @@ struct ChatView: View {
         )
     }
 
-    /// The system photo picker: pictures picked are shown in the chat, and Friday asks which album
-    /// to save them to. Picking needs no Photos permission.
+    /// Pictures waiting in the box, each with an x to take it out. They go when send is tapped.
+    private var attachmentStrip: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(Array(model.attachments.enumerated()), id: \.element.id) { index, picture in
+                    ZStack(alignment: .topTrailing) {
+                        Group {
+                            if let data = picture.thumbnail, let image = UIImage(data: data) {
+                                Image(uiImage: image)
+                                    .resizable()
+                                    .scaledToFill()
+                            } else {
+                                Image(systemName: "photo")
+                                    .foregroundStyle(Theme.textSecondary)
+                                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                    .background(Theme.panel)
+                            }
+                        }
+                        .frame(width: 56, height: 56)
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                        .accessibilityLabel("Picture \(index + 1) of \(model.attachments.count), waiting to send")
+
+                        Button {
+                            model.removeAttachment(picture.id)
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.system(size: 20))
+                                .symbolRenderingMode(.palette)
+                                .foregroundStyle(Theme.onAccent, Theme.accentStrong)
+                                .frame(width: 32, height: 32)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .offset(x: 8, y: -8)
+                        .disabled(model.isResponding)
+                        .accessibilityLabel("Remove picture \(index + 1)")
+                    }
+                    .padding(.top, 8)
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.top, 4)
+        }
+    }
+
+    /// The system photo picker: pictures picked wait in the box with his words and go when he taps
+    /// send. Picking needs no Photos permission.
     private var photoButton: some View {
-        PhotosPicker(selection: $pickedPhotos, maxSelectionCount: 10, matching: .images, photoLibrary: .shared()) {
+        PhotosPicker(selection: $pickedPhotos, maxSelectionCount: ChatViewModel.mostAttachments, matching: .images, photoLibrary: .shared()) {
             Image(systemName: "photo.badge.plus")
                 .font(.system(size: 19, weight: .medium))
                 .foregroundStyle(model.isResponding ? Theme.accentDisabled : Theme.accent)
@@ -301,13 +347,14 @@ struct ChatView: View {
         .buttonStyle(.plain)
         .padding(.leading, 4)
         .disabled(model.isResponding || speech.isListening)
-        .accessibilityLabel("Give Friday pictures to save to an album")
+        .accessibilityLabel("Attach pictures")
+        .accessibilityHint("They wait in the message box until you tap send")
         .onChange(of: pickedPhotos) { _, items in
             guard !items.isEmpty else { return }
             pickedPhotos = []
             Task {
                 let pictures = await PhotoPicking.pictures(from: items)
-                model.give(pictures)
+                model.attach(pictures)
             }
         }
     }
@@ -491,6 +538,7 @@ private struct MessageRow: View {
     let onReopen: (MessageSend) -> Void
     let onUndoPhotos: () -> Void
     let loadThumbnail: (PhotoThumb) async -> Data?
+    let loadNotePicture: (String) -> Data?
 
     var body: some View {
         switch message.role {
@@ -516,6 +564,9 @@ private struct MessageRow: View {
                 }
                 if !message.actions.isEmpty {
                     ActionButtons(actions: message.actions, enabled: canAnswer, onAction: onAction)
+                }
+                if !message.pictureNotes.isEmpty {
+                    PictureNoteCards(cards: message.pictureNotes, load: loadNotePicture)
                 }
                 if !message.sharedNotes.isEmpty || message.undo != nil {
                     NoteButtons(notes: message.sharedNotes, undo: message.undo, enabled: canAnswer, onUndo: onUndo)
@@ -913,4 +964,112 @@ private struct NoteButtons: View {
         }
         .padding(.leading, 4)
     }
+}
+
+/// Notes saved with a picture, under a reply: the picture (tap to see it whole), the description,
+/// the code with a Copy button, and the date, amount and reminder.
+private struct PictureNoteCards: View {
+    let cards: [PictureNoteCard]
+    let load: (String) -> Data?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(cards) { card in
+                PictureNoteCardView(card: card, load: load)
+            }
+        }
+        .padding(.trailing, 24)
+    }
+}
+
+private struct PictureNoteCardView: View {
+    let card: PictureNoteCard
+    let load: (String) -> Data?
+    @State private var copied = false
+    @State private var viewing: ViewedPicture?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if !card.images.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(card.images, id: \.self) { name in
+                            if let data = load(name), let image = UIImage(data: data) {
+                                Button {
+                                    viewing = ViewedPicture(image: image)
+                                } label: {
+                                    Image(uiImage: image)
+                                        .resizable()
+                                        .scaledToFit()
+                                        .frame(maxHeight: 160)
+                                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("Picture of \(card.title)")
+                                .accessibilityHint("Shows it full size")
+                            } else {
+                                Label("Picture not found", systemImage: "photo")
+                                    .font(.caption)
+                                    .foregroundStyle(Theme.textSecondary)
+                            }
+                        }
+                    }
+                }
+            }
+            Text(card.title)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Theme.textPrimary)
+                .textSelection(.enabled)
+            if let code = card.code {
+                HStack(spacing: 8) {
+                    Text("Code")
+                        .font(.caption)
+                        .foregroundStyle(Theme.textSecondary)
+                    Text(code)
+                        .font(.body.monospaced().weight(.semibold))
+                        .foregroundStyle(Theme.textPrimary)
+                        .textSelection(.enabled)
+                    Button {
+                        UIPasteboard.general.string = code
+                        copied = true
+                    } label: {
+                        Label(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc")
+                            .font(.footnote.weight(.medium))
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityLabel(copied ? "Code copied" : "Copy code \(code)")
+                }
+            }
+            ForEach(card.lines, id: \.self) { line in
+                Text(line)
+                    .font(.footnote)
+                    .foregroundStyle(Theme.textSecondary)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .background(Theme.panel, in: RoundedRectangle(cornerRadius: 14))
+        .sheet(item: $viewing) { picture in
+            NavigationStack {
+                Image(uiImage: picture.image)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Theme.background)
+                    .accessibilityLabel("Picture of \(card.title)")
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Done") { viewing = nil }
+                        }
+                    }
+            }
+        }
+    }
+}
+
+/// A picture opened full size from its card.
+private struct ViewedPicture: Identifiable {
+    let id = UUID()
+    let image: UIImage
 }

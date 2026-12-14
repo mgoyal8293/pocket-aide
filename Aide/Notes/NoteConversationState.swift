@@ -25,8 +25,21 @@ final class NoteConversationState: @unchecked Sendable {
     private var _offeredThisTurn: PendingNoteDelete?
     /// Whether the last reply showed a note, so "that" can still mean it.
     private var _lastReplyShowedNote = false
+    private var _dateQuestion: PictureDateQuestion?
 
     init() {}
+
+    /// "When does it expire?" asked about a picture note saved with a reminder request but no
+    /// date: his next message is read as the answer.
+    var dateQuestion: PictureDateQuestion? {
+        lock.lock(); defer { lock.unlock() }
+        return _dateQuestion
+    }
+
+    func setDateQuestion(_ question: PictureDateQuestion?) {
+        lock.lock(); defer { lock.unlock() }
+        _dateQuestion = question
+    }
 
     /// The note "when was that?" means: the note last shown, but only while the reply just
     /// before showed it. Once the conversation has moved on - to a reminder, say - nil, and the
@@ -129,14 +142,33 @@ final class NoteConversationState: @unchecked Sendable {
         _pending = nil
         _offeredThisTurn = nil
         _lastReplyShowedNote = false
+        _dateQuestion = nil
     }
+}
+
+/// The one short question asked when a reminder was wanted for a picture note but no date was
+/// found in the picture or his words.
+struct PictureDateQuestion: Equatable, Sendable {
+    let noteID: UUID
+    let ask: ReminderAsk
 }
 
 /// The note last shown, as a line in the running summary each new session is given, so "when
 /// was that?" or "delete it" after a note answer is understood.
 enum NoteSummary {
     static func line(_ note: Note, locale: Locale) -> String {
-        "The note last shown (\"that\"): dated \(NoteDateText.label(note.when, locale: locale)) - \"\(ConversationSummary.short(note.text, ConversationSummary.turnLength))\"."
+        if let picture = note.picture {
+            let facts = PictureNoteFacts.checked(picture.facts, picture: picture.recognisedText, words: picture.words,
+                                                 savedDay: note.savedDay, dayFirst: PictureNoteFacts.readsDayFirst(locale))
+            var parts = ["a note saved with a picture, \"\(ConversationSummary.short(note.text, ConversationSummary.titleLength))\""]
+            if let code = facts.code { parts.append("code \(code.text)") }
+            if let date = facts.date {
+                parts.append("\(date.kind.label.lowercased()) \(NoteDateText.label(NoteSpan(day: date.day), locale: locale))")
+            }
+            if picture.reminder != nil { parts.append("with a reminder") }
+            return "The note last shown (\"that\"): " + parts.joined(separator: ", ") + "."
+        }
+        return "The note last shown (\"that\"): dated \(NoteDateText.label(note.when, locale: locale)) - \"\(ConversationSummary.short(note.text, ConversationSummary.turnLength))\"."
     }
 
     /// `summary` with the note-last-shown line added, or the line alone under the summary's heading.

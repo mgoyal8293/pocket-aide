@@ -89,7 +89,7 @@ struct NoteBook {
         } catch {
             return .failed(error.localizedDescription)
         }
-        var matching = query.isEmpty ? notes : notes.filter { NoteMatcher.matches(query: query, noteText: $0.text) }
+        var matching = query.isEmpty ? notes : notes.filter { NoteMatcher.matches(query: query, noteText: $0.searchableText) }
         matching.sort(by: Self.newestFirst)
         let named = query.joined(separator: " ")
 
@@ -105,7 +105,7 @@ struct NoteBook {
     func matching(_ subject: String) throws -> [Note] {
         let query = NoteMatcher.queryWords(subject)
         guard !query.isEmpty else { return [] }
-        return try store.all().filter { NoteMatcher.matches(query: query, noteText: $0.text) }.sorted(by: Self.newestFirst)
+        return try store.all().filter { NoteMatcher.matches(query: query, noteText: $0.searchableText) }.sorted(by: Self.newestFirst)
     }
 
     /// Newest first by the day it is about, then by when it was saved.
@@ -267,7 +267,14 @@ enum NoteReply {
     // MARK: Deleting
 
     static func confirmDelete(_ note: Note, book: NoteBook) -> String {
-        "Delete this note?\n\(NoteDateText.label(note.when, locale: book.locale)) - \"\(note.text)\""
+        guard let picture = note.picture else {
+            return "Delete this note?\n\(NoteDateText.label(note.when, locale: book.locale)) - \"\(note.text)\""
+        }
+        var lines = ["Delete this note and its picture?\n\(NoteDateText.label(note.when, locale: book.locale)) - \"\(note.text)\""]
+        if let reminder = picture.reminder {
+            lines.append("It has a reminder, \"\(reminder.title)\". After Yes I'll ask whether to delete that too.")
+        }
+        return lines.joined(separator: "\n")
     }
 
     static func deleteNoMatch(_ subject: String) -> String {
@@ -287,7 +294,8 @@ enum NoteReply {
     static let oneAtATime = "I can delete one note at a time. Tap Yes or Cancel on the first, then ask again."
 
     static func deleted(_ note: Note, book: NoteBook) -> String {
-        "Deleted the note dated \(NoteDateText.label(note.when, locale: book.locale)): \"\(note.text)\"."
+        let picture = note.picture == nil ? "" : " Its picture is gone too."
+        return "Deleted the note dated \(NoteDateText.label(note.when, locale: book.locale)): \"\(note.text)\".\(picture)"
     }
 
     static let alreadyGone = "That note is no longer saved, so nothing was changed."

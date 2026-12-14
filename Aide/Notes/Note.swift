@@ -143,13 +143,31 @@ struct Note: Codable, Identifiable, Hashable, Sendable {
     let savedDay: NoteDay
     /// The day or days his words named ("on the 3rd", "last month"), or nil when they named none.
     let about: NoteSpan?
+    /// Set on a note saved from a picture: the picture, what was read from it and the reminder
+    /// made for it. Nil on a plain note, and on every note saved before pictures could be kept.
+    let picture: PictureNoteDetails?
 
-    init(id: UUID = UUID(), text: String, savedAt: Date, savedDay: NoteDay, about: NoteSpan?) {
+    init(id: UUID = UUID(), text: String, savedAt: Date, savedDay: NoteDay, about: NoteSpan?,
+         picture: PictureNoteDetails? = nil) {
         self.id = id
         self.text = text
         self.savedAt = savedAt
         self.savedDay = savedDay
         self.about = about
+        self.picture = picture
+    }
+
+    /// The same note with its picture details replaced: a reminder added after the date was asked.
+    func with(picture: PictureNoteDetails?) -> Note {
+        Note(id: id, text: text, savedAt: savedAt, savedDay: savedDay, about: about, picture: picture)
+    }
+
+    /// Every word a question can find the note by: its text and, for a picture note, his words,
+    /// the kind of item, the code and the text read from the picture.
+    var searchableText: String {
+        guard let picture else { return text }
+        return [text, picture.words, picture.kind ?? "", picture.code ?? "", picture.recognisedText]
+            .joined(separator: "\n")
     }
 
     /// What the note is dated: the day his words named, or else the day he saved it.

@@ -90,19 +90,22 @@ final class ImageSaveHangTests: XCTestCase {
 
     /// The regression test. Before the fix, "save this with the info" was taken for an album name
     /// ("Save this picture to save this with the info?"), and Yes then waited on the change block
-    /// with no limit, so a block that never answered left the chat on its spinner for good.
+    /// with no limit, so a block that never answered left the chat on its spinner for good. Now
+    /// that pictures are read on the phone, "with the info" saves a note at once, with no Photos
+    /// change to wait on.
     func testSavingAPictureWithTheInfoEndsWithAPlainAnswer() async throws {
         let base = Self.library()
         let aide = session(TimedPhotoStore(base: StuckPhotoStore(base), limits: quickWaits))
         _ = aide.receive([picture])
 
         let info = await aide.reply(to: "save this with the info")
-        XCTAssertTrue(info.text.hasPrefix(PhotoDesk.cannotReadYet), info.text)
-        XCTAssertTrue(info.text.hasSuffix("Which album should I save this picture to? Say its name, or a new one."), info.text)
+        XCTAssertTrue(info.text.hasPrefix("Saved as a note with the picture"), info.text)
         XCTAssertFalse(info.text.contains("save this with the info?"), "Not taken for an album name")
         XCTAssertNil(info.confirmation)
+        XCTAssertNotNil(info.undoNote)
         XCTAssertTrue(base.changeBlocks.isEmpty)
 
+        _ = aide.receive([picture])
         let ask = await aide.reply(to: "Receipts")
         XCTAssertEqual(ask.text, "Save this picture to Receipts? Receipts is a new album; Yes makes it.")
         let id = try XCTUnwrap(ask.confirmation)
@@ -184,7 +187,7 @@ final class ImageSaveHangTests: XCTestCase {
         let aide = session(TimedPhotoStore(base: base, limits: quickWaits))
         _ = aide.receive([picture])
         let ask = await aide.reply(to: "save it to Receipts with the info")
-        XCTAssertEqual(ask.text, "Save this picture to Receipts? Receipts is a new album; Yes makes it. " + PhotoDesk.cannotReadYet)
+        XCTAssertEqual(ask.text, "Save this picture to Receipts? Receipts is a new album; Yes makes it. " + PhotoDesk.alsoAsNote)
         XCTAssertNotNil(ask.confirmation)
     }
 
@@ -197,13 +200,13 @@ final class ImageSaveHangTests: XCTestCase {
         XCTAssertEqual(ask.text, "Save this picture to Goa?")
     }
 
-    /// Reading the text in a picture is not something Friday does yet: it says so at once rather
+    /// Asked to read a picture with none attached, Friday says at once how to give it one rather
     /// than sending the request to a model that cannot see pictures.
     func testReadingWhatIsInAPictureIsAnsweredAtOnce() async {
         let aide = session(Self.library())
         XCTAssertTrue(aide.answersWithoutModel("read the text in this screenshot"))
         let reply = await aide.reply(to: "read the text in this screenshot")
-        XCTAssertTrue(reply.text.hasPrefix(PhotoDesk.cannotReadYet), reply.text)
+        XCTAssertEqual(reply.text, PhotoDesk.attachToRead)
     }
 
     func testAPhotosPermissionQuestionThatIsNeverAnsweredTimesOut() async {
