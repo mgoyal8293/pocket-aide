@@ -119,7 +119,9 @@ enum PhotoWords {
         if has("^(?:put|add|save|file|place|drop|move|copy|keep|store)\\b", lower) && !has("\\s(?:to|into|onto|in)\\s", lower) {
             return nil
         }
-        if asksToRead(text) && !has("\\s(?:to|into|onto|in)\\s", lower) {
+        // Asking for what is in the picture names an album only as "save it to Receipts with the
+        // info", taken above; "save the information in this image" names none.
+        if asksToRead(text) {
             return nil
         }
         let stripped = text.replacingOccurrences(of: "^(?:(?:save|put) (?:it|them|these|this) )?(?:to|into|in) ",
