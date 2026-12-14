@@ -40,7 +40,7 @@ struct VoicePicker: View {
                 Section {
                     row(title: "Automatic",
                         detail: automatic.map { "\($0.name), \(Self.qualityAndGender($0))" } ?? "The iPhone's own voice",
-                        selected: preferences.replyVoice == nil || saved == nil,
+                        selected: saved == nil,
                         sampleID: automatic?.id) {
                         preferences.setReplyVoice(nil)
                     }

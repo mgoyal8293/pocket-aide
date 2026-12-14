@@ -34,8 +34,9 @@ final class ChatViewModel {
     init(session: AideSession? = nil, preferences: Preferences? = nil, speaker: (any ReplySpeaking)? = nil,
          inbox: (any ChatInbox)? = nil) {
         self.session = session ?? AideSession()
-        self.preferences = preferences ?? Preferences()
-        self.speaker = speaker ?? ReplySpeaker()
+        let owner = preferences ?? Preferences()
+        self.preferences = owner
+        self.speaker = speaker ?? ReplySpeaker(savedVoice: { owner.replyVoice })
         self.inbox = inbox ?? MemoryChatInbox()
         // Exchanges from the Action Button that iOS ended the app before they were seen.
         messages = self.inbox.lines().map(\.message)

@@ -17,15 +17,15 @@ protocol ReplySpeaking: AnyObject {
 @MainActor
 final class ReplySpeaker: ReplySpeaking {
     private let synthesizer = AVSpeechSynthesizer()
-    private let defaults: UserDefaults
+    /// The voice the owner picked, read from `Preferences` at each reply.
+    private let savedVoice: @MainActor () -> String?
 
-    init(defaults: UserDefaults = .standard) {
-        self.defaults = defaults
+    init(savedVoice: @escaping @MainActor () -> String? = { nil }) {
+        self.savedVoice = savedVoice
     }
 
     func speak(_ text: String, language: String) {
-        let saved = defaults.string(forKey: Preferences.Keys.replyVoice)
-        let chosen = VoiceChoice.voice(from: VoiceOption.installed(), language: language, saved: saved)
+        let chosen = VoiceChoice.voice(from: VoiceOption.installed(), language: language, saved: savedVoice())
         let voice = chosen.flatMap { AVSpeechSynthesisVoice(identifier: $0.id) }
             ?? AVSpeechSynthesisVoice(language: language)
             ?? AVSpeechSynthesisVoice(language: SpeechLocale.fallback)
