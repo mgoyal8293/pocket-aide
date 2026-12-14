@@ -52,10 +52,20 @@ struct ChatMessage: Identifiable, Equatable {
     var chosenMessageChoice: UUID?
     /// The message this reply opens in WhatsApp or Messages, with a button to open it again.
     var messageSend: MessageSend?
+    /// Thumbnails of the photos a reply is about, or of pictures given in the chat, with the count.
+    var photos: PhotoStrip?
+    /// Undo under a reply that added or moved photos.
+    var photoUndo: PhotoUndoButton?
 }
 
 /// Undo under a contact reply: the change it reverses, and whether it was used.
 struct ContactUndoButton: Equatable {
+    let token: UUID
+    var used = false
+}
+
+/// Undo under a photo reply: the add or move it reverses, and whether it was used.
+struct PhotoUndoButton: Equatable {
     let token: UUID
     var used = false
 }
@@ -103,9 +113,18 @@ struct AideReply: Equatable, Sendable {
     var messageChoices: [MessageChoice] = []
     /// The message to open in WhatsApp or Messages once the reply is shown.
     var messageSend: MessageSend?
+    /// The photos the reply shows as a strip of thumbnails.
+    var photos: PhotoStrip?
+    /// The photo change the reply's Undo reverses.
+    var undoPhotos: UUID?
 }
 
 extension AideReply {
+    init(_ output: PhotoOutput, startedFresh: Bool) {
+        self.init(text: output.text, confirmation: output.confirmation, startedFresh: startedFresh,
+                  spoken: output.spoken, photos: output.strip, undoPhotos: output.undo)
+    }
+
     init(_ output: MessageOutput, startedFresh: Bool) {
         self.init(text: output.text, startedFresh: startedFresh, spoken: output.spoken,
                   messageChoices: output.choices, messageSend: output.send)

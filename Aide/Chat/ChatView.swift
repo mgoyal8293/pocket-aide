@@ -1,4 +1,7 @@
+import Photos
+import PhotosUI
 import SwiftUI
+import UIKit
 import UniformTypeIdentifiers
 
 /// The app's single screen. While the chat is empty the message box sits in the middle under a
@@ -13,6 +16,8 @@ struct ChatView: View {
     @State private var selfTest: SelfTestRunner?
     @State private var choosingExportFolder = false
     @State private var editingContact: ContactEditTarget?
+    /// What the photo button's picker returned, read and cleared at once.
+    @State private var pickedPhotos: [PhotosPickerItem] = []
     /// The message composer, open with a recipient and his words filled in.
     @State private var composing: MessageSend?
 
@@ -185,6 +190,10 @@ struct ChatView: View {
                             Task { await model.choose(messageID: message.id, choice) }
                         }, onReopen: { send in
                             model.reopen(send)
+                        }, onUndoPhotos: {
+                            Task { await model.undoPhotos(messageID: message.id) }
+                        }, loadThumbnail: { thumb in
+                            await model.thumbnail(thumb)
                         })
                         .id(message.id)
                     }
@@ -234,6 +243,7 @@ struct ChatView: View {
 
     private var messageBox: some View {
         HStack(alignment: .bottom, spacing: 2) {
+            photoButton
             TextField(
                 "Message",
                 text: $model.draft,
@@ -247,7 +257,7 @@ struct ChatView: View {
             .focused($fieldFocused)
             .submitLabel(.send)
             .onSubmit(send)
-            .padding(.leading, 16)
+            .padding(.leading, 2)
             .padding(.vertical, 13)
             .onChange(of: model.draft) { _, text in
                 draftChanged(text)
@@ -266,8 +276,31 @@ struct ChatView: View {
         )
     }
 
-    private var micButton: some View {
-        Button(action: toggleListening) {
+    /// The system photo picker: pictures picked are shown in the chat, and Friday asks which album
+    /// to save them to. Picking needs no Photos permission.
+    private var photoButton: some View {
+        PhotosPicker(selection: $pickedPhotos, maxSelectionCount: 10, matching: .images, photoLibrary: .shared()) {
+            Image(systemName: "photo.badge.plus")
+                .font(.system(size: 19, weight: .medium))
+                .foregroundStyle(model.isResponding ? Theme.accentDisabled : Theme.accent)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(.leading, 4)
+        .disabled(model.isResponding || speech.isListening)
+        .accessibilityLabel("Give Friday pictures to save to an album")
+        .onChange(of: pickedPhotos) { _, items in
+            guard !items.isEmpty else { return }
+            pickedPhotos = []
+            Task {
+                let pictures = await PhotoPicking.pictures(from: items)
+                model.give(pictures)
+            }
+        }
+    }
+
+    private var micButton: some View {        Button(action: toggleListening) {
             ZStack {
                 if speech.isListening {
                     Circle()
@@ -437,13 +470,21 @@ private struct MessageRow: View {
     let onEditContact: (String) -> Void
     let onChoose: (MessageChoice) -> Void
     let onReopen: (MessageSend) -> Void
+    let onUndoPhotos: () -> Void
+    let loadThumbnail: (PhotoThumb) async -> Data?
 
     var body: some View {
         switch message.role {
         case .owner:
-            HStack {
-                Spacer(minLength: 48)
-                bubble(foreground: Theme.onAccent, background: Theme.accentStrong)
+            VStack(alignment: .trailing, spacing: 6) {
+                HStack {
+                    Spacer(minLength: 48)
+                    bubble(foreground: Theme.onAccent, background: Theme.accentStrong)
+                }
+                if let photos = message.photos {
+                    PhotoSection(strip: photos, undo: nil, enabled: canAnswer, onUndo: {}, load: loadThumbnail)
+                        .padding(.leading, 48)
+                }
             }
         case .aide:
             VStack(alignment: .leading, spacing: 6) {
@@ -469,6 +510,10 @@ private struct MessageRow: View {
                 if !message.contacts.isEmpty || message.contactUndo != nil {
                     ContactCards(cards: message.contacts, undo: message.contactUndo, enabled: canAnswer,
                                  onUndo: onUndoContact, onEdit: onEditContact)
+                }
+                if message.photos != nil || message.photoUndo != nil {
+                    PhotoSection(strip: message.photos, undo: message.photoUndo, enabled: canAnswer,
+                                 onUndo: onUndoPhotos, load: loadThumbnail)
                 }
                 if !message.messageChoices.isEmpty {
                     MessageChoiceButtons(choices: message.messageChoices, chosen: message.chosenMessageChoice,
@@ -725,8 +770,80 @@ private struct MessageChoiceButtons: View {
     }
 }
 
-/// Under a web answer: the pages it came from, each opening in Safari.
-private struct WebLinks: View {
+/// Under a photo reply, or pictures given in the chat: a strip of thumbnails with the count, and
+/// Undo under photos just added or moved.
+private struct PhotoSection: View {
+    let strip: PhotoStrip?
+    let undo: PhotoUndoButton?
+    let enabled: Bool
+    let onUndo: () -> Void
+    let load: (PhotoThumb) async -> Data?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if let strip, !strip.thumbs.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 4) {
+                        ForEach(strip.thumbs) { thumb in
+                            PhotoThumbView(thumb: thumb, load: load)
+                        }
+                    }
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(strip.total == 1 ? "1 photo" : "\(strip.total) photos")
+                if strip.total > strip.thumbs.count {
+                    Text("Showing \(strip.thumbs.count) of \(strip.total)")
+                        .font(.caption)
+                        .foregroundStyle(Theme.textSecondary)
+                }
+            }
+            if let undo {
+                if undo.used {
+                    Text("You chose Undo")
+                        .font(.footnote)
+                        .foregroundStyle(Theme.textSecondary)
+                } else {
+                    Button("Undo", action: onUndo)
+                        .font(.footnote.weight(.medium))
+                        .buttonStyle(.bordered)
+                        .disabled(!enabled)
+                }
+            }
+        }
+        .padding(.leading, 4)
+    }
+}
+
+/// One thumbnail, read when it comes on screen.
+private struct PhotoThumbView: View {
+    let thumb: PhotoThumb
+    let load: (PhotoThumb) async -> Data?
+    @State private var image: UIImage?
+
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 8)
+                .fill(Theme.panel)
+            if let image {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+            } else {
+                Image(systemName: "photo")
+                    .foregroundStyle(Theme.textSecondary)
+            }
+        }
+        .frame(width: 64, height: 64)
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .task(id: thumb.id) {
+            if let data = await load(thumb) {
+                image = UIImage(data: data)
+            }
+        }
+    }
+}
+
+/// Under a web answer: the pages it came from, each opening in Safari.private struct WebLinks: View {
     let links: [WebLink]
 
     var body: some View {

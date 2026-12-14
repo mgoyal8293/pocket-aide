@@ -25,11 +25,13 @@ enum AskFridayPlan {
         return text.isEmpty ? nil : text
     }
 
-    /// Whether Friday must be in front before this request runs: iOS asks for Reminders access
-    /// only with the app open, so until it has been answered once, a request that may touch
-    /// Reminders runs with Friday opened.
-    static func needsAppFirst(_ request: String, remindersUndecided: Bool) -> Bool {
-        remindersUndecided && ToolRouter.domains(for: request).contains(.reminders)
+    /// Whether Friday must be in front before this request runs: iOS asks for Reminders and Photos
+    /// access only with the app open, so until it has been answered once, a request that may
+    /// touch them runs with Friday opened.
+    static func needsAppFirst(_ request: String, remindersUndecided: Bool, photosUndecided: Bool = false) -> Bool {
+        let domains = ToolRouter.domains(for: request)
+        return (remindersUndecided && domains.contains(.reminders))
+            || (photosUndecided && domains.contains(.photos))
     }
 
     static func step(for outcome: AskOutcome) -> Step {

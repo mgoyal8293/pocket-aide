@@ -1,0 +1,475 @@
+import Foundation
+
+/// Everything Friday does with photos, in code: pick photos by date, kind, album or "the last N",
+/// list and make albums, add or move photos into an album after a Yes, save pictures given in the
+/// chat to an album, and Undo. Every reply is built from what Photos returned.
+///
+/// No photo is ever deleted from the library: `PhotoStore` has no way to, and a request to delete
+/// is answered with `refusal`. A move takes photos out of the album they were picked from - only a
+/// user album - and they stay in the library.
+struct PhotoDesk {
+    let store: any PhotoStore
+    let state: PhotoConversationState
+    let calendar: Calendar
+    let now: @Sendable () -> Date
+
+    static let settingsPath = "Settings > Privacy & Security > Photos > Friday"
+    static let refusal = "Deleting photos is not something I do, so nothing was changed. You can delete them yourself in the Photos app."
+    static let whichPhotos = "Which photos? Say, for example, \"the last 5 screenshots\", \"photos from yesterday\" or \"the videos in Goa\"."
+    /// The most albums one reply lists.
+    static let largestList = 20
+
+    // MARK: Handled without the model
+
+    /// A photo request read in code, or the answer to "which album?". Nil sends the message on.
+    func direct(_ text: String) async -> PhotoOutput? {
+        if case .album(let pictures) = state.prompt {
+            if PhotoWords.isCancel(text) {
+                state.setPrompt(nil)
+                return PhotoOutput(text: "Cancelled. Nothing was saved to Photos.")
+            }
+            if let title = PhotoWords.albumAnswer(text) {
+                return await planSave(pictures, to: title)
+            }
+            // Not an answer: the question is dropped and the message read as a new request.
+            state.setPrompt(nil)
+        }
+        guard let command = command(text) else { return nil }
+        return await perform(command)
+    }
+
+    /// Whether `direct` answers this in code, so it works while the model is unavailable.
+    func answersInCode(_ text: String) -> Bool {
+        state.prompt != nil || command(text) != nil
+    }
+
+    private func command(_ text: String) -> PhotoCommand? {
+        let hasSelection = state.selection != nil
+        guard PhotoWords.mightBePhotos(text, hasSelection: hasSelection) else { return nil }
+        // Album titles only when access was already given; never asked for here.
+        let titles = store.access() == .full ? ((try? store.albums()) ?? []).map(\.title) : []
+        return PhotoWords.command(text, today: NoteDay(now(), calendar: calendar), firstWeekday: calendar.firstWeekday,
+                                  albums: titles, hasSelection: hasSelection)
+    }
+
+    /// Carries out a command read in code or filled in by the model's tool.
+    func perform(_ command: PhotoCommand) async -> PhotoOutput {
+        switch command {
+        case .delete:
+            return PhotoOutput(text: Self.refusal, spoken: "Deleting photos is not something I do.")
+        case .listAlbums:
+            return await listAlbums()
+        case .createAlbum(let title):
+            return await makeAlbum(title)
+        case .show(let request):
+            return await show(request)
+        case .add(let request, let target):
+            return await plan(request, to: target, move: false)
+        case .move(let request, let target):
+            return await plan(request, to: target, move: true)
+        }
+    }
+
+    // MARK: Albums
+
+    private func listAlbums() async -> PhotoOutput {
+        if let problem = await accessProblem() { return problem }
+        let albums: [PhotoAlbum]
+        do {
+            albums = try store.albums()
+        } catch {
+            return PhotoOutput(text: Self.unreadable(error))
+        }
+        guard !albums.isEmpty else {
+            let text = "You have no albums of your own yet. Say \"make an album called Goa\" to start one."
+            return PhotoOutput(text: text, spoken: "You have no albums of your own yet.")
+        }
+        let sorted = albums.sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
+        let count = "You have \(albums.count) album\(albums.count == 1 ? "" : "s")"
+        var lines = [count + ":"]
+        for album in sorted.prefix(Self.largestList) {
+            lines.append("• \(album.title) - \(album.count) item\(album.count == 1 ? "" : "s")")
+        }
+        if albums.count > Self.largestList {
+            lines.append("...and \(albums.count - Self.largestList) more.")
+        }
+        return PhotoOutput(text: lines.joined(separator: "\n"), spoken: count + ".")
+    }
+
+    /// An empty album is made at once, with Undo.
+    private func makeAlbum(_ title: String) async -> PhotoOutput {
+        if let problem = await accessProblem() { return problem }
+        do {
+            if let existing = Self.album(named: title, in: try store.albums()) {
+                let text = "You already have an album called \(existing.title), so nothing was made."
+                return PhotoOutput(text: text, spoken: text)
+            }
+            let result = try await store.apply(PhotoChange(createAlbum: title))
+            guard let id = result.albumID else {
+                return PhotoOutput(text: "Photos didn't say whether \(title) was made. Check the Photos app.")
+            }
+            let token = state.offerUndo(PhotoUndo(kind: .madeAlbum(albumID: id, title: title)))
+            let text = "Made a new album, \(title). It's empty; say \"put the photos from yesterday in \(title)\" to fill it."
+            return PhotoOutput(text: text, spoken: "Made a new album, \(title).", undo: token)
+        } catch {
+            return PhotoOutput(text: "I couldn't make the album \(title) (\(error.localizedDescription)). Nothing was changed.")
+        }
+    }
+
+    // MARK: Picking photos
+
+    private func show(_ request: PhotoRequest) async -> PhotoOutput {
+        if let problem = await accessProblem() { return problem }
+        switch pick(request) {
+        case .failure(let reply):
+            return reply.output
+        case .success(let pick):
+            state.setSelection(pick)
+            let text = "Found " + pick.description + "."
+            return PhotoOutput(text: text, spoken: text, strip: PhotoStrip(assetIDs: pick.ids))
+        }
+    }
+
+    private struct Reply: Error {
+        let output: PhotoOutput
+        init(_ text: String) { output = PhotoOutput(text: text, spoken: text) }
+    }
+
+    /// The photos the request means, newest first.
+    private func pick(_ request: PhotoRequest) -> Result<PhotoPick, Reply> {
+        if let future = request.futureWhen {
+            return .failure(Reply("\"\(future)\" is still to come, so there are no photos from then."))
+        }
+        if request.those {
+            guard let selection = state.selection else { return .failure(Reply(Self.whichPhotos)) }
+            return .success(selection)
+        }
+        guard request.isNarrowed else { return .failure(Reply(Self.whichPhotos)) }
+        var source: PhotoAlbum?
+        var query = PhotoQuery(kind: request.kind, limit: request.count)
+        do {
+            if let name = request.album {
+                let albums = try store.albums()
+                guard let album = Self.album(named: name, in: albums) else {
+                    return .failure(Reply(Self.noAlbum(name, albums: albums)))
+                }
+                source = album
+                query.albumID = album.id
+            }
+            if let span = request.span {
+                query.from = span.first.startDate(in: calendar)
+                query.to = span.last.adding(days: 1).startDate(in: calendar)
+            }
+            let found = try store.assets(query)
+            guard !found.isEmpty else {
+                var text = "No " + (request.kind?.noun(2) ?? "photos")
+                if let when = request.when { text += " taken \(when)" }
+                if let source { text += " in \(source.title)" }
+                return .failure(Reply(text + "."))
+            }
+            let description = Self.describe(request, found: found.count, source: source?.title)
+            return .success(PhotoPick(ids: found.map(\.id), description: description,
+                                      sourceAlbumID: source?.id, sourceTitle: source?.title))
+        } catch {
+            return .failure(Reply(Self.unreadable(error)))
+        }
+    }
+
+    /// "the last 5 screenshots taken yesterday in Goa", "12 photos taken in november".
+    static func describe(_ request: PhotoRequest, found: Int, source: String?) -> String {
+        let noun = request.kind?.noun(found) ?? (found == 1 ? "photo" : "photos")
+        var text: String
+        if let count = request.count, count == found {
+            text = count == 1 ? "the last \(noun)" : "the last \(count) \(noun)"
+        } else {
+            text = "\(found) \(noun)"
+        }
+        if let when = request.when { text += " taken \(when)" }
+        if let source { text += " in \(source)" }
+        return text
+    }
+
+    // MARK: Adding and moving
+
+    /// Shows the photos, their count and what will happen, with Yes and Cancel. Nothing changes
+    /// until Yes.
+    func plan(_ request: PhotoRequest, to title: String, move: Bool) async -> PhotoOutput {
+        if let problem = await accessProblem() { return problem }
+        let pick: PhotoPick
+        switch self.pick(request) {
+        case .failure(let reply): return reply.output
+        case .success(let found): pick = found
+        }
+        state.setSelection(pick)
+        let albums: [PhotoAlbum]
+        let already: Set<String>
+        let target: PhotoAlbum?
+        do {
+            albums = try store.albums()
+            target = Self.album(named: title, in: albums)
+            already = try target.map { try store.members(of: $0.id, among: pick.ids) } ?? []
+        } catch {
+            return PhotoOutput(text: Self.unreadable(error))
+        }
+        let targetTitle = target?.title ?? title
+        if let target, target.id == pick.sourceAlbumID {
+            let text = "Those are already in \(target.title), so nothing was changed."
+            return PhotoOutput(text: text, spoken: text, strip: PhotoStrip(assetIDs: pick.ids))
+        }
+        // A move takes them out of the album they were picked from; picked any other way, they
+        // are only added.
+        let isMove = move && pick.sourceAlbumID != nil
+        let newly = pick.ids.filter { !already.contains($0) }
+        if newly.isEmpty && !isMove {
+            let text = pick.ids.count == 1 ? "That one is already in \(targetTitle)." : "All \(pick.ids.count) are already in \(targetTitle)."
+            return PhotoOutput(text: text, spoken: text, strip: PhotoStrip(assetIDs: pick.ids))
+        }
+        let change = PhotoChange(
+            createAlbum: target == nil ? title : nil,
+            addTo: target?.id,
+            add: newly,
+            removeFrom: isMove ? pick.sourceAlbumID : nil,
+            remove: isMove ? pick.ids : [])
+        let pending = PendingPhotoChange(id: UUID(), change: change, pick: pick, targetTitle: targetTitle,
+                                         createsAlbum: target == nil, isMove: isMove, newlyAdded: newly, pictures: [])
+        state.offer(pending)
+
+        let what = Self.describe(pickWithoutSource: pick)
+        var question: String
+        if isMove, let source = pick.sourceTitle {
+            question = "Move \(what) out of \(source) and into \(targetTitle)?"
+        } else {
+            question = "Add \(what) to \(targetTitle)?"
+        }
+        var notes: [String] = []
+        if target == nil {
+            notes.append("\(title) is a new album; Yes makes it.")
+        }
+        if !isMove && newly.count < pick.ids.count {
+            notes.append("\(pick.ids.count - newly.count) of them \(pick.ids.count - newly.count == 1 ? "is" : "are") already there.")
+        }
+        notes.append(isMove ? "They stay in your library; nothing is deleted." : "They stay where they are too; nothing is deleted.")
+        let text = ([question] + notes).joined(separator: " ")
+        return PhotoOutput(text: text, spoken: question, strip: PhotoStrip(assetIDs: pick.ids), confirmation: pending.id)
+    }
+
+    /// The pick's description without "in <album>", for "out of <album>" to say instead.
+    private static func describe(pickWithoutSource pick: PhotoPick) -> String {
+        guard let source = pick.sourceTitle, pick.description.hasSuffix(" in \(source)") else { return pick.description }
+        return String(pick.description.dropLast(" in \(source)".count))
+    }
+
+    // MARK: Pictures given in the chat
+
+    /// Pictures given through the photo picker: asks which album they go to.
+    func received(_ pictures: [DroppedPicture]) -> PhotoOutput {
+        let pictures = pictures.filter { $0.assetID != nil || $0.data != nil }
+        guard !pictures.isEmpty else {
+            return PhotoOutput(text: "I couldn't read those pictures. Try picking them again.")
+        }
+        state.setPrompt(.album(pictures))
+        let these = pictures.count == 1 ? "this picture" : "these \(pictures.count) pictures"
+        let question = "Which album should I save \(these) to? Say its name, or a new one."
+        return PhotoOutput(text: question, spoken: question, strip: PhotoStrip(pictures: pictures))
+    }
+
+    private func planSave(_ pictures: [DroppedPicture], to title: String) async -> PhotoOutput {
+        state.setPrompt(nil)
+        if let problem = await accessProblem() { return problem }
+        let target: PhotoAlbum?
+        let already: Set<String>
+        let inLibrary = pictures.compactMap(\.assetID)
+        do {
+            target = Self.album(named: title, in: try store.albums())
+            already = try target.map { try store.members(of: $0.id, among: inLibrary) } ?? []
+        } catch {
+            return PhotoOutput(text: Self.unreadable(error))
+        }
+        let targetTitle = target?.title ?? title
+        let newly = inLibrary.filter { !already.contains($0) }
+        let newImages = pictures.filter { $0.assetID == nil }.compactMap(\.data)
+        let these = pictures.count == 1 ? "this picture" : "these \(pictures.count) pictures"
+        guard !newly.isEmpty || !newImages.isEmpty else {
+            let text = pictures.count == 1 ? "That picture is already in \(targetTitle)." : "Those pictures are already in \(targetTitle)."
+            return PhotoOutput(text: text, spoken: text, strip: PhotoStrip(pictures: pictures))
+        }
+        let change = PhotoChange(createAlbum: target == nil ? title : nil, addTo: target?.id, add: newly, newImages: newImages)
+        let pick = PhotoPick(ids: inLibrary, description: these, sourceAlbumID: nil, sourceTitle: nil)
+        let pending = PendingPhotoChange(id: UUID(), change: change, pick: pick, targetTitle: targetTitle,
+                                         createsAlbum: target == nil, isMove: false, newlyAdded: newly, pictures: pictures)
+        state.offer(pending)
+        let question = "Save \(these) to \(targetTitle)?"
+        var notes: [String] = []
+        if target == nil {
+            notes.append("\(title) is a new album; Yes makes it.")
+        }
+        if !newImages.isEmpty {
+            let count = newImages.count
+            notes.append(count == pictures.count && count == 1
+                         ? "It will be added to your library too."
+                         : "\(count) of them will be added to your library too.")
+        }
+        let text = ([question] + notes).joined(separator: " ")
+        return PhotoOutput(text: text, spoken: question, strip: PhotoStrip(pictures: pictures), confirmation: pending.id)
+    }
+
+    // MARK: Yes, Cancel and Undo
+
+    /// The owner tapped Yes: the whole change is made in one change block. Nil when the id is
+    /// not a photo change.
+    func confirm(_ id: UUID) async -> PhotoOutput? {
+        guard let pending = state.takePending(id) else { return nil }
+        if let problem = await accessProblem() { return problem }
+        let result: PhotoChangeResult
+        do {
+            result = try await store.apply(pending.change)
+        } catch {
+            let text = "I couldn't change Photos (\(error.localizedDescription)). Nothing was changed."
+            return PhotoOutput(text: text, spoken: "I couldn't change Photos. Nothing was changed.")
+        }
+        let albumID = result.albumID ?? pending.change.addTo ?? ""
+        let added = pending.newlyAdded + result.created
+        let token = state.offerUndo(PhotoUndo(kind: .sorted(
+            albumID: albumID, title: pending.targetTitle, added: added,
+            restoreTo: pending.isMove ? pending.pick.sourceAlbumID : nil,
+            restoreTitle: pending.isMove ? pending.pick.sourceTitle : nil,
+            restore: pending.isMove ? pending.change.remove : [],
+            madeAlbum: pending.createsAlbum, newPhotos: result.created.count)))
+
+        let text: String
+        let strip: PhotoStrip
+        if !pending.pictures.isEmpty {
+            let count = pending.pictures.count
+            text = "Saved \(count == 1 ? "the picture" : "the \(count) pictures") to \(pending.targetTitle)."
+            strip = PhotoStrip(pictures: pending.pictures)
+            state.setSelection(PhotoPick(ids: pending.pick.ids + result.created, description: count == 1 ? "the picture" : "the \(count) pictures",
+                                         sourceAlbumID: nil, sourceTitle: nil))
+        } else if pending.isMove, let source = pending.pick.sourceTitle {
+            text = "Moved \(Self.describe(pickWithoutSource: pending.pick)) to \(pending.targetTitle). They're out of \(source) but still in your library."
+            strip = PhotoStrip(assetIDs: pending.pick.ids)
+            // "Those" are in the new album now.
+            state.setSelection(PhotoPick(ids: pending.pick.ids, description: Self.describe(pickWithoutSource: pending.pick),
+                                         sourceAlbumID: albumID.isEmpty ? nil : albumID, sourceTitle: pending.targetTitle))
+        } else {
+            text = "Added \(pending.pick.description) to \(pending.targetTitle)."
+            strip = PhotoStrip(assetIDs: pending.pick.ids)
+            state.setSelection(pending.pick)
+        }
+        return PhotoOutput(text: text, spoken: text, strip: strip, undo: token)
+    }
+
+    /// The owner tapped Cancel. Nil when the id is not a photo change.
+    func cancel(_ id: UUID) -> String? {
+        guard state.takePending(id) != nil else { return nil }
+        return "Cancelled. Nothing was changed in Photos."
+    }
+
+    /// Undo reverses an add or move Friday made, by its album and photo identifiers, in one change
+    /// block. Photos Friday saved from the chat stay in the library.
+    func undo(_ token: UUID) async -> String {
+        guard let undo = state.takeUndo(token) else { return "That was already undone." }
+        switch undo.kind {
+        case .madeAlbum(let albumID, let title):
+            do {
+                let album = try store.albums().first { $0.id == albumID }
+                guard let album else { return "\(title) is no longer in Photos, so nothing was changed." }
+                guard album.count == 0 else {
+                    return "\(title) has photos in it now, so I left it. Removing an album never deletes its photos; you can remove it in the Photos app."
+                }
+                _ = try await store.apply(PhotoChange(deleteAlbum: albumID))
+            } catch {
+                return "I couldn't undo that (\(error.localizedDescription)). \(title) is still there."
+            }
+            return "Undone: the album \(title) is gone again."
+
+        case .sorted(let albumID, let title, let added, let restoreTo, let restoreTitle, let restore, let madeAlbum, let newPhotos):
+            var change = PhotoChange()
+            var albumGone = false
+            do {
+                // An album Friday made for these photos alone goes again; otherwise the photos it
+                // added are taken out of it.
+                let count = try store.albums().first { $0.id == albumID }?.count
+                if madeAlbum, let count, count <= added.count {
+                    change.deleteAlbum = albumID
+                    albumGone = true
+                } else if count != nil {
+                    change.removeFrom = albumID
+                    change.remove = added
+                }
+                if let restoreTo {
+                    change.addTo = restoreTo
+                    change.add = restore
+                }
+                guard change != PhotoChange() else {
+                    return "\(title) is no longer in Photos, so nothing was changed."
+                }
+                _ = try await store.apply(change)
+            } catch {
+                return "I couldn't undo that (\(error.localizedDescription)). Nothing was changed."
+            }
+            let photosWere = added.count == 1 ? "the photo was" : "the \(added.count) photos were"
+            let photosAre = restore.count == 1 ? "the photo is" : "the \(restore.count) photos are"
+            var text: String
+            switch (albumGone, restoreTitle) {
+            case (true, let restoreTitle?):
+                text = "Undone: \(photosAre) back in \(restoreTitle), and the album \(title) that Friday made is gone again."
+            case (true, nil):
+                text = "Undone: the album \(title) that Friday made is gone again; its photos are still in your library."
+            case (false, let restoreTitle?):
+                text = "Undone: \(photosWere) taken out of \(title) and put back in \(restoreTitle)."
+            case (false, nil):
+                text = "Undone: \(photosWere) taken out of \(title)."
+            }
+            if newPhotos > 0 {
+                text += newPhotos == 1
+                    ? " The picture Friday added to your library stays there - deleting photos is not something I do."
+                    : " The \(newPhotos) pictures Friday added to your library stay there - deleting photos is not something I do."
+            }
+            return text
+        }
+    }
+
+    // MARK: Access
+
+    /// Nil with full access. iOS asks the first time, with the usage description as its one
+    /// sentence why; limited or no access says what Friday can and cannot do, and how to change it.
+    func accessProblem() async -> PhotoOutput? {
+        var access = store.access()
+        if access == .notDetermined {
+            access = await store.requestAccess()
+        }
+        switch access {
+        case .full:
+            return nil
+        case .limited:
+            let text = "Friday has limited access to Photos: it sees only the photos you chose to share and none of your albums, so it can't find photos by date or kind or sort them into albums. Pictures you give it with the photo button still show in the chat. To let it sort, go to \(Self.settingsPath) and choose Full Access."
+            return PhotoOutput(text: text, spoken: "Friday has only limited access to Photos, so it can't sort them into albums.")
+        case .restricted:
+            let text = "Photos access is restricted on this iPhone (by Screen Time or a profile), so Friday can't sort your photos."
+            return PhotoOutput(text: text, spoken: text)
+        case .denied, .notDetermined:
+            let text = "Friday isn't allowed to use Photos. Sorting photos into albums needs full access: go to \(Self.settingsPath) and choose Full Access."
+            return PhotoOutput(text: text, spoken: "Friday isn't allowed to use Photos.")
+        }
+    }
+
+    // MARK: Text
+
+    /// The album with this title, ignoring case.
+    static func album(named name: String, in albums: [PhotoAlbum]) -> PhotoAlbum? {
+        let wanted = name.trimmingCharacters(in: .whitespaces)
+        return albums.first { $0.title.compare(wanted, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame }
+    }
+
+    private static func noAlbum(_ name: String, albums: [PhotoAlbum]) -> String {
+        var text = "You have no album called \(name)."
+        if !albums.isEmpty, albums.count <= 8 {
+            text += " Your albums: " + albums.map(\.title).joined(separator: ", ") + "."
+        }
+        return text
+    }
+
+    private static func unreadable(_ error: Error) -> String {
+        "I couldn't read your photos (\(error.localizedDescription))."
+    }
+}

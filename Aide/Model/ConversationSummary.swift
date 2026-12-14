@@ -21,11 +21,13 @@ enum ConversationSummary {
     static func text(_ state: ReminderConversationState, now: Date, calendar: Calendar, locale: Locale,
                      medicines: MedicineConversationState? = nil,
                      contacts: ContactConversationState? = nil,
-                     messages: MessageConversationState? = nil) -> String? {
+                     messages: MessageConversationState? = nil,
+                     photos: PhotoConversationState? = nil) -> String? {
         let fixed = fixedLines(state, now: now, calendar: calendar, locale: locale)
             + (medicines.map(medicineLines) ?? [])
             + (contacts.map(contactLines) ?? [])
             + (messages.map(messageLines) ?? [])
+            + (photos.map(photoLines) ?? [])
         var turns = state.turns
         guard !fixed.isEmpty || !turns.isEmpty else { return nil }
 
@@ -109,6 +111,12 @@ enum ConversationSummary {
     static func messageLines(_ messages: MessageConversationState) -> [String] {
         guard let last = messages.last else { return [] }
         return ["The message last opened (\"it\" while the topic is messages): \(last.channel.appName) to \(short(last.name, titleLength)): \"\(short(last.text, turnLength))\"."]
+    }
+
+    /// The photos last shown or sorted, so "add those to Family too" is understood.
+    static func photoLines(_ photos: PhotoConversationState) -> [String] {
+        guard let selection = photos.selection else { return [] }
+        return ["The photos last talked about (\"those\", \"them\" while the topic is photos): \(short(selection.description, titleLength))."]
     }
 
     private static func due(_ item: ReminderItem, now: Date, calendar: Calendar, locale: Locale) -> String {
