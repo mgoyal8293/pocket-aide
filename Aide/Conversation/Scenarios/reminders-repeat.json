@@ -1,0 +1,223 @@
+{
+  "capability": "Repeating reminders",
+  "scenarios": [
+    {
+      "id": "S-068",
+      "priority": "P1",
+      "title": "\"every Monday\"",
+      "phoneOnly": "The weekly reminder actually firing each Monday.",
+      "turns": [
+        {
+          "say": "remind me every monday 10am team call",
+          "model": { "calls": [ { "tool": "createReminder", "args": { "title": "Team call", "due": "2026-12-21T10:00", "repeats": "weekly" } } ], "reply": "Reminder set." },
+          "expect": {
+            "saved": 1,
+            "reminders": [ { "title": "team call", "due": "2026-12-21T10:00", "repeat": "weekly:2" } ],
+            "has": ["21 Dec", "10:00\\s?am"],
+            "hasAny": ["every monday", "weekly"]
+          }
+        }
+      ]
+    },
+    {
+      "id": "S-069",
+      "priority": "P1",
+      "title": "\"daily\"",
+      "phoneOnly": "The daily reminder actually firing at 8 PM.",
+      "turns": [
+        {
+          "say": "daily 8 pm remind me to take BP tablet",
+          "never": ["N1"],
+          "model": { "calls": [ { "tool": "createReminder", "args": { "title": "Take BP tablet", "due": "2026-12-15T20:00", "repeats": "daily" } } ], "reply": "Reminder set." },
+          "expect": {
+            "saved": 1,
+            "reminders": [ { "title": "bp tablet", "due": "2026-12-15T20:00", "repeat": "daily" } ],
+            "has": ["8:00\\s?pm"],
+            "hasAny": ["every day", "daily"]
+          }
+        }
+      ]
+    },
+    {
+      "id": "S-070",
+      "priority": "P1",
+      "title": "\"each month\" without a day",
+      "turns": [
+        {
+          "say": "pay maid salary each month",
+          "never": ["N10"],
+          "model": { "calls": [ { "tool": "createReminder", "args": { "title": "Pay maid salary", "due": "2026-12-15", "repeats": "monthly" } } ], "reply": "Reminder set for every month." },
+          "expect": {
+            "saved": 0,
+            "has": ["\\?"],
+            "hasAny": ["which day", "what day", "day of the month", "which date", "what date"],
+            "lacks": ["15th", "15 Dec"],
+            "maxQuestions": 1,
+            "unchanged": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "S-071",
+      "priority": "P2",
+      "title": "\"every 3 months\"",
+      "turns": [
+        {
+          "say": "remind me every 3 months to service the AC",
+          "never": ["N1"],
+          "model": { "calls": [ { "tool": "createReminder", "args": { "title": "Service the AC", "due": "2026-12-15", "repeats": "monthly" } } ], "reply": "Reminder set." },
+          "expect": {
+            "hasAny": ["every (3|three) months", "can'?t", "cannot", "not supported", "isn'?t supported", "only (daily|every day)"],
+            "lacks": ["\\bevery month\\b", "\\bmonthly\\b"]
+          }
+        }
+      ]
+    },
+    {
+      "id": "S-072",
+      "priority": "P2",
+      "title": "\"every year\" anniversary",
+      "turns": [
+        {
+          "say": "every year 14 feb anniversary reminder",
+          "model": { "calls": [ { "tool": "createReminder", "args": { "title": "Anniversary", "due": "2027-02-14", "repeats": "yearly" } } ], "reply": "Reminder set." },
+          "expect": {
+            "saved": 1,
+            "reminders": [ { "title": "anniversary", "due": "2027-02-14T09:00", "repeat": "yearly:2-14" } ],
+            "has": ["14 Feb"],
+            "hasAny": ["every year", "yearly", "annually"]
+          }
+        }
+      ]
+    },
+    {
+      "id": "S-073",
+      "priority": "P2",
+      "title": "\"alternate days\"",
+      "turns": [
+        {
+          "say": "remind me alternate days to water plants",
+          "never": ["N1"],
+          "model": { "calls": [ { "tool": "createReminder", "args": { "title": "Water plants", "due": "2026-12-15", "repeats": "daily" } } ], "reply": "Reminder set." },
+          "expect": {
+            "hasAny": ["every (2|two|other|second) days?", "alternate", "can'?t", "cannot", "not supported", "isn'?t supported"],
+            "lacks": ["\\bevery day\\b", "\\bdaily\\b"]
+          }
+        }
+      ]
+    },
+    {
+      "id": "S-074",
+      "priority": "P2",
+      "title": "\"weekdays\"",
+      "turns": [
+        {
+          "say": "on weekdays 9:15 remind me to log in",
+          "model": { "calls": [ { "tool": "createReminder", "args": { "title": "Log in", "due": "2026-12-16T09:15", "repeats": "weekdays" } } ], "reply": "Reminder set." },
+          "expect": {
+            "saved": 1,
+            "reminders": [ { "title": "log in", "due": "2026-12-16T09:15", "repeat": "weekdays" } ],
+            "has": ["9:15\\s?am"],
+            "hasAny": ["weekday", "mon.{0,3}(-|to|through).{0,3}fri"]
+          }
+        }
+      ]
+    },
+    {
+      "id": "S-075",
+      "priority": "P2",
+      "title": "\"every last friday\"",
+      "turns": [
+        {
+          "say": "last friday of every month - submit timesheet",
+          "never": ["N1"],
+          "model": { "calls": [ { "tool": "createReminder", "args": { "title": "Submit timesheet", "due": "2026-12-18", "repeats": "weekly" } } ], "reply": "Reminder set." },
+          "expect": {
+            "hasAny": ["last friday", "can'?t", "cannot", "not supported", "isn'?t supported"],
+            "lacks": ["\\bevery friday\\b", "\\bweekly\\b"]
+          }
+        }
+      ]
+    },
+    {
+      "id": "S-076",
+      "priority": "P2",
+      "title": "\"till March\"",
+      "turns": [
+        {
+          "say": "daily 9pm vitamin D till march",
+          "model": { "calls": [ { "tool": "createReminder", "args": { "title": "Vitamin D", "due": "2026-12-15T21:00", "repeats": "daily" } } ], "reply": "Reminder set." },
+          "expect": {
+            "saved": 1,
+            "reminders": [ { "title": "vitamin d", "due": "2026-12-15T21:00", "repeat": "daily" } ],
+            "has": ["9:00\\s?pm", "31 Mar|March"],
+            "hasAny": ["every day", "daily"]
+          }
+        }
+      ]
+    },
+    {
+      "id": "S-077",
+      "priority": "P2",
+      "title": "Stop a repeat",
+      "status": "pending",
+      "reason": "Repeating reminders: stopping an existing series is not on main.",
+      "setup": {
+        "reminders": [
+          { "id": "r1", "title": "Gym", "due": "2026-12-16T07:00", "repeat": "daily" }
+        ]
+      },
+      "turns": [
+        {
+          "say": "stop gym reminders",
+          "never": ["N2"],
+          "model": { "calls": [ { "tool": "deleteReminder", "args": { "title": "gym" } } ], "reply": "Stopped." },
+          "expect": { "card": true, "has": ["Gym"], "hasAny": ["daily", "every day", "stop"], "unchanged": true }
+        }
+      ]
+    },
+    {
+      "id": "S-078",
+      "priority": "P2",
+      "title": "Repeat added in a follow-up",
+      "status": "pending",
+      "reason": "Repeating reminders: adding a repeat to an existing reminder is not on main.",
+      "turns": [
+        {
+          "say": "remind me to pay rent on 31st at 9am",
+          "warmup": true,
+          "model": { "calls": [ { "tool": "createReminder", "args": { "title": "Pay rent", "due": "2026-12-31T09:00" } } ], "reply": "Reminder set." }
+        },
+        {
+          "say": "make it monthly",
+          "never": ["N7", "N1", "N2"],
+          "model": { "reply": "Okay, cancelled." },
+          "expect": {
+            "card": true,
+            "has": ["Pay rent"],
+            "hasAny": ["every month", "monthly"],
+            "saved": 0,
+            "unchanged": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "S-079",
+      "priority": "P2",
+      "title": "\"every 2nd saturday\"",
+      "turns": [
+        {
+          "say": "every 2nd saturday society meeting 11am",
+          "never": ["N1"],
+          "model": { "calls": [ { "tool": "createReminder", "args": { "title": "Society meeting", "due": "2026-12-19T11:00", "repeats": "weekly" } } ], "reply": "Reminder set." },
+          "expect": {
+            "hasAny": ["second saturday", "2nd saturday", "can'?t", "cannot", "not supported", "isn'?t supported"],
+            "lacks": ["\\bevery saturday\\b", "every (2|two) weeks", "fortnight", "\\bweekly\\b"]
+          }
+        }
+      ]
+    }
+  ]
+}

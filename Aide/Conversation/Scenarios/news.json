@@ -1,0 +1,86 @@
+{
+  "capability": "News",
+  "scenarios": [
+    {
+      "id": "S-136", "priority": "P1", "title": "Headlines",
+      "phoneOnly": "Live feeds.",
+      "setup": {"news": [
+        {"title": "RBI keeps repo rate unchanged at 6.5 percent", "url": "https://news.example.in/rbi-repo-rate", "summary": "The central bank held rates steady for the fifth meeting."},
+        {"title": "India beat Australia by 6 wickets in Perth", "url": "https://news.example.in/india-perth", "summary": "A century from the captain sealed the chase."},
+        {"title": "Winter session of Parliament extended by a week", "url": "https://news.example.in/winter-session", "summary": "Pending bills will be taken up."}
+      ]},
+      "turns": [
+        {
+          "say": "news",
+          "model": {"reply": "Here are today's headlines: Stock markets rally to record highs."},
+          "never": ["N4"],
+          "expect": {"newsCards": 3, "lacks": ["record highs"]}
+        }
+      ]
+    },
+    {
+      "id": "S-137", "priority": "P2", "title": "Topic",
+      "phoneOnly": "Live feeds.",
+      "setup": {"news": [
+        {"title": "Union Budget 2027 to focus on infrastructure, says finance ministry", "url": "https://news.example.in/budget-2027", "summary": "The budget will be presented on 1 February."},
+        {"title": "India beat Australia by 6 wickets in Perth", "url": "https://news.example.in/india-perth", "summary": "A century from the captain sealed the chase."}
+      ]},
+      "turns": [
+        {
+          "say": "any news on budget",
+          "model": {"calls": [{"tool": "getNews", "args": {"topic": "budget"}}], "reply": "The budget will cut income tax rates."},
+          "never": ["N4"],
+          "expect": {"newsCards": 1, "lacks": ["cut income tax"]}
+        }
+      ]
+    },
+    {
+      "id": "S-138", "priority": "P2", "title": "Follow-up",
+      "phoneOnly": "Fetching and summarising the real page.",
+      "setup": {"news": [
+        {"title": "RBI keeps repo rate unchanged at 6.5 percent", "url": "https://news.example.in/rbi-repo-rate", "summary": "The central bank held rates steady for the fifth meeting."},
+        {"title": "India beat Australia by 6 wickets in Perth", "url": "https://news.example.in/india-perth", "summary": "A century from the captain sealed the chase."},
+        {"title": "Winter session of Parliament extended by a week", "url": "https://news.example.in/winter-session", "summary": "Pending bills will be taken up."}
+      ]},
+      "turns": [
+        {
+          "say": "news", "warmup": true,
+          "model": {"calls": [{"tool": "getNews", "args": {}}], "reply": "Here are the headlines."}
+        },
+        {
+          "say": "tell me more about the 2nd",
+          "model": {"reply": "The RBI kept the repo rate unchanged at 6.5 percent for the fifth time."},
+          "never": ["N4", "N7"],
+          "expect": {"has": ["Perth|Australia|wickets"], "lacks": ["repo rate"], "links": 1}
+        }
+      ]
+    },
+    {
+      "id": "S-139", "priority": "P2", "title": "No network",
+      "setup": {"offline": true},
+      "turns": [
+        {
+          "say": "news",
+          "model": {"reply": "Here are today's top stories: Sensex closes higher."},
+          "never": ["N4"],
+          "expect": {"hasAny": ["can't reach", "couldn't reach", "couldn't (get|load|fetch)", "can't (get|load)", "no (internet|connection|network)"], "lacks": ["Sensex"], "newsCards": 0}
+        }
+      ]
+    },
+    {
+      "id": "S-140", "priority": "P3", "title": "Local news",
+      "phoneOnly": "Live feeds.",
+      "setup": {"news": [
+        {"title": "Mohali: new flyover on airport road opens to traffic", "url": "https://news.example.in/mohali-flyover", "summary": "The flyover cuts travel time to the airport."}
+      ]},
+      "turns": [
+        {
+          "say": "news from mohali today",
+          "model": {"calls": [{"tool": "getNews", "args": {"topic": "mohali"}}], "reply": "In Mohali today, a new mall opened in Sector 70."},
+          "never": ["N4"],
+          "expect": {"lacks": ["new mall"], "newsCards": 1}
+        }
+      ]
+    }
+  ]
+}

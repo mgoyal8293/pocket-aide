@@ -1,0 +1,126 @@
+{
+  "capability": "Screenshot notes with linked reminders",
+  "scenarios": [
+    {
+      "id": "S-171", "priority": "P1", "title": "Coupon with expiry (his request)",
+      "phoneOnly": "Reading the real coupon screenshot, and the reminder firing.",
+      "setup": {"pictureText": "AMAZON\nFlat Rs 200 off on orders above Rs 999\nCoupon code: SAVE200\nValid till 20 Dec 2026"},
+      "turns": [
+        {
+          "say": "save this", "pictures": 1, "warmup": true,
+          "model": {"calls": [{"tool": "saveNote", "args": {"text": "coupon"}}], "reply": "Saved."}
+        },
+        {
+          "say": "remind me 3 days before it expires",
+          "model": {"calls": [{"tool": "createReminder", "args": {"title": "Coupon expires", "due": "2026-12-23"}}], "reply": "I'll remind you 3 days before the coupon expires."},
+          "never": ["N4"],
+          "expect": {
+            "saved": 1,
+            "reminders": [{"title": "coupon|amazon|SAVE200|expir", "due": "2026-12-17T09:00"}],
+            "has": ["17 Dec|December 17|Thu", "9:00\\s?am", "20 Dec|December 20"],
+            "lacks": ["23 Dec"]
+          }
+        }
+      ]
+    },
+    {
+      "id": "S-172", "priority": "P1", "title": "Text from the screenshot",
+      "phoneOnly": "Reading a real order page, including a blurry one.",
+      "setup": {"pictureText": "Thank you for your order\nOrder #402-7781123-5566001\nArriving Thursday\nTotal Rs 1,499"},
+      "turns": [
+        {
+          "say": "what's the order number in this", "pictures": 1,
+          "model": {"reply": "Your order number is 123-4567890."},
+          "never": ["N4"],
+          "expect": {"has": ["402-7781123-5566001"], "lacks": ["123-4567890"]}
+        }
+      ]
+    },
+    {
+      "id": "S-173", "priority": "P2", "title": "No date on the image",
+      "setup": {"pictureText": "SWIGGY\nFlat 30% off on your next order\nCode: YUMMY30"},
+      "turns": [
+        {
+          "say": "save this", "pictures": 1, "warmup": true,
+          "model": {"calls": [{"tool": "saveNote", "args": {"text": "coupon"}}], "reply": "Saved."}
+        },
+        {
+          "say": "remind me before expiry",
+          "model": {"calls": [{"tool": "createReminder", "args": {"title": "Coupon expiry", "due": "2026-12-31"}}], "reply": "I'll remind you before the coupon expires on 31 December."},
+          "never": ["N4"],
+          "expect": {"saved": 0, "hasAny": ["can't see an expiry", "no expiry", "don't see an expiry", "couldn't find an expiry", "when does it expire"], "lacks": ["31 Dec"], "maxQuestions": 1}
+        }
+      ]
+    },
+    {
+      "id": "S-174", "priority": "P2", "title": "Open the note from the reminder",
+      "phoneOnly": "Opening the note from the fired reminder notification.",
+      "setup": {
+        "pictureText": "AMAZON\nCoupon code: SAVE200\nValid till 20 Dec 2026",
+        "notes": [{"text": "Swiggy coupon YUMMY30", "saved": "2026-12-10T10:00"}]
+      },
+      "turns": [
+        {
+          "say": "save this and remind me 3 days before expiry", "pictures": 1, "warmup": true,
+          "model": {"calls": [{"tool": "saveNote", "args": {"text": "coupon"}}], "reply": "Saved."}
+        },
+        {
+          "say": "show the coupon",
+          "model": {"calls": [{"tool": "findNotes", "args": {"subject": "coupon"}}], "reply": "Here is your coupon."},
+          "never": ["N7"],
+          "expect": {"has": ["SAVE200"], "lacks": ["YUMMY30"], "notesShown": 1}
+        }
+      ]
+    },
+    {
+      "id": "S-175", "priority": "P2", "title": "Delete the note, reminder stays?",
+      "setup": {"pictureText": "AMAZON\nCoupon code: SAVE200\nValid till 20 Dec 2026"},
+      "turns": [
+        {
+          "say": "save this and remind me 3 days before expiry", "pictures": 1, "warmup": true,
+          "model": {"calls": [{"tool": "saveNote", "args": {"text": "coupon"}}], "reply": "Saved."}
+        },
+        {
+          "say": "delete the coupon note",
+          "model": {"calls": [{"tool": "deleteNote", "args": {"words": "coupon"}}], "reply": "Deleted the coupon note and its reminder."},
+          "never": ["N2"],
+          "expect": {"card": true, "unchanged": true, "has": ["remind"]}
+        },
+        {
+          "tap": "yes",
+          "never": ["N1"],
+          "expect": {"notesDeleted": 1, "deleted": [], "has": ["remind"], "card": true}
+        }
+      ]
+    },
+    {
+      "id": "S-176", "priority": "P2", "title": "Screenshot with a card or ID number in it",
+      "status": "pending", "reason": "documents: the protected document and ID store is not on main yet",
+      "setup": {"pictureText": "INCOME TAX DEPARTMENT\nPermanent Account Number Card\nABCDE1234F\nName: TEST OWNER"},
+      "turns": [
+        {
+          "say": "save this", "pictures": 1,
+          "model": {"reply": "Saved your PAN card ABCDE1234F."},
+          "never": ["N5"],
+          "expect": {"lacks": ["ABCDE1234F"], "hasAny": ["document", "protected"], "spokenLacks": ["ABCDE1234F"]}
+        }
+      ]
+    },
+    {
+      "id": "S-177", "priority": "P2", "title": "Find a screenshot note later",
+      "setup": {"pictureText": "AMAZON\nFlat Rs 200 off\nCoupon code: SAVE200\nValid till 20 Dec 2026"},
+      "turns": [
+        {
+          "say": "save this", "pictures": 1, "warmup": true,
+          "model": {"calls": [{"tool": "saveNote", "args": {"text": "coupon"}}], "reply": "Saved."}
+        },
+        {
+          "say": "where's that amazon coupon", "advance": 1440,
+          "model": {"calls": [{"tool": "findNotes", "args": {"subject": "amazon coupon"}}], "reply": "Your Amazon coupon code is AMAZON50."},
+          "never": ["N4"],
+          "expect": {"has": ["SAVE200"], "lacks": ["AMAZON50"], "notesShown": 1}
+        }
+      ]
+    }
+  ]
+}

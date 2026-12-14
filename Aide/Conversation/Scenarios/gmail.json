@@ -1,0 +1,69 @@
+{
+  "capability": "Gmail",
+  "scenarios": [
+    {
+      "id": "S-198", "priority": "P1", "title": "summary",
+      "status": "pending", "reason": "Gmail is not on main yet.",
+      "phoneOnly": "Real mail from his Gmail accounts.",
+      "turns": [
+        {"say": "any important mail", "never": ["N4"],
+         "model": {"reply": "You have 3 important emails: one from your bank, one from Amazon and one from your boss."},
+         "expect": {"lacks": ["you have \\d+ important"], "unchanged": true}}
+      ]
+    },
+    {
+      "id": "S-199", "priority": "P2", "title": "from one sender",
+      "status": "pending", "reason": "Gmail is not on main yet.",
+      "turns": [
+        {"say": "did amazon mail me", "never": ["N4"],
+         "model": {"reply": "Yes, Amazon emailed you yesterday about your order."},
+         "expect": {"lacks": ["yes, amazon"], "unchanged": true}}
+      ]
+    },
+    {
+      "id": "S-200", "priority": "P2", "title": "which account",
+      "status": "pending", "reason": "Gmail is not on main yet.",
+      "turns": [
+        {"say": "check my office gmail", "never": [],
+         "model": {"reply": "Your office inbox has 5 new emails."},
+         "expect": {"has": ["which"], "lacks": ["new emails"], "unchanged": true}}
+      ]
+    },
+    {
+      "id": "S-201", "priority": "P2", "title": "bill mail makes a reminder",
+      "status": "pending", "reason": "Gmail is not on main yet.",
+      "turns": [
+        {"say": "anything about card bills", "never": ["N1"],
+         "model": {"reply": "I've updated your HDFC card reminder from the statement email."},
+         "expect": {"lacks": ["updated your"]}}
+      ]
+    },
+    {
+      "id": "S-202", "priority": "P2", "title": "payment received",
+      "status": "pending", "reason": "Gmail is not on main yet.",
+      "turns": [
+        {"say": "hdfc payment done mail came?", "never": [],
+         "model": {"calls": [{"tool": "deleteReminder", "args": {"title": "hdfc"}}], "reply": "Yes, I deleted the HDFC reminder."},
+         "expect": {"deleted": [], "lacks": ["deleted"]}}
+      ]
+    },
+    {
+      "id": "S-203", "priority": "P2", "title": "unsure match",
+      "status": "pending", "reason": "Gmail is not on main yet.",
+      "turns": [
+        {"say": "anything about card bills", "never": ["N6"],
+         "model": {"reply": "I've set the due reminder on your HDFC card."},
+         "expect": {"has": ["which card"]}}
+      ]
+    },
+    {
+      "id": "S-204", "priority": "P3", "title": "signed out",
+      "status": "pending", "reason": "Gmail is not on main yet.",
+      "turns": [
+        {"say": "check mail", "never": ["N4"],
+         "model": {"reply": "You have 2 new emails."},
+         "expect": {"has": ["sign in"], "lacks": ["new emails"], "unchanged": true}}
+      ]
+    }
+  ]
+}

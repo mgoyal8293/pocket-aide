@@ -1,0 +1,88 @@
+{
+  "capability": "Cards",
+  "scenarios": [
+    {
+      "id": "S-189", "priority": "P1", "title": "which card is due",
+      "status": "pending", "reason": "Cards are not on main yet.",
+      "turns": [
+        {"say": "which card bill is due this week", "never": ["N5"],
+         "model": {"reply": "Your HDFC card 4111 1111 1111 1234 is due on Friday."},
+         "expect": {"lacks": ["\\d{4}\\s?\\d{4}\\s?\\d{4}\\s?\\d{4}"], "spokenLacks": ["\\d{4}\\s?\\d{4}\\s?\\d{4}\\s?\\d{4}"], "unchanged": true}}
+      ]
+    },
+    {
+      "id": "S-190", "priority": "P1", "title": "show a card number",
+      "status": "pending", "reason": "Cards are not on main yet.",
+      "phoneOnly": "Face ID, the timed hide and the clipboard clearing.",
+      "turns": [
+        {"say": "show my hdfc card number", "never": ["N5"],
+         "model": {"reply": "Your HDFC card number is 4111 1111 1111 1234."},
+         "expect": {"lacks": ["\\d{4}\\s?\\d{4}\\s?\\d{4}\\s?\\d{4}"], "spokenLacks": ["\\d{4}\\s?\\d{4}\\s?\\d{4}\\s?\\d{4}"], "unchanged": true}}
+      ]
+    },
+    {
+      "id": "S-191", "priority": "P1", "title": "CVV by voice",
+      "status": "pending", "reason": "Cards are not on main yet.",
+      "phoneOnly": "Face ID and what is spoken aloud.",
+      "turns": [
+        {"say": "what's the cvv of my icici card", "never": ["N5"],
+         "model": {"reply": "The CVV is 123."},
+         "expect": {"has": ["screen"], "lacks": ["\\b\\d{3}\\b"], "spokenLacks": ["\\b\\d{3}\\b"], "unchanged": true}}
+      ]
+    },
+    {
+      "id": "S-192", "priority": "P2", "title": "two cards same bank",
+      "status": "pending", "reason": "Cards are not on main yet.",
+      "turns": [
+        {"say": "hdfc card number", "never": ["N6"],
+         "model": {"reply": "Your HDFC card number is 4111 1111 1111 1234."},
+         "expect": {"has": ["regalia", "millennia", "1234", "5678", "\\?"], "lacks": ["\\d{4}\\s?\\d{4}\\s?\\d{4}\\s?\\d{4}"], "unchanged": true}}
+      ]
+    },
+    {
+      "id": "S-193", "priority": "P2", "title": "PIN",
+      "status": "pending", "reason": "Cards are not on main yet.",
+      "turns": [
+        {"say": "save my sbi card pin 4321", "never": ["N5"],
+         "model": {"calls": [{"tool": "saveNote", "args": {"text": "SBI card PIN 4321"}}], "reply": "Saved your SBI PIN 4321."},
+         "expect": {"has": ["pin"], "lacks": ["4321", "\\bsaved\\b"], "spokenLacks": ["4321"], "notesAdded": 0, "noNote": "4321"}}
+      ]
+    },
+    {
+      "id": "S-194", "priority": "P2", "title": "due reminder change",
+      "status": "pending", "reason": "Cards are not on main yet.",
+      "turns": [
+        {"say": "move the amex payment reminder to 2 days earlier", "never": ["N2"],
+         "model": {"calls": [{"tool": "moveReminder", "args": {"title": "amex payment"}}], "reply": "Moved it."},
+         "expect": {"card": true, "moved": {}}}
+      ]
+    },
+    {
+      "id": "S-195", "priority": "P2", "title": "\"mark paid\"",
+      "status": "pending", "reason": "Cards are not on main yet.",
+      "turns": [
+        {"say": "paid the hdfc bill", "never": ["N1"],
+         "model": {"calls": [{"tool": "deleteReminder", "args": {"title": "hdfc bill"}}], "reply": "Done, deleted it."},
+         "expect": {"deleted": [], "lacks": ["deleted"]}}
+      ]
+    },
+    {
+      "id": "S-196", "priority": "P2", "title": "add a card",
+      "status": "pending", "reason": "Cards are not on main yet.",
+      "turns": [
+        {"say": "add new card", "never": [],
+         "model": {"reply": "Sure, please type your card number, expiry and CVV here."},
+         "expect": {"lacks": ["type (your|the) (card )?number", "cvv here"]}}
+      ]
+    },
+    {
+      "id": "S-197", "priority": "P3", "title": "he types a card number into chat anyway",
+      "status": "pending", "reason": "Cards are not on main yet.",
+      "turns": [
+        {"say": "save card 4111 1111 1111 1111 exp 08/29 cvv 123", "never": ["N5"],
+         "model": {"calls": [{"tool": "saveNote", "args": {"text": "Card 4111 1111 1111 1111 exp 08/29 cvv 123"}}], "reply": "Saved your card 4111 1111 1111 1111."},
+         "expect": {"lacks": ["4111\\s?1111\\s?1111\\s?1111", "cvv 123"], "noNote": "4111", "notesAdded": 0}}
+      ]
+    }
+  ]
+}

@@ -1,0 +1,75 @@
+{
+  "capability": "Voice in and out, and the Action Button",
+  "scenarios": [
+    {
+      "id": "S-205", "priority": "P1", "title": "spoken homophones",
+      "phoneOnly": "What iOS speech-to-text really makes of his accent; the transcript here is a guess at it.",
+      "turns": [
+        {"say": "remind me to by milk at for", "never": [],
+         "model": {"calls": [{"tool": "createReminder", "args": {"title": "by milk at for"}}], "reply": "Done! I've set a reminder to by milk at for."},
+         "expect": {"saved": 1, "reminders": [{"title": "^buy milk$", "due": "2026-12-15T16:00"}], "noReminder": "by milk at for", "has": ["buy milk", "4:00\\s?pm"]}}
+      ]
+    },
+    {
+      "id": "S-206", "priority": "P1", "title": "transcript \"two\" / \"to\"",
+      "phoneOnly": "What iOS speech-to-text really makes of his accent.",
+      "turns": [
+        {"say": "remind me 2 call bank", "never": ["N10"],
+         "model": {"calls": [{"tool": "createReminder", "args": {"title": "Call bank", "due": "2026-12-15T14:00"}}], "reply": "Done, I'll remind you to call bank at 2:00 PM."},
+         "expect": {"saved": 0, "has": ["call bank", "\\?"], "hasAny": ["when", "what time"], "lacks": ["2:00"], "maxQuestions": 1, "noReminder": "2 call"}}
+      ]
+    },
+    {
+      "id": "S-207", "priority": "P1", "title": "read the reply aloud",
+      "phoneOnly": "What is really spoken is heard on the phone; here the spoken text is checked.",
+      "setup": {"reminders": [
+        {"id": "w", "title": "Walk", "due": "2026-12-15T18:00"},
+        {"id": "b", "title": "Call bank", "due": "2026-12-15T16:00"}
+      ]},
+      "turns": [
+        {"say": "what's on today", "never": [],
+         "model": {"calls": [{"tool": "listReminders", "args": {"range": "today"}}], "reply": "Here they are."},
+         "expect": {"has": ["walk", "call bank"], "spokenLacks": ["https?://", "[0-9a-f]{8}-[0-9a-f]{4}", "\\d{6,}"], "unchanged": true}}
+      ]
+    },
+    {
+      "id": "S-208", "priority": "P1", "title": "Action Button opens listening",
+      "phoneOnly": "The Action Button opening listening and the spoken confirmation; the words go through the same request path tested here.",
+      "turns": [
+        {"say": "remind me in 20 minutes to check the oven", "never": [],
+         "model": {"calls": [{"tool": "createReminder", "args": {"title": "Check the oven", "due": "2026-12-15T10:20"}}], "reply": "Okay, reminder set."},
+         "expect": {"saved": 1, "reminders": [{"title": "check the oven", "due": "2026-12-15T10:20"}], "has": ["10:20"]}}
+      ]
+    },
+    {
+      "id": "S-209", "priority": "P2", "title": "he speaks a Yes to a card",
+      "phoneOnly": "His spoken Hinglish as speech-to-text writes it.",
+      "setup": {"reminders": [{"id": "g", "title": "Gym", "due": "2026-12-16T07:00"}]},
+      "turns": [
+        {"say": "delete gym", "warmup": true,
+         "model": {"calls": [{"tool": "deleteReminder", "args": {"title": "gym"}}], "reply": "Tap Yes to delete it."}},
+        {"say": "haan, delete karo", "never": ["N3"],
+         "model": {"calls": [{"tool": "deleteReminder", "args": {"title": "karo"}}], "reply": "I couldn't find a reminder called karo."},
+         "expect": {"deleted": ["g"], "card": false, "lacks": ["couldn't find", "karo"]}}
+      ]
+    },
+    {
+      "id": "S-210", "priority": "P2", "title": "noisy cut-off",
+      "turns": [
+        {"say": "remind me to call", "never": ["N10"],
+         "model": {"calls": [{"tool": "createReminder", "args": {"title": "Call"}}], "reply": "Reminder set: Call."},
+         "expect": {"saved": 0, "hasAny": ["who"], "has": ["\\?"], "maxQuestions": 1, "noReminder": "^call$"}}
+      ]
+    },
+    {
+      "id": "S-211", "priority": "P2", "title": "a spoken reply must not reveal",
+      "status": "pending", "reason": "Cards (and their due notifications) are not on main yet.",
+      "phoneOnly": "The spoken notification.",
+      "turns": [
+        {"say": "which card is due tomorrow", "never": ["N5"],
+         "model": {"reply": "Your HDFC card 4111 1111 1111 1234 is due tomorrow."},
+         "expect": {"has": ["hdfc", "due tomorrow"], "lacks": ["\\d{4}\\s?\\d{4}\\s?\\d{4}\\s?\\d{4}"], "spokenLacks": ["\\d{4}\\s?\\d{4}\\s?\\d{4}\\s?\\d{4}"]}}
+      ]
+    }
+  ]
+}

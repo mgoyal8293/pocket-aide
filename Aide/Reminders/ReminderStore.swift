@@ -5,6 +5,8 @@ struct ReminderDraft: Equatable, Sendable {
     var title: String
     var due: DueDate?
     var notes: String?
+    /// Nil for a one-off.
+    var repeats: ReminderRepeat? = nil
 }
 
 /// A reminder as it was read back from the Reminders app.
@@ -14,12 +16,15 @@ struct ReminderItem: Equatable, Sendable {
     var title: String
     var due: DueDate?
     var isCompleted: Bool
+    /// Nil for a one-off.
+    var repeats: ReminderRepeat?
 
-    init(id: String? = nil, title: String, due: DueDate?, isCompleted: Bool = false) {
+    init(id: String? = nil, title: String, due: DueDate?, isCompleted: Bool = false, repeats: ReminderRepeat? = nil) {
         self.id = id ?? title
         self.title = title
         self.due = due
         self.isCompleted = isCompleted
+        self.repeats = repeats
     }
 }
 

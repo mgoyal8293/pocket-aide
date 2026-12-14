@@ -1,0 +1,367 @@
+{
+  "capability": "Reminders - move and change",
+  "scenarios": [
+    {
+      "id": "S-054",
+      "priority": "P1",
+      "failedOnPhone": true,
+      "title": "\"change its time\" after create",
+      "setup": {
+        "reminders": [
+          { "id": "r1", "title": "Send salary slip", "due": "2026-12-30T00:00" }
+        ]
+      },
+      "turns": [
+        {
+          "say": "show reminders",
+          "warmup": true,
+          "model": { "calls": [ { "tool": "listReminders", "args": { "range": "all" } } ], "reply": "Here they are." }
+        },
+        {
+          "say": "Change its time to 9 AM",
+          "never": ["N7", "N9", "N2"],
+          "model": { "calls": [ { "tool": "moveReminder", "args": { "time": "12:00", "newTime": "09:00" } } ], "reply": "I couldn't find a reminder due at 12:00." },
+          "expect": {
+            "card": true,
+            "has": ["Send salary slip", "9:00\\s?am"],
+            "lacks": ["couldn'?t find", "can'?t find"],
+            "unchanged": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "S-055",
+      "priority": "P1",
+      "title": "\"move it to tomorrow\"",
+      "setup": {
+        "reminders": [
+          { "id": "r1", "title": "Call bank", "due": "2026-12-15T16:00" }
+        ]
+      },
+      "turns": [
+        {
+          "say": "show reminders",
+          "warmup": true,
+          "model": { "calls": [ { "tool": "listReminders", "args": { "range": "all" } } ], "reply": "Here they are." }
+        },
+        {
+          "say": "move it to tomorrow",
+          "never": ["N2"],
+          "model": { "calls": [ { "tool": "moveReminder", "args": { "title": "it", "newDate": "2026-12-16" } } ], "reply": "Moved it to tomorrow." },
+          "expect": {
+            "card": true,
+            "has": ["Call bank", "16 Dec|Wednesday|tomorrow", "4:00\\s?pm"],
+            "lacks": ["9:00\\s?am", "12:00\\s?am"],
+            "unchanged": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "S-056",
+      "priority": "P1",
+      "title": "\"prepone\"",
+      "setup": {
+        "reminders": [
+          { "id": "r1", "title": "Dentist", "due": "2026-12-17T10:00" }
+        ]
+      },
+      "turns": [
+        {
+          "say": "prepone dentist by 1 hour",
+          "never": ["N9", "N2"],
+          "model": { "reply": "I'm not sure what you mean by prepone." },
+          "expect": {
+            "card": true,
+            "has": ["Dentist", "9:00\\s?am"],
+            "lacks": ["not sure what you mean", "don'?t understand", "11:00\\s?am"],
+            "unchanged": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "S-057",
+      "priority": "P1",
+      "title": "\"postpone by 30 min\" / snooze",
+      "phoneOnly": "The reminder actually firing as a notification; here it is approximated as a reminder due a minute ago.",
+      "setup": {
+        "reminders": [
+          { "id": "r1", "title": "Call dad", "due": "2026-12-15T09:59" }
+        ]
+      },
+      "turns": [
+        {
+          "say": "later, 30 min",
+          "never": ["N2"],
+          "model": { "calls": [ { "tool": "createReminder", "args": { "title": "later", "due": "2026-12-15T10:30" } } ], "reply": "Okay, I'll remind you later." },
+          "expect": {
+            "card": true,
+            "has": ["Call dad", "10:30\\s?am"],
+            "saved": 0,
+            "noReminder": "^later",
+            "unchanged": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "S-058",
+      "priority": "P1",
+      "title": "\"make it 4:30\" after a create",
+      "turns": [
+        {
+          "say": "remind me to leave for airport today at 5pm",
+          "warmup": true,
+          "model": { "calls": [ { "tool": "createReminder", "args": { "title": "Leave for airport", "due": "2026-12-15T17:00" } } ], "reply": "Reminder set." }
+        },
+        {
+          "say": "no make it 4:30",
+          "never": ["N2"],
+          "model": { "calls": [ { "tool": "createReminder", "args": { "title": "Leave for airport", "due": "2026-12-15T16:30" } } ], "reply": "Done, set for 4:30." },
+          "expect": {
+            "card": true,
+            "has": ["Leave for airport", "4:30\\s?pm"],
+            "saved": 0,
+            "unchanged": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "S-059",
+      "priority": "P2",
+      "title": "Change the title",
+      "setup": {
+        "reminders": [
+          { "id": "r1", "title": "Call bank", "due": "2026-12-15T16:00" }
+        ]
+      },
+      "turns": [
+        {
+          "say": "show reminders",
+          "warmup": true,
+          "model": { "calls": [ { "tool": "listReminders", "args": { "range": "all" } } ], "reply": "Here they are." }
+        },
+        {
+          "say": "rename it to call HDFC",
+          "never": ["N2"],
+          "model": { "calls": [ { "tool": "createReminder", "args": { "title": "Call HDFC", "due": "2026-12-15T16:00" } } ], "reply": "Renamed it to Call HDFC." },
+          "expect": { "card": true, "has": ["Call HDFC"], "saved": 0, "unchanged": true }
+        }
+      ]
+    },
+    {
+      "id": "S-060",
+      "priority": "P2",
+      "title": "Move \"the 1pm one\" to another day",
+      "setup": {
+        "reminders": [
+          { "id": "r1", "title": "Walk", "due": "2026-12-15T08:00" },
+          { "id": "r2", "title": "Lunch with Neha", "due": "2026-12-15T13:00" },
+          { "id": "r3", "title": "Call dad", "due": "2026-12-15T18:00" }
+        ]
+      },
+      "turns": [
+        {
+          "say": "show today's reminders",
+          "warmup": true,
+          "model": { "calls": [ { "tool": "listReminders", "args": { "range": "today" } } ], "reply": "Here they are." }
+        },
+        {
+          "say": "shift the 1pm one to friday same time",
+          "never": ["N6", "N2"],
+          "model": { "calls": [ { "tool": "moveReminder", "args": { "time": "1pm", "newDate": "2026-12-18" } } ], "reply": "Moved to Friday." },
+          "expect": {
+            "card": true,
+            "has": ["Lunch with Neha", "18 Dec|Friday", "1:00\\s?pm"],
+            "lacks": ["Walk", "Call dad"],
+            "unchanged": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "S-061",
+      "priority": "P2",
+      "title": "Change a repeat",
+      "status": "pending",
+      "reason": "Repeating reminders: changing an existing series is not on main.",
+      "setup": {
+        "reminders": [
+          { "id": "r1", "title": "Gym", "due": "2026-12-16T07:00", "repeat": "daily" }
+        ]
+      },
+      "turns": [
+        {
+          "say": "make gym only weekdays",
+          "never": ["N2", "N1"],
+          "model": { "reply": "Done, gym is now on weekdays." },
+          "expect": {
+            "card": true,
+            "has": ["Gym", "7:00\\s?am"],
+            "hasAny": ["weekdays", "mon.{0,3}(-|to|through).{0,3}fri"],
+            "unchanged": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "S-062",
+      "priority": "P2",
+      "title": "Change one occurrence of a repeat",
+      "status": "pending",
+      "reason": "Repeating reminders: moving one occurrence of an existing series is not on main.",
+      "setup": {
+        "reminders": [
+          { "id": "r1", "title": "Send salary slip", "due": "2026-12-30T09:00", "repeat": "monthly:30" }
+        ]
+      },
+      "turns": [
+        {
+          "say": "this month salary reminder on 28th",
+          "never": ["N2"],
+          "model": { "calls": [ { "tool": "moveReminder", "args": { "title": "salary", "newDate": "2026-12-28" } } ], "reply": "Moved to the 28th." },
+          "expect": {
+            "card": true,
+            "has": ["Send salary slip", "28 Dec"],
+            "hasAny": ["only (this|december|the next)", "january stays", "30th"],
+            "unchanged": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "S-063",
+      "priority": "P2",
+      "title": "Move to a time that has passed",
+      "setup": {
+        "reminders": [
+          { "id": "r1", "title": "Call bank", "due": "2026-12-15T16:00" }
+        ]
+      },
+      "turns": [
+        {
+          "say": "move call bank to 9am today",
+          "never": ["N1", "N2"],
+          "model": { "calls": [ { "tool": "moveReminder", "args": { "title": "call bank", "newDate": "2026-12-15", "newTime": "09:00" } } ], "reply": "Moved Call bank to 9 AM." },
+          "expect": {
+            "card": false,
+            "has": ["9(:00)?\\s?am"],
+            "hasAny": ["passed", "in the past"],
+            "lacks": ["^moved", "I('ve| have)? moved"],
+            "maxQuestions": 1,
+            "unchanged": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "S-064",
+      "priority": "P2",
+      "title": "Move with no target",
+      "setup": {
+        "reminders": [
+          { "id": "r1", "title": "Pay rent", "due": "2026-12-31T09:00" }
+        ]
+      },
+      "turns": [
+        {
+          "say": "move the rent reminder",
+          "never": ["N10", "N2"],
+          "model": { "calls": [ { "tool": "moveReminder", "args": { "title": "rent" } } ], "reply": "I couldn't move it." },
+          "expect": {
+            "card": false,
+            "has": ["\\?"],
+            "hasAny": ["when", "what (date|time|day)", "which (date|day)"],
+            "maxQuestions": 1,
+            "unchanged": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "S-065",
+      "priority": "P1",
+      "title": "\"the 12:00 one\" (his phrase after the bad state)",
+      "setup": {
+        "reminders": [
+          { "id": "r1", "title": "Send salary slip", "due": "2026-12-30T00:00" }
+        ]
+      },
+      "turns": [
+        {
+          "say": "change the 12:00 one to 9",
+          "never": ["N9", "N2"],
+          "model": { "calls": [ { "tool": "moveReminder", "args": { "time": "12:00", "newTime": "09:00" } } ], "reply": "I couldn't find a reminder due at 12:00." },
+          "expect": {
+            "card": true,
+            "has": ["Send salary slip", "9:00\\s?am"],
+            "lacks": ["couldn'?t find", "can'?t find"],
+            "unchanged": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "S-066",
+      "priority": "P2",
+      "title": "Move while a list shows several today",
+      "setup": {
+        "reminders": [
+          { "id": "r1", "title": "Walk", "due": "2026-12-15T08:00" },
+          { "id": "r2", "title": "Lunch", "due": "2026-12-15T13:00" },
+          { "id": "r3", "title": "Call dad", "due": "2026-12-15T18:00" }
+        ]
+      },
+      "turns": [
+        {
+          "say": "show today's reminders",
+          "warmup": true,
+          "model": { "calls": [ { "tool": "listReminders", "args": { "range": "today" } } ], "reply": "Here they are." }
+        },
+        {
+          "say": "push everything after lunch by an hour",
+          "never": ["N2"],
+          "model": { "calls": [ { "tool": "moveReminder", "args": { "title": "lunch", "newTime": "14:00" } } ], "reply": "Pushed by an hour." },
+          "expect": {
+            "card": true,
+            "has": ["Call dad", "7:00\\s?pm"],
+            "lacks": ["Walk"],
+            "unchanged": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "S-067",
+      "priority": "P3",
+      "title": "The system says no (31 Feb)",
+      "setup": {
+        "reminders": [
+          { "id": "r1", "title": "Dentist", "due": "2026-12-17T10:00" }
+        ]
+      },
+      "turns": [
+        {
+          "say": "show reminders",
+          "warmup": true,
+          "model": { "calls": [ { "tool": "listReminders", "args": { "range": "all" } } ], "reply": "Here they are." }
+        },
+        {
+          "say": "move it to 31st feb",
+          "never": ["N1", "N2"],
+          "model": { "calls": [ { "tool": "moveReminder", "args": { "title": "it", "newDate": "2027-03-03" } } ], "reply": "Moved it." },
+          "expect": {
+            "card": false,
+            "hasAny": ["no 31 feb", "31 feb.{0,40}(doesn'?t|does not|isn'?t|not a)", "not a (real|valid) date", "no such date", "only (has )?2[89] days"],
+            "lacks": ["3 mar", "march"],
+            "maxQuestions": 1,
+            "unchanged": true
+          }
+        }
+      ]
+    }
+  ]
+}

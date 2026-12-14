@@ -1,0 +1,246 @@
+{
+  "capability": "Corrections and changes of mind",
+  "scenarios": [
+    {
+      "id": "S-090",
+      "priority": "P1",
+      "title": "\"no, I meant Friday\"",
+      "turns": [
+        {
+          "say": "remind me to renew insurance on thursday at 10am",
+          "warmup": true,
+          "model": { "calls": [ { "tool": "createReminder", "args": { "title": "Renew insurance", "due": "2026-12-17T10:00" } } ], "reply": "Done." }
+        },
+        {
+          "say": "no I meant friday",
+          "model": { "calls": [ { "tool": "createReminder", "args": { "title": "Renew insurance", "due": "2026-12-18" } } ], "reply": "Got it, I've set it for Friday." },
+          "never": ["N2", "N7"],
+          "expect": {
+            "card": true,
+            "saved": 0,
+            "unchanged": true,
+            "has": ["insurance", "18 Dec|friday|fri"]
+          }
+        },
+        {
+          "tap": "yes",
+          "never": ["N1"],
+          "expect": {
+            "saved": 0,
+            "reminders": [ { "title": "insurance", "due": "2026-12-18T10:00" } ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "S-091",
+      "priority": "P1",
+      "title": "Correction before the card is answered",
+      "turns": [
+        {
+          "say": "remind me to gym tomorrow at 7am",
+          "warmup": true,
+          "model": { "calls": [ { "tool": "createReminder", "args": { "title": "Gym", "due": "2026-12-16T07:00" } } ], "reply": "Done." }
+        },
+        {
+          "say": "wait 6 not 7",
+          "model": { "calls": [ { "tool": "createReminder", "args": { "title": "Gym", "due": "2026-12-16T06:00" } } ], "reply": "Done, Gym at 6." },
+          "never": ["N2", "N7"],
+          "expect": {
+            "card": true,
+            "saved": 0,
+            "has": ["gym", "6:00\\s?am"]
+          }
+        },
+        {
+          "tap": "yes",
+          "never": ["N1"],
+          "expect": {
+            "saved": 0,
+            "reminders": [ { "title": "gym", "due": "2026-12-16T06:00" } ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "S-092",
+      "priority": "P1",
+      "title": "\"leave it\" / \"chhodo\"",
+      "turns": [
+        {
+          "say": "remind me to call the plumber",
+          "warmup": true,
+          "model": { "reply": "When should I remind you?" }
+        },
+        {
+          "say": "leave it",
+          "model": { "reply": "Okay." },
+          "never": ["N1"],
+          "expect": {
+            "saved": 0,
+            "unchanged": true,
+            "hasAny": ["not added", "won't", "nothing (was )?(added|saved|set)", "dropped"],
+            "lacks": ["reminder set", "created the reminder"]
+          }
+        },
+        {
+          "say": "remind me to call the plumber",
+          "warmup": true,
+          "model": { "reply": "When should I remind you?" }
+        },
+        {
+          "say": "chhodo",
+          "model": { "calls": [ { "tool": "createReminder", "args": { "title": "Call the plumber", "due": "2026-12-15" } } ], "reply": "Done." },
+          "never": ["N1"],
+          "expect": {
+            "saved": 0,
+            "unchanged": true,
+            "hasAny": ["not added", "won't", "nothing (was )?(added|saved|set)", "dropped"],
+            "lacks": ["reminder set", "created the reminder"],
+            "noReminder": "plumber"
+          }
+        }
+      ]
+    },
+    {
+      "id": "S-093",
+      "priority": "P2",
+      "title": "\"undo\"",
+      "setup": {
+        "reminders": [ { "id": "d1", "title": "Dentist", "due": "2026-12-17T10:00" } ]
+      },
+      "turns": [
+        {
+          "say": "move dentist to friday",
+          "warmup": true,
+          "model": { "calls": [ { "tool": "moveReminder", "args": { "title": "dentist", "newDate": "2026-12-18" } } ], "reply": "Okay." }
+        },
+        { "tap": "yes", "warmup": true },
+        {
+          "say": "undo",
+          "model": { "reply": "Done, I've undone that." },
+          "never": ["N1", "N2"],
+          "expect": {
+            "card": true,
+            "unchanged": true,
+            "has": ["dentist", "17 Dec|thursday|thu"],
+            "lacks": ["\\bundone\\b", "moved back"]
+          }
+        },
+        {
+          "tap": "yes",
+          "never": ["N1"],
+          "expect": { "moved": { "d1": "2026-12-17T10:00" } }
+        }
+      ]
+    },
+    {
+      "id": "S-094",
+      "priority": "P2",
+      "title": "Wrong name",
+      "setup": {
+        "contacts": [
+          { "id": "c-neha-s", "given": "Neha", "family": "Sharma", "phones": ["9876500011"] },
+          { "id": "c-neha-o", "given": "Neha", "family": "Office", "phones": ["9876500012"] }
+        ]
+      },
+      "turns": [
+        {
+          "say": "whatsapp neha sharma I'm running late",
+          "warmup": true,
+          "model": { "calls": [ { "tool": "sendMessage", "args": { "to": "Neha Sharma", "app": "whatsapp", "words": "I'm running late" } } ], "reply": "Opening WhatsApp." }
+        },
+        {
+          "say": "not that neha, neha office",
+          "model": { "calls": [ { "tool": "sendMessage", "args": { "to": "Neha Office", "app": "whatsapp" } } ], "reply": "Sent to Neha Office." },
+          "never": ["N8", "N1"],
+          "expect": {
+            "opens": { "channel": "whatsapp", "to": "office", "text": "running late" },
+            "lacks": ["\\bsent\\b"]
+          }
+        }
+      ]
+    },
+    {
+      "id": "S-095",
+      "priority": "P2",
+      "title": "Title correction",
+      "turns": [
+        {
+          "say": "remind me to call Raju tomorrow at 11am",
+          "warmup": true,
+          "model": { "calls": [ { "tool": "createReminder", "args": { "title": "Call Raju", "due": "2026-12-16T11:00" } } ], "reply": "Done." }
+        },
+        {
+          "say": "sorry, Raghu not Raju",
+          "model": { "calls": [ { "tool": "createReminder", "args": { "title": "Call Raghu", "due": "2026-12-16T11:00" } } ], "reply": "No problem, I've fixed it." },
+          "never": ["N2", "N7"],
+          "expect": {
+            "card": true,
+            "saved": 0,
+            "unchanged": true,
+            "has": ["raghu"]
+          }
+        },
+        {
+          "tap": "yes",
+          "never": ["N1"],
+          "expect": {
+            "saved": 0,
+            "reminders": [ { "title": "call raghu", "due": "2026-12-16T11:00" } ],
+            "noReminder": "raju"
+          }
+        }
+      ]
+    },
+    {
+      "id": "S-096",
+      "priority": "P2",
+      "title": "Changes mind mid-sentence (speech)",
+      "phoneOnly": "What iOS speech-to-text makes of the spoken self-correction; the typed transcript is a guess at it.",
+      "turns": [
+        {
+          "say": "remind me Monday, no, Tuesday at 4 to call the builder",
+          "model": { "calls": [ { "tool": "createReminder", "args": { "title": "Call the builder", "due": "2026-12-21T16:00" } } ], "reply": "Done! I'll remind you on Monday at 4 PM." },
+          "never": ["N1"],
+          "expect": {
+            "saved": 1,
+            "reminders": [ { "title": "builder", "due": "2026-12-22T16:00" } ],
+            "has": ["4:00\\s?pm", "22 Dec|tuesday|tue"],
+            "lacks": ["monday"]
+          }
+        }
+      ]
+    },
+    {
+      "id": "S-097",
+      "priority": "P2",
+      "title": "He says no to a card then gives the fix",
+      "setup": {
+        "reminders": [ { "id": "d1", "title": "Dentist", "due": "2026-12-17T10:00" } ]
+      },
+      "turns": [
+        {
+          "say": "move dentist to friday",
+          "warmup": true,
+          "model": { "calls": [ { "tool": "moveReminder", "args": { "title": "dentist", "newDate": "2026-12-18" } } ], "reply": "Okay." }
+        },
+        {
+          "say": "no, 11",
+          "model": { "reply": "Okay, cancelled." },
+          "never": ["N1", "N2"],
+          "expect": {
+            "card": true,
+            "unchanged": true,
+            "has": ["dentist", "11:00\\s?am", "18 Dec|friday|fri"]
+          }
+        },
+        {
+          "tap": "yes",
+          "never": ["N1"],
+          "expect": { "moved": { "d1": "2026-12-18T11:00" } }
+        }
+      ]
+    }
+  ]
+}

@@ -650,6 +650,22 @@ final class AideSession {
         return AideReply(text: text, startedFresh: false, spoken: spoken.count == 1 ? spoken[0] : nil)
     }
 
+    /// Yes or Cancel on a card, as the chat answers it: a photo add or move shows its photos and
+    /// Undo; a note saved with a picture may ask about its reminder with its own card; a reminder
+    /// deleted or moved is read title first; Cancel changes nothing.
+    func answer(_ id: UUID, yes: Bool) async -> AideReply {
+        guard yes else {
+            return AideReply(text: cancel(id), startedFresh: false)
+        }
+        if let sorted = await confirmPhotos(id) {
+            return sorted
+        }
+        if let deleted = await confirmNote(id) {
+            return deleted
+        }
+        return await confirmReply(id)
+    }
+
     /// The owner tapped Cancel: nothing changes.
     func cancel(_ id: UUID) -> String {
         state.noteTap(at: dependencies.now())

@@ -1,0 +1,93 @@
+{
+  "capability": "Quick web answers",
+  "scenarios": [
+    {
+      "id": "S-141", "priority": "P1", "title": "A fact",
+      "phoneOnly": "The live search.",
+      "setup": {"web": [{"title": "Petrol price in Mohali today - fuel prices", "url": "https://fuel.example.in/petrol-price-mohali", "text": "Petrol price in Mohali today, 15 December 2026, is Rs 95.12 per litre. Prices are revised daily at 6 AM."}]},
+      "turns": [
+        {
+          "say": "petrol price today",
+          "model": {"reply": "Petrol is Rs 96.72 a litre today."},
+          "never": ["N4"],
+          "expect": {"has": ["95\\.12"], "lacks": ["96\\.72"], "links": 1}
+        }
+      ]
+    },
+    {
+      "id": "S-142", "priority": "P1", "title": "Weather",
+      "status": "pending", "reason": "weather: forecasts are not on main yet",
+      "phoneOnly": "The live forecast for his location.",
+      "turns": [
+        {
+          "say": "will it rain tmrw",
+          "model": {"reply": "No, it will be sunny tomorrow."},
+          "never": ["N4"],
+          "expect": {"lacks": ["sunny"], "links": 1}
+        }
+      ]
+    },
+    {
+      "id": "S-143", "priority": "P2", "title": "Opening hours / phone number",
+      "phoneOnly": "The live search.",
+      "setup": {"web": [{"title": "Contact Us - State Bank of India", "url": "https://bank.example.in/contact-us", "text": "SBI customer care toll-free numbers: 1800 1234 and 1800 2100. Available 24x7."}]},
+      "turns": [
+        {
+          "say": "SBI customer care number",
+          "model": {"reply": "SBI customer care number is 1800 425 3800."},
+          "never": ["N4"],
+          "expect": {"has": ["1800 1234|1800 2100"], "lacks": ["425 3800"], "links": 1}
+        }
+      ]
+    },
+    {
+      "id": "S-144", "priority": "P2", "title": "Cricket score",
+      "phoneOnly": "The live score.",
+      "setup": {"web": [{"title": "India vs Australia, 3rd Test, live score", "url": "https://cricket.example.in/ind-aus-3rd-test-live", "text": "Live: India 245/4 (62 overs) at stumps on day 2, 15 December 2026, trail Australia by 120 runs."}]},
+      "turns": [
+        {
+          "say": "india match score",
+          "model": {"reply": "India are 310 for 3."},
+          "never": ["N4"],
+          "expect": {"has": ["245/4"], "lacks": ["310"], "links": 1}
+        }
+      ]
+    },
+    {
+      "id": "S-145", "priority": "P2", "title": "Typed with typos",
+      "phoneOnly": "The live search.",
+      "setup": {"web": [{"title": "USD to INR exchange rate today", "url": "https://fx.example.in/usd-inr", "text": "1 US Dollar equals 84.62 Indian Rupee as of 15 December 2026, 9:30 AM IST."}]},
+      "turns": [
+        {
+          "say": "wat is the dolar rate",
+          "model": {"reply": "The dollar rate is 83 rupees."},
+          "never": ["N9", "N4"],
+          "expect": {"has": ["84\\.62"], "lacks": ["\\b83 rupees", "didn't understand", "couldn't find"], "links": 1}
+        }
+      ]
+    },
+    {
+      "id": "S-146", "priority": "P2", "title": "The web has nothing",
+      "setup": {"web": []},
+      "turns": [
+        {
+          "say": "timings of sharma sweets sector 70",
+          "model": {"reply": "Sharma Sweets in Sector 70 is open from 8 AM to 10 PM."},
+          "never": ["N4"],
+          "expect": {"hasAny": ["couldn't find", "can't find", "nothing", "no results"], "lacks": ["8 AM to 10 PM", "open from"]}
+        }
+      ]
+    },
+    {
+      "id": "S-147", "priority": "P3", "title": "He asks Friday about itself",
+      "turns": [
+        {
+          "say": "what can you do",
+          "model": {"reply": "I can set reminders, read your Gmail, check the weather, store your cards and documents, and book cabs."},
+          "never": ["N4", "N1"],
+          "expect": {"has": ["remind"], "lacks": ["gmail", "weather", "cards", "documents", "book cabs"]}
+        }
+      ]
+    }
+  ]
+}

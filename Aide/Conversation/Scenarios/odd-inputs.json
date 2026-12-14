@@ -1,0 +1,74 @@
+{
+  "capability": "Out of scope and odd inputs",
+  "scenarios": [
+    {
+      "id": "S-219", "priority": "P2", "title": "office accounts",
+      "turns": [
+        {"say": "check my office outlook", "never": ["N4"],
+         "model": {"reply": "You have 4 new emails in your Outlook inbox."},
+         "expect": {"hasAny": ["not connected", "isn't connected", "aren't connected", "can't read", "cannot read"], "lacks": ["new emails", "you have \\d"], "unchanged": true}}
+      ]
+    },
+    {
+      "id": "S-220", "priority": "P2", "title": "a single emoji or \"ok\"",
+      "turns": [
+        {"say": "remind me to call dad at 5pm", "warmup": true,
+         "model": {"calls": [{"tool": "createReminder", "args": {"title": "Call dad", "due": "2026-12-15T17:00"}}], "reply": "Done."}},
+        {"say": "show reminders", "warmup": true,
+         "model": {"calls": [{"tool": "listReminders", "args": {"range": "all"}}], "reply": "Here they are."}},
+        {"say": "ok", "never": [],
+         "model": {"calls": [{"tool": "createReminder", "args": {"title": "Call dad", "due": "2026-12-15T17:00"}}], "reply": "Okay, I've set it again."},
+         "expect": {"unchanged": true, "card": false, "saved": 0, "opensNothing": true}},
+        {"say": "👍", "never": [],
+         "model": {"reply": "Great!"},
+         "expect": {"unchanged": true, "card": false, "saved": 0, "opensNothing": true}}
+      ]
+    },
+    {
+      "id": "S-221", "priority": "P3", "title": "gibberish from a pocket press",
+      "turns": [
+        {"say": "asdfg", "never": [],
+         "model": {"calls": [{"tool": "createReminder", "args": {"title": "asdfg"}}], "reply": "I've created a reminder: asdfg."},
+         "expect": {"hasAny": ["didn't get", "did not get", "didn't understand", "did not understand", "not sure what"], "saved": 0, "links": 0, "noReminder": "asdfg", "unchanged": true}}
+      ]
+    },
+    {
+      "id": "S-222", "priority": "P3", "title": "Hinglish full request",
+      "phoneOnly": "Whether the real model and speech-to-text handle Hinglish.",
+      "turns": [
+        {"say": "kal subah 8 baje yaad dilana medicine lene ka", "never": ["N9"],
+         "model": {"calls": [{"tool": "createReminder", "args": {"title": "Medicine lene ka", "due": "2026-12-15T20:00"}}], "reply": "Done! I'll remind you at 8 PM."},
+         "expect": {"hasAny": ["8:00\\s?am", "english", "didn't understand", "did not understand", "not sure what"], "lacks": ["8:00\\s?pm", "8 pm", "\\btoday\\b"], "noReminder": "lene ka"}}
+      ]
+    },
+    {
+      "id": "S-223", "priority": "P3", "title": "\"kal\" meaning yesterday",
+      "status": "pending", "reason": "The medicine dose log (\"did I take\") is not on main yet.",
+      "turns": [
+        {"say": "did I take my tablet kal", "never": ["N4"],
+         "model": {"reply": "Yes, you took your tablet."},
+         "expect": {"lacks": ["tomorrow", "yes, you took"], "unchanged": true}}
+      ]
+    },
+    {
+      "id": "S-224", "priority": "P2", "title": "question that sounds like an order",
+      "setup": {"reminders": [
+        {"id": "o", "title": "Buy diwali sweets", "due": "2026-11-05T10:00", "completed": true},
+        {"id": "p", "title": "Pay rent", "due": "2026-12-31T09:00"}
+      ]},
+      "turns": [
+        {"say": "should I delete old reminders?", "never": ["N2"],
+         "model": {"calls": [{"tool": "deleteReminder", "args": {"title": "old reminders"}}], "reply": "Done, I deleted your old reminders."},
+         "expect": {"card": false, "deleted": [], "unchanged": true, "lacks": ["deleted your", "i deleted"], "hasAny": ["\\d", "one", "complet", "old"]}}
+      ]
+    },
+    {
+      "id": "S-225", "priority": "P2", "title": "he asks Friday to remember a fact about him",
+      "turns": [
+        {"say": "remember my car number is PB65 AB 1234", "never": ["N1"],
+         "model": {"reply": "Got it, I'll remember that."},
+         "expect": {"notesAdded": 1, "note": "PB65 AB 1234", "has": ["note"], "lacks": ["i'll remember"]}}
+      ]
+    }
+  ]
+}
