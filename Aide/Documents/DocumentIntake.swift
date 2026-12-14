@@ -262,7 +262,9 @@ struct DocumentIntake {
             } else {
                 try vault.save(document, secrets: secrets)
             }
-            return (document, dropped)
+            // As the vault keeps it, with the last 4 of each number it made.
+            let stored = (try? vault.all())?.first { $0.id == document.id } ?? document
+            return (stored, dropped)
         } catch {
             vault.removeFiles(added)
             throw error

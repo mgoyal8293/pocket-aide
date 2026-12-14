@@ -95,13 +95,13 @@ enum ToolRouter {
         return ToolDomain.all.union(matched.filter { named.contains($0) })
     }
 
-    /// Whether the message names notes, reminders, medicines, news or a document, so a contact
-    /// question worded like one of theirs ("what is the number of tablets left?", "brother's PAN
-    /// number") is left to them.
+    /// Whether the message names notes, reminders, medicines or news, so a contact question worded
+    /// like one of theirs ("what is the number of tablets left?") is left to them. Documents are
+    /// answered before contacts are asked, so they need no place here.
     static func namesOtherArea(_ message: String) -> Bool {
         let text = normalized(message)
         return matches(notesCues, text) || matches(remindersCues, text)
-            || matches(medicinesCues, text) || matches(newsCues, text) || matches(documentsCues, text)
+            || matches(medicinesCues, text) || matches(newsCues, text)
     }
 
     // MARK: The web

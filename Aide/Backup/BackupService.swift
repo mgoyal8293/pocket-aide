@@ -562,9 +562,16 @@ final class BackupService: @unchecked Sendable {
 
     /// Runs folder work away from the screen, under a limit: iCloud Drive may have to download a
     /// file first, and a stuck download must not hold the screen.
+    /// The work runs on a dispatch queue, not Swift's small pool of task threads: a file
+    /// coordinator blocks its thread while it waits, and blocked task threads would keep the
+    /// limit's own timer from firing.
     private func timed<T: Sendable>(_ limit: Duration, _ work: @escaping @Sendable () throws -> T) async throws -> T {
         try await Wait.run(within: limit) {
-            try await Task.detached(priority: .userInitiated) { try work() }.value
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<T, Error>) in
+                DispatchQueue.global(qos: .userInitiated).async {
+                    continuation.resume(with: Result { try work() })
+                }
+            }
         }
     }
 
