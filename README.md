@@ -12,8 +12,11 @@ The app shows as **Friday** on the Home Screen (the bundle id is unchanged, so a
 over the old one).
 
 - **Speak instead of typing.** Tap the mic in the message box and say what you want in English. The
-  words appear in the box as you speak; tap the mic again, or stop talking for about 2 seconds, and
-  they are sent as your message. Speech is turned into text on the iPhone itself, in the phone's own
+  mic **only types**: your words go into the box where the cursor is, after anything already there,
+  which is never erased - stop to think and the words before the pause stay. While it listens the
+  box shows the words as they come and takes no typing, so nothing you type is lost. Tap the mic again, or
+  stop talking for about 2 seconds, and listening stops with the words left in the box to read and
+  correct. **Nothing is sent until you tap send.** Speech is turned into text on the iPhone itself, in the phone's own
   English (en-IN, en-CA, ...) or US English; if the phone cannot do that on the device, Friday says
   so and does not listen. iOS asks for the microphone and speech recognition the first time.
 - **Spoken replies.** Short replies are read aloud. A list is shown, and only its count is read
@@ -100,10 +103,19 @@ over the old one).
     and the reply says what was not read.
   - Words that name an album (*"save it to Receipts"*) save the picture to that album as before.
     Pictures sent with no words get one question: a note, or an album?
+  - **A picture of a card or ID.** When the text read holds a card number (one that passes the
+    Luhn check), an Aadhaar, PAN or passport number, or a bank account number, the note keeps it
+    masked to its last 4 (*•••• 1111*), and the picture and its text stay out of the notes copy.
+    A number shaped like one that fails its check - one digit misread - is masked the same way.
+    The kind is read as Documents reads it, so it is filed there as the kind it was offered as.
+    Friday asks once: *"This looks like a card - save it in Documents instead?"* **Yes** saves the
+    picture in Documents with the full number behind Face ID and deletes the note; **Cancel** keeps
+    the note as it is.
 - **A weekly copy of your notes.** Once a week, when Friday comes to the front, every note is copied
   into a plain text file (*Friday notes 2026-12-14.txt*) in **Files > On My iPhone > Friday**, so
   nothing is lost if a 7-day refresh is missed. Pictures kept with notes are copied beside it, into
   a **Friday note pictures** folder, and each such note lists its picture, code, date and reminder.
+  A picture that shows a card or ID number, and the text read from it, are left out of the copy.
   Say *"export my notes"*, or use **Copy notes to Files now** in the **...** menu at the top right,
   for a copy at once; **Choose folder for notes copy** in the same menu picks another folder once.
 - **News.** Say *"news"*, *"what's the news"* or *"news about cricket"* (also *"cricket news"*).
@@ -503,7 +515,9 @@ What to expect:
 - Friday comes to the front only when it must: a question waiting for **Yes** or **Cancel**; a
   WhatsApp or a text to open; the
   first reminder request, so iOS can ask for Reminders access; or if iOS could not ask you for the
-  request, in which case Friday opens with the mic already listening.
+  request, in which case Friday opens with the mic already listening. That listening, started by
+  the Action Button, still sends what you said by itself when you stop; the mic you tap in the
+  message box only types.
 - If iOS shows a text box instead of listening, tap the mic on the keyboard and speak.
 
 ### Updating Aide
@@ -555,7 +569,8 @@ To add a capability: add a tool file under `Aide/Tools` and one line in `ToolReg
 
 `Aide/Conversation/Scenarios` holds the QA catalogue's 225 conversation scenarios (S-001 to S-225),
 one JSON file per capability, with their catalogue ids. Each scenario lists its setup (reminders,
-notes, contacts, web pages, pictures' text), its turns - what he types or taps - and what must be
+notes, contacts, web pages, pictures' text), its turns - what he types, taps, or speaks into the
+message box with the mic (then checked: what the box holds, and that nothing was sent) - and what must be
 true after each turn: words in the reply, a Yes / Cancel card or none, and what the reminder, note,
 contact and album stores hold. `ScenarioRunner` plays every turn through `AideSession`, the real
 request path, against stores in memory and the fixed clock Tuesday 15 December 2026, 10:00 AM in

@@ -407,6 +407,114 @@ final class PictureNotesTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: folder.appendingPathComponent("Friday note pictures/\(name)").path))
     }
 
+    // MARK: Card and ID numbers in a picture
+
+    static let cardShot = """
+        HDFC BANK
+        Millennia Credit Card
+        4111 1111 1111 1111
+        VALID THRU 08/29
+        """
+
+    func testACardNumberIsKeptMaskedAndDocumentsIsOfferedOnce() async throws {
+        let aide = session(reading: Self.cardShot)
+        let reply = await aide.reply(to: "save this", pictures: [screenshot])
+        XCTAssertTrue(reply.text.contains("This looks like a card - save it in Documents instead?"), reply.text)
+        XCTAssertNotNil(reply.confirmation, "Yes and Cancel under the offer")
+        XCTAssertFalse(reply.text.contains("4111 1111 1111 1111"), reply.text)
+        XCTAssertFalse((reply.spoken ?? "").contains("4111"), reply.spoken ?? "")
+
+        let note = try XCTUnwrap(try notes.all().first)
+        let picture = try XCTUnwrap(note.picture)
+        XCTAssertEqual(picture.heldBack, .card)
+        XCTAssertFalse(note.searchableText.contains("4111"), note.searchableText)
+        XCTAssertTrue(picture.recognisedText.contains("•••• 1111"), picture.recognisedText)
+
+        let copy = NotesExportText.render(try notes.all(), exportedAt: TestClock.now, calendar: TestClock.calendar, locale: TestClock.locale)
+        XCTAssertFalse(copy.contains("4111"), copy)
+        XCTAssertFalse(copy.contains("Text in the picture"), copy)
+        XCTAssertFalse(copy.contains("Picture: "), copy)
+        XCTAssertTrue(copy.contains("left out of this copy: it shows a card number"), copy)
+        XCTAssertEqual(NotesExportText.copiedPictures(try notes.all()), [], "The picture of the card is not copied")
+
+        // Cancel keeps the note as it is; the offer is not made again.
+        let card = try XCTUnwrap(reply.confirmation)
+        let kept = await aide.answer(card, yes: false)
+        XCTAssertEqual(kept.text, AideSession.keptAsNote)
+        XCTAssertEqual(try notes.all().count, 1)
+        let again = await aide.answer(card, yes: true)
+        XCTAssertFalse(again.text.contains("Saved"), again.text)
+        XCTAssertEqual(try notes.all().count, 1)
+    }
+
+    func testYesMovesTheCardIntoDocumentsWithTheFullNumberSealed() async throws {
+        let aide = session(reading: Self.cardShot)
+        let reply = await aide.reply(to: "save this", pictures: [screenshot])
+        let card = try XCTUnwrap(reply.confirmation)
+        let moved = await aide.answer(card, yes: true)
+        XCTAssertTrue(moved.text.contains("in Documents"), moved.text)
+        XCTAssertTrue(moved.text.contains("Face ID"), moved.text)
+        XCTAssertFalse(moved.text.contains("4111"), moved.text)
+        XCTAssertEqual(moved.documents.count, 1)
+        XCTAssertEqual(try notes.all().count, 0, "The note and its picture are gone")
+
+        let vault = aide.dependencies.documentVault
+        let document = try XCTUnwrap(try vault.all().first)
+        XCTAssertEqual(document.kind, .card)
+        XCTAssertFalse(document.readText.contains("4111 1111 1111 1111"), document.readText)
+        let secrets = try await vault.reveal(document.id, reason: "test")
+        XCTAssertEqual(secrets[FieldKey.cardNumber.rawValue]?.filter(\.isNumber), "4111111111111111")
+    }
+
+    func testEachKindOfNumberIsFoundAndMasked() {
+        XCTAssertEqual(SensitiveText.found(in: Self.cardShot), .card)
+        XCTAssertEqual(SensitiveText.found(in: "Aadhaar\n2345 6789 0124"), .aadhaar)
+        XCTAssertEqual(SensitiveText.found(in: "INCOME TAX DEPARTMENT\nABCDE1234F"), .pan)
+        XCTAssertEqual(SensitiveText.found(in: "REPUBLIC OF INDIA\nPASSPORT\nPassport No. W7654321"), .passport)
+        XCTAssertEqual(SensitiveText.found(in: "SBI\nAccount No: 30112345678"), .bankAccount)
+        XCTAssertNil(SensitiveText.found(in: Self.coupon))
+        // A code of a passport number's shape is not one without the word.
+        XCTAssertNil(SensitiveText.found(in: "Use code W7654321 at checkout"))
+
+        XCTAssertFalse(SensitiveText.redactedForNote("Passport No. W7654321").contains("W7654321"))
+        XCTAssertTrue(SensitiveText.redactedForNote("Passport No. W7654321").contains("4321"))
+        XCTAssertFalse(SensitiveText.redactedForNote("Account No: 30112345678").contains("30112345678"))
+        XCTAssertEqual(SensitiveText.redactedForNote(Self.coupon), Self.coupon, "A coupon is left as it is")
+    }
+
+    func testACardNumberMisreadByOneDigitIsStillMaskedAndLeftOut() async throws {
+        let misread = Self.cardShot.replacingOccurrences(of: "4111 1111 1111 1111", with: "4111 1111 1111 1112")
+        XCTAssertFalse(Luhn.isValid("4111 1111 1111 1112"), "The misread number fails its check")
+        let aide = session(reading: misread)
+        let reply = await aide.reply(to: "save this", pictures: [screenshot])
+        XCTAssertFalse(reply.text.contains("1111 1112"), reply.text)
+        let note = try XCTUnwrap(try notes.all().first)
+        XCTAssertFalse(note.searchableText.contains("4111"), note.searchableText)
+        XCTAssertTrue(note.searchableText.contains("•••• 1112"), note.searchableText)
+        let copy = NotesExportText.render(try notes.all(), exportedAt: TestClock.now, calendar: TestClock.calendar, locale: TestClock.locale)
+        XCTAssertFalse(copy.contains("4111"), copy)
+        XCTAssertEqual(NotesExportText.copiedPictures(try notes.all()), [])
+        // Its own words say it is a credit card, so Documents is offered as well.
+        XCTAssertTrue(reply.text.contains("This looks like a card"), reply.text)
+    }
+
+    func testANumberShapedLikeAnIDWithNoWordsIsMaskedButNotOffered() async throws {
+        let aide = session(reading: "Ref 5432 9876 1234\nThanks for visiting")
+        let reply = await aide.reply(to: "save this", pictures: [screenshot])
+        XCTAssertNil(reply.confirmation, reply.text)
+        let note = try XCTUnwrap(try notes.all().first)
+        XCTAssertFalse(note.searchableText.contains("5432 9876"), note.searchableText)
+        XCTAssertEqual(NotesExportText.copiedPictures(try notes.all()), [])
+    }
+
+    func testAnOlderNoteWithANumberInItsTextIsStillLeftOutOfTheCopy() throws {
+        let details = PictureNoteDetails(images: ["old.jpg"], words: "save this", recognisedText: Self.cardShot)
+        let note = Note(text: "HDFC card", savedAt: TestClock.now, savedDay: today, about: nil, picture: details)
+        let copy = NotesExportText.render([note], exportedAt: TestClock.now, calendar: TestClock.calendar, locale: TestClock.locale)
+        XCTAssertFalse(copy.contains("4111"), copy)
+        XCTAssertEqual(NotesExportText.copiedPictures([note]), [])
+    }
+
     func testTheSummaryCarriesThePictureNoteLastShown() async throws {
         let aide = session()
         _ = await aide.reply(to: "save it", pictures: [screenshot])

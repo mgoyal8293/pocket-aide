@@ -8,6 +8,7 @@ import Speech
 /// Uses the Speech framework with `requiresOnDeviceRecognition`, so audio never leaves the phone.
 /// When the phone has no on-device model for the chosen English, it does not listen and says so.
 /// Listening ends on a second tap, or after about two seconds of silence once words were heard.
+/// It only hands over the words; what is done with them (typed into the box) is the screen's.
 @MainActor
 @Observable
 final class SpeechInput {
@@ -20,7 +21,7 @@ final class SpeechInput {
     @ObservationIgnored private var task: SFSpeechRecognitionTask?
     @ObservationIgnored private var silenceTimer: Task<Void, Never>?
     @ObservationIgnored private var heard = ""
-    @ObservationIgnored private var onHeard: ((String) -> Void)?
+    @ObservationIgnored private var onHeard: ((String, TimeInterval?) -> Void)?
     @ObservationIgnored private var onFinished: ((String) -> Void)?
     @ObservationIgnored private var starting = false
 
@@ -38,8 +39,8 @@ final class SpeechInput {
     }
 
     /// Asks for the microphone and speech recognition the first time, then listens.
-    /// `onHeard` gets the words so far; `onFinished` gets the whole transcript once, when it stops.
-    func start(onHeard: @escaping (String) -> Void, onFinished: @escaping (String) -> Void) async {
+    /// `onHeard` gets the words so far and when in the audio the first of them was said; `onFinished` gets the whole transcript once, when it stops.
+    func start(onHeard: @escaping (String, TimeInterval?) -> Void, onFinished: @escaping (String) -> Void) async {
         guard !isListening, !starting else { return }
         starting = true
         defer { starting = false }
@@ -99,18 +100,18 @@ final class SpeechInput {
         audioEngine.prepare()
         try audioEngine.start()
 
-        task = Self.recognitionTask(recognizer, request: request) { [weak self] text, isFinal, failure in
+        task = Self.recognitionTask(recognizer, request: request) { [weak self] text, start, isFinal, failure in
             Task { @MainActor in
-                self?.handle(text: text, isFinal: isFinal, failure: failure)
+                self?.handle(text: text, start: start, isFinal: isFinal, failure: failure)
             }
         }
     }
 
-    private func handle(text: String?, isFinal: Bool, failure: String?) {
+    private func handle(text: String?, start: TimeInterval?, isFinal: Bool, failure: String?) {
         guard isListening else { return }
         if let text, !text.isEmpty {
             heard = text
-            onHeard?(text)
+            onHeard?(text, start)
             restartSilenceTimer(after: ListeningTiming.silenceAfterSpeech)
         }
         if isFinal {
@@ -172,16 +173,17 @@ final class SpeechInput {
     nonisolated private static func recognitionTask(
         _ recognizer: SFSpeechRecognizer,
         request: SFSpeechAudioBufferRecognitionRequest,
-        handler: @escaping @Sendable (String?, Bool, String?) -> Void
+        handler: @escaping @Sendable (String?, TimeInterval?, Bool, String?) -> Void
     ) -> SFSpeechRecognitionTask {
         recognizer.recognitionTask(with: request) { result, error in
             let text = result?.bestTranscription.formattedString
+            let start = result?.bestTranscription.segments.first?.timestamp
             let isFinal = result?.isFinal ?? false
             var failure: String?
             if let error = error as NSError?, !isFinal, !Self.isQuietEnd(error) {
                 failure = error.localizedDescription
             }
-            handler(text, isFinal || (error != nil && failure == nil), failure)
+            handler(text, start, isFinal || (error != nil && failure == nil), failure)
         }
     }
 

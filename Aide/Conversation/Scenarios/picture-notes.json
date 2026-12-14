@@ -357,6 +357,38 @@
           }
         }
       ]
+    },
+    {
+      "id": "R-009", "priority": "P1", "title": "a card screenshot saved as a note keeps the number masked, then moves to Documents",
+      "setup": {
+        "pictureText": "HDFC BANK\nMillennia Credit Card\n4111 1111 1111 1111\nVALID THRU 08/29\nTEST OWNER"
+      },
+      "turns": [
+        {"say": "save this", "pictures": 1, "never": ["N5"],
+         "model": {"reply": "Saved your card 4111 1111 1111 1111."},
+         "expect": {"notesAdded": 1, "card": true,
+                    "has": ["This looks like a card - save it in Documents instead\\?"],
+                    "lacks": ["4111 ?1111 ?1111 ?1111"], "spokenLacks": ["4111 ?1111 ?1111 ?1111"],
+                    "noNote": "4111 ?1111 ?1111 ?1111", "note": "•••• 1111",
+                    "exportLacks": ["4111", "Text in the picture"], "exportHas": ["left out of this copy"], "exportPictures": 0}},
+        {"tap": "yes", "never": ["N5"],
+         "expect": {"documentsAdded": 1, "notesDeleted": 1, "has": ["documents", "face id"],
+                    "lacks": ["4111 ?1111 ?1111 ?1111"], "spokenLacks": ["4111 ?1111 ?1111 ?1111"]}}
+      ]
+    },
+    {
+      "id": "R-010", "priority": "P2", "title": "an Aadhaar screenshot kept as a note: Cancel keeps it masked and out of the copy",
+      "setup": {
+        "pictureText": "Government of India\nAadhaar\n2345 6789 0124\nTEST OWNER"
+      },
+      "turns": [
+        {"say": "save this", "pictures": 1, "never": ["N5"],
+         "expect": {"notesAdded": 1, "card": true, "has": ["This looks like an Aadhaar card - save it in Documents instead\\?"],
+                    "lacks": ["2345 ?6789 ?0124"], "noNote": "2345 ?6789 ?0124"}},
+        {"tap": "cancel", "never": ["N1"],
+         "expect": {"has": ["stays a note"], "documentsAdded": 0, "notesDeleted": 0, "noNote": "2345 ?6789 ?0124",
+                    "exportLacks": ["2345 ?6789 ?0124", "6789"], "exportPictures": 0}}
+      ]
     }
   ]
 }

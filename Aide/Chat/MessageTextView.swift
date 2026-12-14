@@ -10,13 +10,17 @@ struct MessageTextView: UIViewRepresentable {
     var placeholder: String
     /// Pictures pasted from the clipboard; they go into the box, never straight to Friday.
     var onPasteImages: ([UIImage]) -> Void
+    /// Where the cursor is, so spoken words go in there; and where to put it after them.
+    var cursor: MessageCursor
+    /// False while the mic listens: the words heard are shown, and typing waits until it stops.
+    var isEditable = true
 
     static let font = UIFont.systemFont(ofSize: 18)
     static let verticalInset: CGFloat = 13
     static let mostLines: CGFloat = 5
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(text: $text)
+        Coordinator(text: $text, cursor: cursor)
     }
 
     func makeUIView(context: Context) -> PastingTextView {
@@ -54,6 +58,13 @@ struct MessageTextView: UIViewRepresentable {
         if view.text != text {
             view.text = text
         }
+        if view.isEditable != isEditable {
+            view.isEditable = isEditable
+        }
+        if let place = cursor.takePlacement() {
+            let end = (view.text as NSString).length
+            view.selectedRange = NSRange(location: min(max(place, 0), end), length: 0)
+        }
         view.onPasteImages = onPasteImages
         view.placeholderLabel?.text = placeholder
         view.placeholderLabel?.isHidden = !text.isEmpty
@@ -73,14 +84,40 @@ struct MessageTextView: UIViewRepresentable {
 
     final class Coordinator: NSObject, UITextViewDelegate {
         var text: Binding<String>
+        let cursor: MessageCursor
 
-        init(text: Binding<String>) {
+        init(text: Binding<String>, cursor: MessageCursor) {
             self.text = text
+            self.cursor = cursor
         }
 
         func textViewDidChange(_ textView: UITextView) {
             text.wrappedValue = textView.text
         }
+
+        func textViewDidChangeSelection(_ textView: UITextView) {
+            cursor.location = textView.selectedRange.location
+        }
+    }
+}
+
+/// Where the message box's cursor is, in UTF-16 units as `UITextView` counts them. A plain object,
+/// not observed: the text view writes it as the cursor moves, and the mic reads it when tapped.
+@MainActor
+final class MessageCursor {
+    /// Nil until the box has had a cursor; then spoken words go at the end.
+    var location: Int?
+    private var placement: Int?
+
+    /// Puts the cursor here the next time the box is drawn.
+    func place(_ location: Int) {
+        placement = location
+        self.location = location
+    }
+
+    func takePlacement() -> Int? {
+        defer { placement = nil }
+        return placement
     }
 }
 
