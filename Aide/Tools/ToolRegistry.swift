@@ -33,6 +33,10 @@ enum ToolRegistry {
                                 picker: TimeOrderPicker(), locale: Locale(identifier: "en_US"), now: { Date() })
         /// The stories the reply shows, and a source name waiting for its website.
         var newsState = NewsConversationState()
+        /// Where web questions are searched. Nothing by default, so tests never reach the network.
+        var webSearch: any WebSearching = NoWebSearch()
+        /// What may shorten a web answer; every word it writes is checked against the source.
+        var webSummarizer: any WebSummarizing = NoWebSummary()
 
         static func live() -> Dependencies {
             let notes = FileNoteStore.live()
@@ -45,7 +49,9 @@ enum ToolRegistry {
                 medicineNotifier: LocalMedicineNotifier(),
                 noteStore: notes,
                 notesExporter: NotesExporter(store: notes),
-                newsDesk: NewsDesk.live(locale: .autoupdatingCurrent)
+                newsDesk: NewsDesk.live(locale: .autoupdatingCurrent),
+                webSearch: CombinedWebSearch(),
+                webSummarizer: OnDeviceWebSummarizer()
             )
         }
 
