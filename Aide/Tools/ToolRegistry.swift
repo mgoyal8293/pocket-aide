@@ -61,17 +61,41 @@ enum ToolRegistry {
         var pictureReader: any PictureTextReading = NoPictureText()
         /// Labels what kind of item a picture is when code cannot tell. Nothing by default.
         var itemLabeler: any ItemLabeling = NoItemLabel()
+        /// The owner's documents: a vault in a new temporary folder with an in-memory box by
+        /// default, so tests never touch the Keychain or the Secure Enclave.
+        var documentVault: DocumentVault = .temporary()
+        /// Whose documents: "me" and the family list.
+        var documentPeople: DocumentPeople = .temporary()
+        /// The documents shown this turn, for their cards.
+        var documentState = DocumentConversationState()
+        /// Picks a document's kind from text with every digit hidden. Nothing by default.
+        var documentLabeler: any DocumentLabeling = NoDocumentLabel()
+        /// Reads a PDF's text. Nothing by default.
+        var pdfReader: any PDFTextReading = NoPDFText()
+        /// The weekly encrypted backup, its restore and the device list. Nil in tests that do not
+        /// need it.
+        var backup: BackupService?
+        /// Where Friday's own small settings are kept (the card reminders' cycles). A new suite by
+        /// default.
+        var appDefaults: UserDefaults = UserDefaults(suiteName: "friday-tests-\(UUID().uuidString)") ?? .standard
 
         static func live() -> Dependencies {
             let notes = FileNoteStore.live()
             let noteImages = NoteImageStore.live()
             let waits = WaitLimits.standard
+            let medicines = FileMedicineStore()
+            let keys = KeychainBackupKeyStore()
+            let vault = DocumentVault.live(backupKeys: keys)
+            let phone = PhoneData(
+                vault: vault, notes: notes, medicines: medicines, noteImages: noteImages, defaults: .standard,
+                settingsDomain: Bundle.main.bundleIdentifier ?? "io.github.mgoyal8293.pocketaide",
+                extraFolders: [FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]])
             return Dependencies(
                 reminderStore: TimedReminderStore(base: EventKitReminderStore(), limits: waits),
                 calendar: .autoupdatingCurrent,
                 locale: .autoupdatingCurrent,
                 now: { Date() },
-                medicineStore: FileMedicineStore(),
+                medicineStore: medicines,
                 medicineNotifier: LocalMedicineNotifier(),
                 noteStore: notes,
                 notesExporter: NotesExporter(store: notes, images: noteImages),
@@ -84,8 +108,31 @@ enum ToolRegistry {
                 waits: waits,
                 noteImages: noteImages,
                 pictureReader: VisionTextReader(),
-                itemLabeler: OnDeviceItemLabel()
+                itemLabeler: OnDeviceItemLabel(),
+                documentVault: vault,
+                documentPeople: DocumentPeople(defaults: .standard),
+                documentLabeler: OnDeviceDocumentLabel(),
+                pdfReader: PDFKitTextReader(pictures: VisionTextReader()),
+                backup: BackupService(phone: phone, keys: keys, settings: BackupSettings(defaults: .standard), limits: waits),
+                appDefaults: .standard
             )
+        }
+
+        /// Finding documents from the chat.
+        var documents: DocumentDesk {
+            DocumentDesk(vault: documentVault, people: documentPeople, calendar: calendar, locale: locale, now: now)
+        }
+
+        /// Reading a scan, picture, PDF or pasted text into a document, and saving it.
+        var documentIntake: DocumentIntake {
+            DocumentIntake(pictures: pictureReader, pdfs: pdfReader, labeler: documentLabeler, people: documentPeople,
+                           limits: waits)
+        }
+
+        /// A reminder before each card's payment is due, one per card per cycle.
+        var cardReminders: CardDueReminders {
+            CardDueReminders(vault: documentVault, reminders: reminderStore, defaults: appDefaults, calendar: calendar,
+                             locale: locale, now: now)
         }
 
         /// Notes saved from pictures: reading them, the reminder, finding and deleting them.
@@ -139,6 +186,10 @@ enum ToolRegistry {
         }
         if domains.contains(.photos) {
             tools.append(SortPhotosTool(desk: dependencies.photos, board: dependencies.replyBoard))
+        }
+        if domains.contains(.documents) {
+            tools.append(FindDocumentsTool(desk: dependencies.documents, state: dependencies.documentState,
+                                           board: dependencies.replyBoard))
         }
         return tools
     }

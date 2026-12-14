@@ -1,0 +1,149 @@
+import Foundation
+
+/// Numbers that must never leave their box: ID, account and card numbers, and the CVV. Code finds
+/// them, masks them to the last 4 and takes them out of anything that reaches the on-device model,
+/// the voice, the conversation summary or a notification.
+enum SensitiveText {
+    /// "•••• •••• 1234": only the last 4 characters shown, the rest as dots grouped like the original.
+    static func masked(_ value: String) -> String {
+        let compact = value.filter { !$0.isWhitespace && $0 != "-" }
+        guard compact.count > 4 else { return String(repeating: "•", count: max(compact.count, 3)) }
+        let tail = String(compact.suffix(4))
+        let hidden = compact.count - 4
+        var dots = ""
+        for index in 0..<hidden {
+            if index > 0, index % 4 == 0 { dots += " " }
+            dots += "•"
+        }
+        return dots + " " + tail
+    }
+
+    /// The last 4 characters of a value, kept beside the document so it can be shown masked
+    /// without opening the sealed box.
+    static func lastFour(_ value: String) -> String {
+        String(value.filter { !$0.isWhitespace && $0 != "-" }.suffix(4))
+    }
+
+    /// The CVV is never shown even masked: only dots.
+    static let hiddenCVV = "•••"
+
+    // MARK: Finding numbers in any text
+
+    /// Whether the text holds something that looks like an Aadhaar, PAN, card or account number.
+    static func containsSensitive(_ text: String) -> Bool {
+        !sensitiveRanges(in: text).isEmpty
+    }
+
+    /// The text with every Aadhaar, PAN, card and long account-like number masked to its last 4.
+    static func redacted(_ text: String) -> String {
+        let ranges = sensitiveRanges(in: text)
+        guard !ranges.isEmpty else { return text }
+        let result = NSMutableString(string: text)
+        for range in ranges.reversed() {
+            result.replaceCharacters(in: NSRange(range, in: text), with: masked(String(text[range])))
+        }
+        return result as String
+    }
+
+    /// What may be shown to the on-device model from a document's text: every digit replaced with
+    /// "#", so no number of any kind - ID, card, account, policy or phone - can reach it. Words
+    /// stay, so the model can still tell a bill from an insurance policy.
+    static func forModel(_ text: String) -> String {
+        let masked = redacted(text)
+        return String(masked.map { $0.isNumber ? "#" : $0 }).replacingOccurrences(of: "•", with: "#")
+    }
+
+    /// Ranges of the sensitive numbers in `text`, without overlaps, in order.
+    static func sensitiveRanges(in text: String) -> [Range<String.Index>] {
+        var found: [Range<String.Index>] = []
+        func add(_ range: Range<String.Index>) {
+            if !found.contains(where: { $0.overlaps(range) }) {
+                found.append(range)
+            }
+        }
+        // Cards first: 13 to 19 digits that pass the Luhn check.
+        for range in matches("(?<![0-9])[0-9](?:[ -]?[0-9]){12,18}(?![0-9])", in: text) {
+            if Luhn.isValid(String(text[range])) { add(range) }
+        }
+        // Aadhaar: 12 digits, in groups of 4 or run together, that pass the Verhoeff check.
+        for range in matches("(?<![0-9])[2-9][0-9]{3}[ -]?[0-9]{4}[ -]?[0-9]{4}(?![0-9])", in: text) {
+            if Verhoeff.isValid(String(text[range])) { add(range) }
+        }
+        // PAN: five letters, four digits, one letter.
+        for range in matches("(?<![A-Za-z0-9])[A-Za-z]{3}[PCHFATBLJGpchfatbljg][A-Za-z][0-9]{4}[A-Za-z](?![A-Za-z0-9])", in: text) {
+            add(range)
+        }
+        // A CVV he typed after its label.
+        for range in matches("(?i)\\b(?:cvv|cvc|cvv2|card verification(?: value| code)?)[ :=-]*([0-9]{3,4})\\b", in: text, group: 1) {
+            add(range)
+        }
+        // An account number after its label.
+        for range in matches("(?i)\\b(?:a/c|acc(?:ount)?|acct)(?:\\.|\\s)*(?:no\\.?|number|num|#)?[ :.-]*([0-9][0-9 -]{7,20}[0-9])", in: text, group: 1) {
+            add(range)
+        }
+        return found.sorted { $0.lowerBound < $1.lowerBound }
+    }
+
+    static func matches(_ pattern: String, in text: String, group: Int = 0) -> [Range<String.Index>] {
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return [] }
+        return regex.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap {
+            Range($0.range(at: group), in: text)
+        }
+    }
+}
+
+/// The Luhn check every payment card number passes.
+enum Luhn {
+    static func isValid(_ value: String) -> Bool {
+        let digits = value.compactMap(\.wholeNumberValue)
+        guard (13...19).contains(digits.count), value.allSatisfy({ $0.isNumber || $0 == " " || $0 == "-" }) else { return false }
+        var sum = 0
+        for (index, digit) in digits.reversed().enumerated() {
+            if index % 2 == 1 {
+                let doubled = digit * 2
+                sum += doubled > 9 ? doubled - 9 : doubled
+            } else {
+                sum += digit
+            }
+        }
+        return sum % 10 == 0
+    }
+}
+
+/// The Verhoeff check digit, which an Aadhaar number's last digit is.
+enum Verhoeff {
+    private static let multiplication: [[Int]] = [
+        [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [1, 2, 3, 4, 0, 6, 7, 8, 9, 5],
+        [2, 3, 4, 0, 1, 7, 8, 9, 5, 6], [3, 4, 0, 1, 2, 8, 9, 5, 6, 7],
+        [4, 0, 1, 2, 3, 9, 5, 6, 7, 8], [5, 9, 8, 7, 6, 0, 4, 3, 2, 1],
+        [6, 5, 9, 8, 7, 1, 0, 4, 3, 2], [7, 6, 5, 9, 8, 2, 1, 0, 4, 3],
+        [8, 7, 6, 5, 9, 3, 2, 1, 0, 4], [9, 8, 7, 6, 5, 4, 3, 2, 1, 0],
+    ]
+    private static let permutation: [[Int]] = [
+        [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [1, 5, 7, 6, 2, 8, 3, 0, 9, 4],
+        [5, 8, 0, 3, 7, 9, 6, 1, 4, 2], [8, 9, 1, 6, 0, 4, 3, 5, 2, 7],
+        [9, 4, 5, 3, 1, 2, 6, 8, 7, 0], [4, 2, 8, 6, 5, 7, 3, 9, 0, 1],
+        [2, 7, 9, 3, 8, 0, 6, 4, 1, 5], [7, 0, 4, 6, 9, 1, 3, 2, 5, 8],
+    ]
+    private static let inverse = [0, 4, 3, 2, 1, 5, 6, 7, 8, 9]
+
+    static func isValid(_ value: String) -> Bool {
+        let digits = value.compactMap(\.wholeNumberValue)
+        guard !digits.isEmpty else { return false }
+        var check = 0
+        for (index, digit) in digits.reversed().enumerated() {
+            check = multiplication[check][permutation[index % 8][digit]]
+        }
+        return check == 0
+    }
+
+    /// The digit that makes `value` followed by it valid.
+    static func checkDigit(for value: String) -> Int {
+        let digits = value.compactMap(\.wholeNumberValue)
+        var check = 0
+        for (index, digit) in digits.reversed().enumerated() {
+            check = multiplication[check][permutation[(index + 1) % 8][digit]]
+        }
+        return inverse[check]
+    }
+}

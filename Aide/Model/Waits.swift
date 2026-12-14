@@ -8,11 +8,16 @@ import Foundation
 ///   system alert, so it gets longer than `other`; 15 seconds would fire while he is still reading.
 /// - `request`: the chat's last guard on one whole request, longer than any chain of the waits
 ///   above, so it fires only when something with no limit of its own is stuck.
+/// - `reading`: reading the text of one scan, picture or PDF page set on the phone.
+/// - `backup`: one whole backup or restore - making the passphrase's key, sealing every file and
+///   writing it to the folder he picked.
 struct WaitLimits: Equatable, Sendable {
     var model: Duration
     var other: Duration
     var permission: Duration
     var request: Duration
+    var reading: Duration = .seconds(30)
+    var backup: Duration = .seconds(300)
 
     static let standard = WaitLimits(model: .seconds(20), other: .seconds(15), permission: .seconds(60),
                                      request: .seconds(120))

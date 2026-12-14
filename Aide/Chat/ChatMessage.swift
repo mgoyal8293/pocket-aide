@@ -58,6 +58,11 @@ struct ChatMessage: Identifiable, Equatable {
     var photoUndo: PhotoUndoButton?
     /// Notes saved with a picture, each with its picture, its code and a Copy button.
     var pictureNotes: [PictureNoteCard] = []
+    /// Documents found, each with its numbers masked; tapping one opens it, where Reveal and
+    /// Share are.
+    var documents: [DocumentCard] = []
+    /// An "Open Documents" button under the reply.
+    var opensDocuments = false
 }
 
 /// Undo under a contact reply: the change it reverses, and whether it was used.
@@ -121,9 +126,18 @@ struct AideReply: Equatable, Sendable {
     var undoPhotos: UUID?
     /// Notes saved with a picture that the reply shows as cards.
     var pictureNotes: [PictureNoteCard] = []
+    /// Documents the reply shows as cards, numbers masked.
+    var documents: [DocumentCard] = []
+    /// Whether the reply offers to open Documents.
+    var opensDocuments = false
 }
 
 extension AideReply {
+    init(_ output: DocumentOutput, startedFresh: Bool) {
+        self.init(text: output.text, startedFresh: startedFresh, spoken: output.spoken,
+                  documents: output.cards, opensDocuments: output.opensDocuments)
+    }
+
     init(_ output: PhotoOutput, startedFresh: Bool) {
         self.init(text: output.text, confirmation: output.confirmation, startedFresh: startedFresh,
                   spoken: output.spoken, photos: output.strip, undoPhotos: output.undo)

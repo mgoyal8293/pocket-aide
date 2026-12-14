@@ -70,6 +70,27 @@ final class SelfTestRunner: Identifiable {
         checks.append(noteRoundTripCheck())
         checks.append(refreshCheck())
         checks.append(exportCheck())
+        checks.append(SelfTestCheck(
+            name: "Face ID lock for numbers",
+            result: SecureEnclaveSecretBox.isAvailable ? .passed : .failed,
+            detail: SecureEnclaveSecretBox.isAvailable
+                ? "The Secure Enclave is there: full numbers and CVVs open only after Face ID."
+                : "No Secure Enclave here, so card and ID numbers can't be saved."))
+        checks.append(await restoreCheck())
+    }
+
+    /// The backup in iCloud Drive restored into a scratch store - never the owner's own - and the
+    /// counts compared with what the backup says it holds.
+    private func restoreCheck() async -> SelfTestCheck {
+        guard let backup = dependencies.backup else {
+            return SelfTestCheck(name: "Restore from backup", result: .info, detail: "Backup isn't part of this build.")
+        }
+        guard backup.isSetUp else {
+            return SelfTestCheck(name: "Restore from backup", result: .failed,
+                                 detail: "Backup isn't set up yet: open Documents > Backup, pick a folder in iCloud Drive and set a passphrase.")
+        }
+        let outcome = await backup.restoreTest()
+        return SelfTestCheck(name: "Restore from backup", result: outcome.passed ? .passed : .failed, detail: outcome.detail)
     }
 
     // MARK: Checks

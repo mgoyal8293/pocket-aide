@@ -9,9 +9,11 @@ enum ToolDomain: Hashable, Sendable {
     case contacts
     case messages
     case photos
+    case documents
 
-    /// What an unclear message is given. News, contacts, messages and photos join only when the
-    /// message names them, so their tools never take room in the model's small window otherwise.
+    /// What an unclear message is given. News, contacts, messages, photos and documents join only
+    /// when the message names them, so their tools never take room in the model's small window
+    /// otherwise.
     static let all: Set<ToolDomain> = [.reminders, .notes, .medicines]
 }
 
@@ -58,6 +60,16 @@ enum ToolRouter {
         "\\bvideos?\\b", "\\bselfies?\\b", "\\balbums?\\b",
     ]
 
+    /// Words that name a saved document: an ID, a bank account, a card, a policy, a bill receipt.
+    /// "Gift card" is a picture note's, not a document's.
+    static let documentsCues = [
+        "\\baa?dh?aa?r\\b", "\\bpan(?: card| number| no)?\\b(?! ?cake)", "\\bpassports?\\b", "\\bdriving licen[cs]e\\b",
+        "\\bvoter (?:id|card)\\b", "\\bifsc\\b", "\\bbank (?:account|details)\\b", "\\b(?:credit|debit) cards?\\b",
+        "(?<!gift )(?<!birthday )(?<!greeting )(?<!sim )(?<!memory )(?<!business )(?<!visiting )\\bcards?\\b",
+        "\\b(?:health|term|life) (?:insurance|policy|plan)\\b", "\\bmediclaim\\b", "\\binsurance polic(?:y|ies)\\b",
+        "\\bproperty tax\\b", "\\bwater bills?\\b", "\\bdocuments?\\b",
+    ]
+
     static func domains(for message: String) -> Set<ToolDomain> {
         let text = normalized(message)
         var matched = [
@@ -65,9 +77,10 @@ enum ToolRouter {
             (ToolDomain.reminders, matches(remindersCues, text)),
             (ToolDomain.medicines, matches(medicinesCues, text)),
             (ToolDomain.news, matches(newsCues, text)),
-            (ToolDomain.contacts, matches(contactsCues, text)),
+            (ToolDomain.contacts, matches(contactsCues, text) && !matches(documentsCues, text)),
             (ToolDomain.messages, matches(messagesCues, text)),
             (ToolDomain.photos, matches(photosCues, text)),
+            (ToolDomain.documents, matches(documentsCues, text)),
         ].filter { $0.1 }.map { $0.0 }
         // "Move the screenshots to Receipts" names photos; "move" there is not a reminder.
         if matched.contains(.photos), matched.contains(.reminders), !matches(["\\breminders?\\b", "\\bremind"], text) {
@@ -78,16 +91,17 @@ enum ToolRouter {
         if matched.count == 1 {
             return [matched[0]]
         }
-        let named: Set<ToolDomain> = [.news, .contacts, .messages, .photos]
+        let named: Set<ToolDomain> = [.news, .contacts, .messages, .photos, .documents]
         return ToolDomain.all.union(matched.filter { named.contains($0) })
     }
 
-    /// Whether the message names notes, reminders, medicines or news, so a contact question worded
-    /// like one of theirs ("what is the number of tablets left?") is left to them.
+    /// Whether the message names notes, reminders, medicines, news or a document, so a contact
+    /// question worded like one of theirs ("what is the number of tablets left?", "brother's PAN
+    /// number") is left to them.
     static func namesOtherArea(_ message: String) -> Bool {
         let text = normalized(message)
         return matches(notesCues, text) || matches(remindersCues, text)
-            || matches(medicinesCues, text) || matches(newsCues, text)
+            || matches(medicinesCues, text) || matches(newsCues, text) || matches(documentsCues, text)
     }
 
     // MARK: The web
@@ -167,7 +181,7 @@ enum ToolRouter {
         guard has(questionStart),
               !matches(notesCues, text), !matches(remindersCues, text),
               !matches(medicinesCues, text), !matches(newsCues, text), !matches(contactsCues, text),
-              !matches(messagesCues, text), !matches(photosCues, text),
+              !matches(messagesCues, text), !matches(photosCues, text), !matches(documentsCues, text),
               !matches(ownPastCues, text), !matches(liveCues, text),
               !matches(calendarCues, text),
               !has(personalWords), !has(followUpWords), !has(followUpStarts), !has(clockQuestions),

@@ -2,8 +2,9 @@
 
 Aide is one chat box on the iPhone. You type what you want and Apple's on-device model, through
 the Foundation Models framework, works it out on the phone. Nothing goes to a cloud AI service;
-the only thing that leaves the phone is the words of a question you ask the web (see *Quick web
-answers* below).
+what leaves the phone is the words of a question you ask the web (see *Quick web answers* below)
+and, once you set it up, the passphrase-encrypted backup in your own iCloud Drive (see *Encrypted
+backup to iCloud Drive* below).
 
 ## What it does today
 
@@ -268,7 +269,53 @@ over the old one).
   on you reading it). When a limit runs out the spinner stops and the reply says what did not
   finish. A change to Photos cannot be stopped once begun, so if Photos has not answered in time
   Friday says so, and when Photos does answer, the chat says whether the change was made. Anything
-  else that finishes after you stopped waiting shows its reply too.
+  else that finishes after you stopped waiting shows its reply too. Reading a scan or PDF has 30
+  seconds, and a whole backup or restore 5 minutes.
+- **Documents.** Tap **...** then **Documents** to keep IDs (Aadhaar, PAN, passport, driving
+  licence, voter ID), bank accounts, cards, health and term insurance, and bill receipts (water
+  monthly, property tax yearly, others) for you and your family. Add one by scanning it with the
+  camera, picking pictures or PDFs (many at once - your Adobe Scan files too), picking from Photos,
+  or pasting. The text is read on the phone; code finds the numbers (Aadhaar with its check digit,
+  PAN, card numbers with the Luhn check, IFSC, account and policy numbers, dates, amounts), and
+  every detail kept must appear in what was read or what you typed. You confirm the kind and whose
+  it is with one tap; anything code is not sure of is one short Yes/No question. The **Family list**
+  holds the people documents can belong to.
+- **Asking for a document.** Say *"give me my aadhar details"*, *"brother's PAN"*, *"water bill for
+  November"* or *"which cards expire next month"* - typos are fine. Naming nobody means yours. The
+  reply shows the details with numbers masked to the last 4 and the scan; tap it, then **Reveal**:
+  Face ID every time, and the full numbers and CVV show for 5 minutes, then hide. **Share** sends
+  the details as text, the file, or both; the text has full numbers only while revealed. **Copy**
+  keeps a number on this iPhone only and clears it from the clipboard after 60 seconds.
+- **Cards.** Number, name, bank, expiry, CVV, statement day and payment due day - never the PIN.
+  Each card gets a reminder in Reminders 3 days before its due day (*"HDFC card due in 3 days"*), one
+  per card per month, with no number in it.
+- **What never leaves its box.** ID, account and card numbers and CVVs are sealed on the phone with
+  a Secure Enclave key that only Face ID (or your passcode) opens, in files with complete
+  protection. They are never sent to the on-device model, never spoken, never kept in the
+  conversation's memory or a notification, and never in the notes copy. A number you type in the
+  chat is masked there and not passed to the model or the web. Email passwords are not kept - those
+  belong in Apple's **Passwords** app.
+- **Import from your sheet.** In Excel, save the sheet as CSV (File > Save As > CSV), then
+  **Documents > + > Import rows from a CSV**. Each column is matched to a field (change any you
+  like); every row is confirmed like a scan. Rows that look like email passwords are skipped with a
+  line saying so, and PIN or password columns are never read.
+- **Encrypted backup to iCloud Drive.** **...** > **Backup**: pick a folder in iCloud Drive once and
+  set a passphrase. Friday says it plainly there and here: **a forgotten passphrase cannot be
+  recovered - not by Friday, not by Apple.** Keep it in your password manager or on paper. Every
+  week when Friday opens, and whenever you tap **Back up now** or say *"back up now"*, Friday writes
+  your documents, notes (with their pictures), medicines and settings to a *Friday backup* folder
+  there - only what changed. Each file is sealed with AES-256-GCM under a key made from your
+  passphrase with PBKDF2-HMAC-SHA256 (600,000 iterations, a random salt). `index.txt` beside them
+  lists what is in it (titles, whose, counts - no numbers). The last backup time shows in Backup and
+  Documents. Numbers saved before you set the passphrase join the backup after one Face ID.
+- **Restore on a new iPhone.** On first launch with nothing saved, Friday asks **Restore from
+  backup?**: pick the backup folder in iCloud Drive, type the passphrase, and everything comes back.
+  The self-test screen restores the backup into a scratch store - never your own - and compares the
+  counts.
+- **Devices.** Each iPhone with Friday writes its name and last backup into the backup folder, so
+  Backup lists them. **Mark removed** on an old one: the next time Friday opens there with iCloud
+  Drive reachable, it erases all of its own data. See [If an iPhone is lost or
+  replaced](#if-an-iphone-is-lost-or-replaced) for one that never comes back.
 
 Needs iOS 26 or later on an iPhone that supports Apple Intelligence (an iPhone 15 Pro or newer),
 with Apple Intelligence turned on.
@@ -288,6 +335,22 @@ downloads from Apple and sound far more natural - download one once:
 Friday's voice picker shows a one-line reminder of these steps while only standard voices are
 installed. Siri's own voices cannot be used: Apple does not make them available to apps, so
 Friday cannot sound exactly like Siri.
+
+### If an iPhone is lost or replaced
+
+1. On the iPhone you use now, open Friday, **...** > **Backup**, and tap **Mark removed** next to
+   the old one. If the old iPhone ever opens Friday again with iCloud Drive reachable, Friday
+   erases all of its data there.
+2. If the old iPhone never comes back online, erase it with **Find My**: on another Apple device
+   open the Find My app, or sign in at [icloud.com/find](https://www.icloud.com/find), pick the
+   iPhone and choose **Erase This Device** (Apple's steps:
+   [Erase a device in Find Devices on iCloud.com](https://support.apple.com/guide/icloud/erase-a-device-mmfc0ef36f/icloud)).
+   The erase happens the next time it is online.
+3. Remove its access to your Google account: open [myaccount.google.com](https://myaccount.google.com),
+   **Security** > **Your devices** > **Manage all devices**, pick the old iPhone and **Sign out**
+   ([Google's steps](https://support.google.com/accounts/answer/3067630)).
+4. Your documents are safe in the encrypted backup in iCloud Drive; restore them on the new iPhone
+   with your passphrase.
 
 ## Installing it on your iPhone (from a Windows PC)
 

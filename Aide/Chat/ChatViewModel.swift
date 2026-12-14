@@ -35,6 +35,12 @@ final class ChatViewModel {
     private(set) var pendingSend: MessageSend?
     /// Stops the request now running: the spinner's Cancel.
     @ObservationIgnored private var cancelHandle: CancelHandle?
+    /// The documents, the backup and the restore, for their screens.
+    let documents: DocumentLibrary
+    /// "Restore from backup?" on first launch with nothing saved; gone once answered.
+    private(set) var showsRestoreOffer = false
+    /// Set while the weekly backup or the removed-device check runs, so two never overlap.
+    @ObservationIgnored private var checkingBackup = false
 
     static let requestCancelled = "Cancelled. If that was already making a change, its reply will show here when it finishes."
     static let requestTookTooLong = "That took too long, so I stopped waiting. If it was already making a change, its reply will show here when it finishes."
@@ -42,11 +48,13 @@ final class ChatViewModel {
 
     init(session: AideSession? = nil, preferences: Preferences? = nil, speaker: (any ReplySpeaking)? = nil,
          inbox: (any ChatInbox)? = nil) {
-        self.session = session ?? AideSession()
+        let aide = session ?? AideSession()
+        self.session = aide
         let owner = preferences ?? Preferences()
         self.preferences = owner
         self.speaker = speaker ?? ReplySpeaker(savedVoice: { owner.replyVoice })
         self.inbox = inbox ?? MemoryChatInbox()
+        documents = DocumentLibrary(dependencies: aide.dependencies)
         // Exchanges from the Action Button that iOS ended the app before they were seen.
         messages = self.inbox.lines().map(\.message)
         refreshAvailability()
@@ -233,6 +241,50 @@ final class ChatViewModel {
         if let medicines = try? dependencies.medicineStore.all(), !medicines.isEmpty {
             Task { await session.requestNotificationPermission() }
         }
+        checkBackup()
+    }
+
+    /// On opening: an install another phone marked removed wipes itself; otherwise the weekly
+    /// backup runs when due, and each card's due reminder is made for this cycle. A new, empty
+    /// install is offered a restore.
+    private func checkBackup() {
+        guard let backup = session.dependencies.backup else { return }
+        if backup.settings.defaults.string(forKey: BackupSettings.Keys.deviceName) == nil {
+            backup.settings.deviceName = DeviceName.current()
+        }
+        showsRestoreOffer = !backup.settings.restoreOfferDone && backup.phone.isEmpty && messages.isEmpty
+        guard !checkingBackup else { return }
+        checkingBackup = true
+        let library = documents
+        let cards = session.dependencies.cardReminders
+        Task { [weak self] in
+            // The folder is read away from the screen: iCloud Drive may have to download it.
+            let wiped = await Task.detached { backup.wipeIfRemoved() }.value
+            guard let self else { return }
+            if wiped {
+                session.startOver()
+                messages = [ChatMessage(role: .notice, text: Self.wipedNotice)]
+                library.reload()
+                checkingBackup = false
+                return
+            }
+            if backup.settings.wipedNotice {
+                backup.settings.wipedNotice = false
+            }
+            if let report = await backup.backUpIfDue() {
+                messages.append(ChatMessage(role: .notice, text: "Weekly backup: " + report.line))
+            }
+            await cards.sync()
+            checkingBackup = false
+        }
+    }
+
+    static let wipedNotice = "Another iPhone marked this one removed from Friday's backup, so everything Friday kept here has been erased. Your documents are safe in the backup; restore them on the iPhone you use now."
+
+    /// "Not now" on the restore offer.
+    func dismissRestoreOffer() {
+        session.dependencies.backup?.settings.restoreOfferDone = true
+        showsRestoreOffer = false
     }
 
     /// What the self-test screen runs against.
@@ -385,7 +437,8 @@ final class ChatViewModel {
             await show(reply)
             return
         }
-        messages.append(ChatMessage(role: .owner, text: text))
+        // An ID, card or account number he typed shows masked in the chat, as in Friday's memory.
+        messages.append(ChatMessage(role: .owner, text: SensitiveText.redacted(text)))
 
         refreshAvailability()
         // The fast path's commands - a note, a reminder at a time, today's reminders - work
@@ -436,7 +489,9 @@ final class ChatViewModel {
             messageSend: reply.messageSend,
             photos: reply.photos,
             photoUndo: reply.undoPhotos.map { PhotoUndoButton(token: $0) },
-            pictureNotes: reply.pictureNotes
+            pictureNotes: reply.pictureNotes,
+            documents: reply.documents,
+            opensDocuments: reply.opensDocuments
         ))
         if let send = reply.messageSend {
             pendingSend = send
@@ -520,7 +575,10 @@ final class ChatViewModel {
     }
 
     private func speakIfOn(_ reply: String) {
-        guard !askedFromOutside, preferences.speaksReplies, let line = SpokenReply.line(for: reply) else { return }
+        // An ID, card or account number is never read aloud.
+        guard !askedFromOutside, preferences.speaksReplies, let line = SpokenReply.line(for: reply),
+              !SensitiveText.containsSensitive(line), !line.contains("•")
+        else { return }
         speaker.speak(line, language: speechLanguage())
     }
 
