@@ -45,6 +45,7 @@ struct DeleteReminderTool: Tool {
             }
             let shown = ReminderChangeReply.confirmDelete(item, calendar: calendar, locale: locale)
             board.post(shown)
+            state.noteSpoken("\(SpokenReminder.line(item, now: now(), calendar: calendar, locale: locale)). Delete it?")
             return ToolReplyText.confirmation(shown, change: "deleted")
         case .ambiguous(let items):
             let question = ReminderChangeReply.ambiguous(

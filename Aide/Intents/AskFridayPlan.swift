@@ -38,8 +38,10 @@ enum AskFridayPlan {
         switch outcome {
         case .answered(let shown, let spoken):
             return .reply(dialog: spoken, shown: shown)
-        case .needsConfirm(let question):
-            return .openForConfirm(dialog: question + " " + confirmInApp, shown: question)
+        case .needsConfirm(let question, let spoken):
+            // Said aloud title first and without the year; shown in full.
+            let said = SpokenReply.line(for: spoken ?? question) ?? question
+            return .openForConfirm(dialog: said + " " + confirmInApp, shown: question)
         case .needsApp(let shown, let spoken):
             return .openForMessage(dialog: spoken, shown: shown)
         case .busy:

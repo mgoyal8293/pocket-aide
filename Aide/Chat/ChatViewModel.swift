@@ -45,6 +45,8 @@ final class ChatViewModel {
     static let requestCancelled = "Cancelled. If that was already making a change, its reply will show here when it finishes."
     static let requestTookTooLong = "That took too long, so I stopped waiting. If it was already making a change, its reply will show here when it finishes."
     static let finishedLate = "This finished after you stopped waiting:"
+    /// A request that ended without an answer for a reason other than Cancel or the limit.
+    static let requestStopped = "That request stopped before it finished. If it was already making a change, its reply will show here when it finishes."
 
     init(session: AideSession? = nil, preferences: Preferences? = nil, speaker: (any ReplySpeaking)? = nil,
          inbox: (any ChatInbox)? = nil) {
@@ -146,15 +148,31 @@ final class ChatViewModel {
         defer {
             if cancelHandle === handle { cancelHandle = nil }
         }
-        do {
-            return try await Wait.run(within: session.dependencies.waits.request, cancel: handle, late: { outcome in
+        let limit = session.dependencies.waits.request
+        // Run apart from whoever asked: when iOS ends an Action Button request (or anything else
+        // cancels the caller's task), the request still finishes and its reply shows in the chat.
+        // Only the spinner's own Cancel and the limit stop the wait.
+        let waiting = Task { @MainActor in
+            try await Wait.run(within: limit, cancel: handle, late: { outcome in
                 guard case .success(let value) = outcome else { return }
                 Task { @MainActor in late(value) }
             }) {
                 await work()
             }
+        }
+        do {
+            return try await waiting.value
         } catch {
-            let text = (error as? WaitError) == .timedOut ? Self.requestTookTooLong : Self.requestCancelled
+            let text: String
+            if (error as? WaitError) == .timedOut {
+                text = Self.requestTookTooLong
+            } else if handle.isCancelled {
+                // He tapped Cancel under the spinner.
+                text = Self.requestCancelled
+            } else {
+                // Never claimed as a cancel he did not make.
+                text = Self.requestStopped
+            }
             messages.append(ChatMessage(role: .aide, text: text))
             speakIfOn(text)
             return nil
@@ -550,7 +568,8 @@ final class ChatViewModel {
                 return .reply(deleted)
             }
             if yes {
-                return .text(await session.confirm(changeID))
+                // A reminder deleted or moved is read title first.
+                return .reply(await session.confirmReply(changeID))
             }
             return .text(session.cancel(changeID))
         }, late: { [weak self] answered in

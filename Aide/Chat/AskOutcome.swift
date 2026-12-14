@@ -6,8 +6,9 @@ enum AskOutcome: Equatable, Sendable {
     /// Friday answered: what to show, and what to say aloud.
     case answered(shown: String, spoken: String)
     /// The reply asks Yes or Cancel before a delete, move or removal. Nothing has been changed;
-    /// the question waits in the chat with its buttons.
-    case needsConfirm(question: String)
+    /// the question waits in the chat with its buttons. `spoken` is the question as read aloud
+    /// ("buy medicine, today at 2:27 AM. Delete it?"), when the reply set one.
+    case needsConfirm(question: String, spoken: String? = nil)
     /// The reply opens WhatsApp or the message composer, or asks which contact or number with
     /// buttons: either needs Friday in front. Nothing has been sent.
     case needsApp(shown: String, spoken: String)
@@ -19,7 +20,7 @@ enum AskOutcome: Equatable, Sendable {
     init(added: [ChatMessage]) {
         if let reply = added.last(where: { $0.role == .aide }) {
             if reply.confirmation?.state == .waiting {
-                self = .needsConfirm(question: reply.text)
+                self = .needsConfirm(question: reply.text, spoken: reply.spoken)
                 return
             }
             if reply.messageSend != nil || !reply.messageChoices.isEmpty {

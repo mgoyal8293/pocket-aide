@@ -30,25 +30,21 @@ final class SessionInstructionsTests: XCTestCase {
         XCTAssertTrue(text.contains("Nothing is deleted or moved until the owner taps the Yes button"), text)
     }
 
-    func testEachPromptCarriesTheMomentItWasSent() {
-        // A message sent 14 minutes after the session started carries its own time, so
-        // "in 2 hours" is worked out from 09:19, not from when the session began.
-        let sent = TestClock.date(2026, 12, 14, 9, 19)
-        let prompt = SessionInstructions.prompt(
-            "remind me in 2 hours to call mom",
-            sentAt: sent, timeZone: TestClock.toronto, locale: TestClock.locale)
-
-        let lines = prompt.components(separatedBy: "\n")
-        XCTAssertEqual(lines.count, 2, prompt)
-        XCTAssertTrue(lines[0].hasPrefix("[Sent: Monday, December 14, 2026"), prompt)
-        XCTAssertTrue(lines[0].contains("2026-12-14T09:19 America/Toronto UTC-05:00]"), prompt)
-        XCTAssertEqual(lines[1], "remind me in 2 hours to call mom")
+    func testThePromptIsHisWordsOnlyWithNoSendTimeLineToCopy() {
+        let prompt = SessionInstructions.prompt("remind me in 2 hours to call mom")
+        XCTAssertEqual(prompt, "remind me in 2 hours to call mom")
+        XCTAssertFalse(prompt.contains("[Sent"), prompt)
     }
 
-    func testInstructionsPointTheModelAtEachMessagesSentTime() {
-        let text = SessionInstructions.text(
-            now: TestClock.now, timeZone: TestClock.toronto, locale: TestClock.locale)
-        XCTAssertTrue(text.contains("[Sent: ...]"), text)
+    func testEachSessionsInstructionsCarryTheMomentTheMessageWasSent() {
+        // A new session is made for every message, so a message sent at 09:19 has 09:19 in its
+        // own instructions and "in 2 hours" is worked out from then.
+        let sent = TestClock.date(2026, 12, 14, 9, 19)
+        let text = SessionInstructions.text(now: sent, timeZone: TestClock.toronto, locale: TestClock.locale)
+        XCTAssertTrue(text.contains("The owner's message was sent Monday, December 14, 2026"), text)
+        XCTAssertTrue(text.contains("2026-12-14T09:19 in the time zone America/Toronto (UTC-05:00)"), text)
+        XCTAssertTrue(text.contains("Do not say the current date, time or time zone unless the owner asks for it."), text)
+        XCTAssertFalse(text.contains("[Sent"), text)
     }
 
     func testOffsetFollowsDaylightSaving() {

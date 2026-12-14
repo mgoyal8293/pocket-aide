@@ -53,6 +53,12 @@ struct ReminderFinder {
         if words.isEmpty && !hasTime, let focus = state.focus {
             return .found(focus)
         }
+        // "change its time": the model may pass the reminder's own time as it read it, and a
+        // "12:00 AM" read as "12:00" is noon on a 24-hour clock. The reminder last talked about at
+        // that time, or at the same hour on the other half of the day, is the one meant.
+        if words.isEmpty, hasTime, let focus = state.focus, Self.sameClockTime(focus, time, calendar: calendar) {
+            return .found(focus)
+        }
 
         let shown = matcher.matches(title: title, time: time, among: state.lastListed.filter { !$0.isCompleted })
         if let outcome = Self.outcome(shown) {
@@ -71,6 +77,15 @@ struct ReminderFinder {
         } catch {
             return .unreadable("I couldn't read your reminders (\(error.localizedDescription)). Nothing was changed.")
         }
+    }
+
+    /// Whether `time` names the reminder's due time, read on either half of a 12-hour clock
+    /// ("12:00" for 00:00, "1:00" for 13:00).
+    static func sameClockTime(_ item: ReminderItem, _ time: String?, calendar: Calendar) -> Bool {
+        guard let due = item.due, due.hasTime, let named = ReminderMatcher.parseTime(time) else { return false }
+        let parts = calendar.dateComponents([.hour, .minute], from: due.date)
+        guard let hour = parts.hour, let minute = parts.minute, minute == named.minute else { return false }
+        return hour % 12 == named.hour % 12
     }
 
     private static func outcome(_ matches: [ReminderItem]) -> Outcome? {
@@ -181,6 +196,7 @@ struct ReminderChanges {
                     return "Reminders still shows \"\(current.title)\", so it may not have been deleted. Please check the Reminders app."
                 }
                 state.replaceListed(id: reminderID, with: nil)
+                state.noteSpoken("\(SpokenReminder.line(current, now: now(), calendar: calendar, locale: locale)). Deleted.")
                 return "Deleted \"\(current.title)\" (it was due \(ReminderChangeReply.dueLine(current.due, calendar: calendar, locale: locale)))."
 
             case .move(let due):
@@ -192,6 +208,9 @@ struct ReminderChanges {
                     return "I asked Reminders to move \"\(current.title)\" but could not read it back to check. Please look in the Reminders app."
                 }
                 state.replaceListed(id: reminderID, with: saved)
+                if let newDue = saved.due {
+                    state.noteSpoken("\(SpokenReminder.title(saved)), moved to \(SpokenReminder.when(newDue, now: now(), calendar: calendar, locale: locale)).")
+                }
                 return "Moved \"\(saved.title)\". It is now due \(ReminderChangeReply.dueLine(saved.due, calendar: calendar, locale: locale))."
             }
         } catch {
