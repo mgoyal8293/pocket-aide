@@ -133,6 +133,11 @@ struct ReminderRequestReader {
                     guard focus != nil else { continue }
                 }
                 if trigger == ["remember", "to"] { continue }
+                // "delete the first reminder", "move the gas cylinder reminder": a change to one
+                // that exists, not a new one.
+                if trigger == ["reminder"], let first = all.keys.first, Self.notRequests.contains(first) || first == "the" {
+                    continue
+                }
                 if triggerAt == nil || trigger.count > triggerAt!.length && triggerAt!.start == start {
                     triggerAt = (start, trigger.count)
                 }

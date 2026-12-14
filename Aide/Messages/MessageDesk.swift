@@ -55,6 +55,8 @@ enum MessagePrompt: Equatable, Sendable {
     case choose([MessageOption], MessageChannel, words: String?)
     /// Who is known; what to say is not.
     case words(MessageChannel, MessageRecipient)
+    /// A draft he asked to have written nicely, shown first; "ok" opens it.
+    case draft(MessageChannel, MessageRecipient, words: String)
 }
 
 /// The message last opened, for "send it to Priya too".
@@ -184,6 +186,9 @@ struct MessageDesk {
         if let followed = await followUpOutput(text) {
             return followed
         }
+        if let drafted = await rewriteRequest(text) {
+            return drafted
+        }
         guard let command = MessageWords.command(text) else { return nil }
         switch command {
         case .send(let channel, let who, let rest):
@@ -249,6 +254,29 @@ struct MessageDesk {
                 : "I can't see whether it went - if you closed the composer without tapping Send, it wasn't sent. Check Messages to be sure."
             return MessageOutput(text: line, spoken: line)
         }
+    }
+
+    /// "tell boss I'm sick, write it nicely": a polite draft of his words is shown first, and
+    /// nothing opens until he says ok. Only a greeting and a thank-you are added; his words stay.
+    private func rewriteRequest(_ raw: String) async -> MessageOutput? {
+        let text = raw.trimmingCharacters(in: CharacterSet(charactersIn: " .!")).replacingOccurrences(of: "\u{2019}", with: "'")
+        guard let regex = try? NSRegularExpression(pattern: "^(?:please )?(tell|message|text|msg|whats ?app) ([\\p{L}]+) (.+?),? (?:and )?(?:write|say|put|make|word) (?:it|this|that) (?:nicely|politely|properly|formally|better|nice)$", options: [.caseInsensitive]),
+              let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
+              let verbRange = Range(match.range(at: 1), in: text),
+              let whoRange = Range(match.range(at: 2), in: text),
+              let wordsRange = Range(match.range(at: 3), in: text)
+        else { return nil }
+        let channel: MessageChannel = text[verbRange].lowercased().hasPrefix("whats") ? .whatsApp : .messages
+        let who = String(text[whoRange])
+        var words = String(text[wordsRange]).trimmingCharacters(in: CharacterSet(charactersIn: " ,"))
+        words = words.replacingOccurrences(of: "^I'm ", with: "I am ", options: [.regularExpression, .caseInsensitive])
+        let draft = "Hello, \(words). Sorry for the trouble, and thank you for understanding."
+        let found = await ContactLookup(store: store).contacts(named: who).matches.filter { !$0.phones.isEmpty }
+        guard found.count == 1, let phone = found[0].phones.first else { return nil }
+        let recipient = MessageRecipient(contact: found[0], phone: phone)
+        state.setPrompt(.draft(channel, recipient, words: draft))
+        let line = "Here's a draft for \(found[0].name):\n\"\(draft)\"\nSay ok to open it in \(channel.appName) - you tap Send - or tell me what to change."
+        return MessageOutput(text: line, spoken: "Here's a draft for \(found[0].name). Say ok to open it.")
     }
 
     /// Whether `direct` answers this in code, so it works while the model is unavailable.
@@ -364,6 +392,11 @@ struct MessageDesk {
         case .choose(let options, let channel, let words):
             guard let option = Self.option(text, in: options) else { return nil }
             return await chosen(option.recipient, channel: channel, words: words)
+        case .draft(let channel, let recipient, let words):
+            let said = YesWords.normalized(text)
+            guard YesWords.isYes(text) || ["ok", "okay", "ok send", "send it", "open it", "fine", "looks good", "good", "perfect", "ok open it", "ok send it"].contains(said)
+            else { return nil }
+            return await open(recipient, channel: channel, words: words)
         }
     }
 

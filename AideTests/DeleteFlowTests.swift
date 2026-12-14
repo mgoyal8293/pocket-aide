@@ -114,7 +114,7 @@ final class DeleteFlowTests: XCTestCase {
         let (aide, _) = session([medicine], model: model)
         // Nothing shown just before, so the model is asked - and makes something up.
         let reply = await aide.reply(to: "what about that thing")
-        XCTAssertEqual(model.prompts.count, 0)
+        XCTAssertEqual(model.prompts.count, 1)
         XCTAssertEqual(reply.text, ReplyCleanup.unbackedClaim)
         XCTAssertNil(reply.confirmation)
     }

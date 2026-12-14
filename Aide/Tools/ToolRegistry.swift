@@ -210,7 +210,8 @@ enum ToolRegistry {
             RefillMedicineTool(desk: medicines(dependencies), board: dependencies.replyBoard),
             UpdateMedicineQuantityTool(desk: medicines(dependencies), board: dependencies.replyBoard),
             ChangeMedicineDosageTool(desk: medicines(dependencies), board: dependencies.replyBoard),
-            AddMedicineTool(desk: medicines(dependencies), board: dependencies.replyBoard),
+            AddMedicineTool(desk: medicines(dependencies), board: dependencies.replyBoard,
+                            ownerMessage: { [state = dependencies.reminderState] in state.ownerMessage }),
             RemoveMedicineTool(desk: medicines(dependencies), board: dependencies.replyBoard),
         ]
     }

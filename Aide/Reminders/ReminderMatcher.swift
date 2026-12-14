@@ -130,7 +130,11 @@ struct ReminderMatcher {
         let short = ReminderChangeReply.dueText(due, calendar: calendar, locale: locale, now: now, short: true)
         let day = DueDateFormat.shortDay(due.date, calendar: calendar, locale: locale)
         let time = due.hasTime ? " at \(DueDateFormat.timeOfDay(due.date, calendar: calendar, locale: locale))" : ""
-        let named = short.contains(day) ? short : "\(short.hasPrefix("today") || short.contains("today") ? "today" : "tomorrow"), \(day)\(time)"
+        // "1:00 PM on Mon, 14 Dec - today": the time first, then the date, then which day that is.
+        let relative = short.contains("today") ? "today" : "tomorrow"
+        let clock = due.hasTime ? "\(DueDateFormat.timeOfDay(due.date, calendar: calendar, locale: locale)) on " : ""
+        _ = time
+        let named = short.contains(day) ? short : "\(clock)\(day) - \(relative)"
         return "\"\(item.title)\" (\(named))"
     }
 }

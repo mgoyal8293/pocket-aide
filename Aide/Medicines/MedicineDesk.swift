@@ -242,7 +242,8 @@ struct MedicineDesk {
             state.setPrompt(.add(name: name, quantity: nil, answered: answered))
             // What was understood is said back, so a wrong dose is caught before it is saved.
             let understood = zip(DoseSlots.names, answered).filter { $0.1 > 0 }.map { slot, count in
-                "\(MedicineReply.number(count)) \(count == 1 ? "tablet" : "tablets") at \(slot)"
+                let when = slot == "morning" || slot == "afternoon" ? "in the \(slot)" : "at \(slot)"
+                return "\(MedicineReply.number(count)) \(count == 1 ? "tablet" : "tablets") \(when)"
             }
             let lead = understood.isEmpty ? "" : "\(name): \(understood.joined(separator: ", ")). "
             return MedicineOutput(text: lead + "How many tablets of \(name) do you have now?")

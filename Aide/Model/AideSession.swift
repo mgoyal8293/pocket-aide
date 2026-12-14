@@ -134,7 +134,8 @@ final class AideSession {
     /// "open the second one" after news, adding to the note just shown, "save that in notes" after
     /// a web answer. Nil for anything else.
     private func quickReply(_ message: String, startedFresh: Bool) async -> AideReply? {
-        if let ack = QuickReplies.acknowledgement(message) {
+        if messageState.prompt == nil, contactState.prompt == nil, medicineState.prompt == nil,
+           let ack = QuickReplies.acknowledgement(message) {
             return plainReply(ack, to: message, startedFresh: startedFresh)
         }
         if state.draft == nil, photoState.prompt == nil, QuickReplies.isGibberish(message) {

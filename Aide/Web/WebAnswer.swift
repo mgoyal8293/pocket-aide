@@ -123,12 +123,20 @@ enum WebAnswerPicker {
     static let maximumLinks = 3
 
     static func pick(question: String, from sources: [WebSource]) -> Pick? {
-        let keys = WebQuery.keywords(WebQuery.searchText(question)).map(WebQuery.base)
+        var keys = WebQuery.keywords(WebQuery.searchText(question)).map(WebQuery.base)
+        // "what time is the match": the answer is a time, so "time" is what is asked, not a word
+        // the page must hold.
+        let asksTime = WebQuery.fold(question).range(of: "^(?:what|which) (?:time|date|day)\\b", options: .regularExpression) != nil
+        if asksTime, keys.count > 1 {
+            keys.removeAll { ["time", "date", "day"].contains($0) }
+        }
         guard !keys.isEmpty else { return nil }
         let questionWords = Set(WebQuery.words(question).map(WebQuery.base))
-        let wantsNumber = WebQuery.asksForNumber(question)
-        // Every subject word for a short question; three in four for a longer one.
-        let needed = keys.count <= 2 ? keys.count : Int((Double(keys.count) * 0.75).rounded(.up))
+        let wantsNumber = WebQuery.asksForNumber(question) || asksTime
+            || WebQuery.fold(question).range(of: "\\b(?:score|price|rate|number|cost|fare|timings?)\\b", options: .regularExpression) != nil
+        // Every subject word for a short question; most of them - two of three, three of four -
+        // for a longer one.
+        let needed = keys.count <= 2 ? keys.count : Int((Double(keys.count) * 0.75).rounded())
 
         var relevant: [WebSource] = []
         var best: (score: Int, passage: String, source: WebSource)?
