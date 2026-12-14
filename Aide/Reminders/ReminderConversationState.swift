@@ -5,6 +5,16 @@ struct PendingReminderChange: Equatable, Sendable {
     enum Kind: Equatable, Sendable {
         case delete
         case move(to: DueDate)
+        /// A reminder like one that already exists, created only on Yes.
+        case create(ReminderDraft)
+        /// A reminder marked done (completed, history kept) on Yes.
+        case complete
+        /// A new title on Yes.
+        case rename(String)
+        /// Several reminders deleted on one Yes ("delete all reminders", "clear today's").
+        case deleteMany([ReminderItem])
+        /// A new repeat for a reminder ("make gym only weekdays", "make it monthly").
+        case setRepeat(ReminderRepeat)
     }
 
     let id: UUID
@@ -78,8 +88,62 @@ final class ReminderConversationState: @unchecked Sendable {
     /// The owner's words this turn, so a tool can tell "at midnight" said from a midnight the model
     /// wrote for a date with no time.
     private var _ownerMessage: String?
+    /// A reminder being put together over several messages, waiting for its missing part.
+    private var _draft: ReminderDraftState?
+    /// The reminder last created in this conversation, for "delete the last one I added".
+    private var _lastCreated: ReminderItem?
+    /// The last move made on Yes - the reminder as it was before - for "undo".
+    private var _lastMove: ReminderItem?
+    /// "Which one do you mean?" asked in words: the change asked for and the reminders named.
+    private var _asking: (request: ReminderFollowUp, items: [ReminderItem])?
 
     init() {}
+
+    var draft: ReminderDraftState? {
+        lock.lock(); defer { lock.unlock() }
+        return _draft
+    }
+
+    func setDraft(_ draft: ReminderDraftState?) {
+        lock.lock(); defer { lock.unlock() }
+        _draft = draft
+    }
+
+    var lastCreated: ReminderItem? {
+        lock.lock(); defer { lock.unlock() }
+        return _lastCreated
+    }
+
+    func noteCreated(_ item: ReminderItem) {
+        lock.lock(); defer { lock.unlock() }
+        _lastCreated = item
+    }
+
+    var lastMove: ReminderItem? {
+        lock.lock(); defer { lock.unlock() }
+        return _lastMove
+    }
+
+    func noteMoved(from before: ReminderItem?) {
+        lock.lock(); defer { lock.unlock() }
+        _lastMove = before
+    }
+
+    var asking: (request: ReminderFollowUp, items: [ReminderItem])? {
+        lock.lock(); defer { lock.unlock() }
+        return _asking
+    }
+
+    /// Remembers "Which one do you mean?" and the reminders it named; they are also the list shown,
+    /// so "the second one" counts among them.
+    func setAsking(_ request: ReminderFollowUp?, items: [ReminderItem]) {
+        lock.lock()
+        _asking = request.map { ($0, items) }
+        lock.unlock()
+        if request != nil {
+            setLastListed(items)
+        }
+    }
 
     var ownerMessage: String? {
         lock.lock(); defer { lock.unlock() }
@@ -266,6 +330,10 @@ final class ReminderConversationState: @unchecked Sendable {
         _spoken = []
         _choices = [:]
         _choiceRequest = nil
+        _draft = nil
+        _asking = nil
+        _lastCreated = nil
+        _lastMove = nil
     }
 
     // MARK: The change waiting for Yes

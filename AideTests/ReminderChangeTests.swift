@@ -161,7 +161,7 @@ final class ReminderChangeTests: XCTestCase {
         _ = await delete.perform(title: "groceries", time: nil)
         let id = try XCTUnwrap(state.pending?.id)
 
-        XCTAssertEqual(changes.cancel(id), "Cancelled. Nothing was changed.")
+        XCTAssertEqual(changes.cancel(id), "Cancelled. Nothing was changed - \"Buy groceries\" is kept as it was.")
         XCTAssertFalse(store.changedAnything)
         XCTAssertNil(state.pending)
 

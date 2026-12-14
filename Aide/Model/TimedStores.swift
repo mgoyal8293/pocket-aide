@@ -78,6 +78,9 @@ struct TimedReminderStore: ReminderStore {
 
     func delete(id: String) async throws { try await base.delete(id: id) }
     func reschedule(id: String, to due: DueDate) async throws { try await base.reschedule(id: id, to: due) }
+    func complete(id: String) async throws { try await base.complete(id: id) }
+    func rename(id: String, to title: String) async throws { try await base.rename(id: id, to: title) }
+    func setRepeat(id: String, to repeats: ReminderRepeat) async throws { try await base.setRepeat(id: id, to: repeats) }
 }
 
 /// News feeds with a limit on each download.

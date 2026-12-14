@@ -24,6 +24,27 @@ struct SelfTestView: View {
                         }
                     }
                 }
+                Section {
+                    if let result = runner.conversationResult {
+                        CheckRow(check: result)
+                    }
+                    if let progress = runner.conversationProgress {
+                        HStack(spacing: 8) {
+                            ProgressView()
+                            Text(progress)
+                                .foregroundStyle(Theme.textSecondary)
+                        }
+                    }
+                    Button(runner.conversationResult == nil ? "Run conversation check" : "Run conversation check again") {
+                        Task { await runner.runConversationCheck() }
+                    }
+                    .disabled(runner.conversationRunning)
+                } header: {
+                    Text("Conversation check")
+                } footer: {
+                    Text("Replays the conversation scenarios that need the model through this phone's on-device model, against test data only. It takes a few minutes.")
+                        .foregroundStyle(Theme.textSecondary)
+                }
             }
             .scrollContentBackground(.hidden)
             .background(Theme.background.ignoresSafeArea())

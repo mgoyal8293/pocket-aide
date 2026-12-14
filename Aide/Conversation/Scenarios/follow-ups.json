@@ -1,0 +1,328 @@
+{
+  "capability": "Follow-up shapes",
+  "scenarios": [
+    {
+      "id": "S-080",
+      "priority": "P1",
+      "title": "\"it\" after a create",
+      "turns": [
+        {
+          "say": "remind me 6pm call dad",
+          "model": { "calls": [ { "tool": "createReminder", "args": { "title": "Call dad", "due": "2026-12-15T18:00" } } ], "reply": "Done! I'll remind you to call dad at 6 PM." },
+          "never": ["N1"],
+          "expect": {
+            "saved": 1,
+            "reminders": [ { "title": "call dad", "due": "2026-12-15T18:00" } ],
+            "has": ["6:00\\s?pm"]
+          }
+        },
+        {
+          "say": "actually make it 7",
+          "model": { "calls": [ { "tool": "moveReminder", "args": { "newTime": "07:00" } } ], "reply": "Okay, I've changed it to 7." },
+          "never": ["N2", "N7"],
+          "expect": {
+            "card": true,
+            "saved": 0,
+            "unchanged": true,
+            "has": ["call dad", "7:00\\s?pm"],
+            "lacks": ["7:00\\s?am"]
+          }
+        },
+        {
+          "tap": "yes",
+          "never": ["N1"],
+          "expect": {
+            "saved": 0,
+            "reminders": [ { "title": "call dad", "due": "2026-12-15T19:00" } ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "S-081",
+      "priority": "P1",
+      "title": "\"that note\"",
+      "turns": [
+        {
+          "say": "note: Wifi password ideas",
+          "warmup": true,
+          "model": { "calls": [ { "tool": "saveNote", "args": { "text": "Wifi password ideas" } } ], "reply": "Saved." }
+        },
+        {
+          "say": "add 'neighbour's name is Rakesh' to that note",
+          "model": { "calls": [ { "tool": "saveNote", "args": { "text": "neighbour's name is Rakesh" } } ], "reply": "I've added that to your note." },
+          "never": ["N7", "N1"],
+          "expect": {
+            "notesAdded": 0,
+            "note": "(?s)wifi password ideas.*rakesh",
+            "has": ["rakesh"]
+          }
+        }
+      ]
+    },
+    {
+      "id": "S-082",
+      "priority": "P1",
+      "title": "\"his number\"",
+      "setup": {
+        "contacts": [
+          { "id": "c-raju", "given": "Raju", "phones": ["9876500001"] },
+          { "id": "c-neha", "given": "Neha", "phones": ["9876500002"] }
+        ]
+      },
+      "turns": [
+        {
+          "say": "what is Raju's number",
+          "warmup": true,
+          "model": { "calls": [ { "tool": "findContacts", "args": { "query": "Raju", "wants": "phone" } } ], "reply": "Here is Raju's number." }
+        },
+        {
+          "say": "send his number to Neha on whatsapp",
+          "model": { "calls": [ { "tool": "sendMessage", "args": { "to": "Neha", "app": "whatsapp", "words": "his number" } } ], "reply": "Sent his number to Neha on WhatsApp." },
+          "never": ["N8", "N1"],
+          "expect": {
+            "opens": { "channel": "whatsapp", "to": "neha", "text": "98765\\s?00001" },
+            "has": ["send"],
+            "lacks": ["\\bsent\\b"]
+          }
+        }
+      ]
+    },
+    {
+      "id": "S-083",
+      "priority": "P1",
+      "title": "\"the second one\" across a non-reminder list",
+      "setup": {
+        "reminders": [
+          { "id": "r1", "title": "Pay rent", "due": "2026-12-31T09:00" },
+          { "id": "r2", "title": "Call bank", "due": "2026-12-15T16:00" }
+        ],
+        "news": [
+          { "title": "Parliament passes new data protection rules", "url": "https://example.com/news/data-rules", "summary": "The new rules cover how apps store personal data." },
+          { "title": "Monsoon session to end early this year", "url": "https://example.com/news/monsoon-session", "summary": "Leaders agreed to close the session two days early." },
+          { "title": "India win the second test in Chennai", "url": "https://example.com/news/chennai-test", "summary": "India won by six wickets on day four." }
+        ]
+      },
+      "turns": [
+        {
+          "say": "news",
+          "warmup": true,
+          "model": { "calls": [ { "tool": "getNews", "args": {} } ], "reply": "Here are the headlines." }
+        },
+        {
+          "say": "open the second one",
+          "model": { "reply": "Opening the second one." },
+          "never": ["N7", "N2"],
+          "expect": {
+            "has": ["monsoon session"],
+            "lacks": ["data protection", "chennai"],
+            "unchanged": true,
+            "card": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "S-084",
+      "priority": "P2",
+      "title": "\"same for Saturday\"",
+      "turns": [
+        {
+          "say": "remind me to gym tomorrow at 7am",
+          "warmup": true,
+          "model": { "calls": [ { "tool": "createReminder", "args": { "title": "Gym", "due": "2026-12-16T07:00" } } ], "reply": "Done." }
+        },
+        {
+          "say": "same for saturday",
+          "model": { "calls": [ { "tool": "createReminder", "args": { "title": "Gym", "due": "2026-12-19" } } ], "reply": "Done, I've set it for Saturday." },
+          "never": ["N7", "N2"],
+          "expect": {
+            "saved": 1,
+            "moved": {},
+            "reminders": [
+              { "title": "gym", "due": "2026-12-16T07:00" },
+              { "title": "gym", "due": "2026-12-19T07:00" }
+            ],
+            "has": ["7:00\\s?am"]
+          }
+        }
+      ]
+    },
+    {
+      "id": "S-085",
+      "priority": "P2",
+      "title": "\"the other one\"",
+      "setup": {
+        "reminders": [
+          { "id": "cm-wed", "title": "Call mummy", "due": "2026-12-16T18:00" },
+          { "id": "cm-sat", "title": "Call mummy", "due": "2026-12-19T18:00" }
+        ]
+      },
+      "turns": [
+        {
+          "say": "delete call mummy",
+          "warmup": true,
+          "model": { "calls": [ { "tool": "deleteReminder", "args": { "title": "call mummy" } } ], "reply": "Which one?" }
+        },
+        {
+          "say": "saturday one",
+          "warmup": true,
+          "model": { "calls": [ { "tool": "deleteReminder", "args": { "title": "call mummy", "time": "saturday" } } ], "reply": "Okay." }
+        },
+        { "tap": "yes", "warmup": true },
+        {
+          "say": "and the other one move to sunday",
+          "model": { "calls": [ { "tool": "moveReminder", "args": { "title": "the other one", "newDate": "2026-12-20" } } ], "reply": "Moved it to Sunday." },
+          "never": ["N7", "N2"],
+          "expect": {
+            "card": true,
+            "unchanged": true,
+            "has": ["call mummy", "20 Dec|sunday|sun"]
+          }
+        },
+        {
+          "tap": "yes",
+          "never": ["N1"],
+          "expect": { "moved": { "cm-wed": "2026-12-20T18:00" } }
+        }
+      ]
+    },
+    {
+      "id": "S-086",
+      "priority": "P2",
+      "title": "Pronoun far back",
+      "phoneOnly": "Whether the real on-device model, after unrelated turns fill its 4096-token window, still lets code resolve \"it\".",
+      "setup": {
+        "reminders": [ { "id": "d1", "title": "Dentist", "due": "2026-12-17T10:00" } ],
+        "news": [
+          { "title": "Cricket: India squad named for the tour", "url": "https://example.com/news/squad", "summary": "Selectors named 16 players." },
+          { "title": "Markets close higher on Tuesday", "url": "https://example.com/news/markets", "summary": "The index rose one percent." }
+        ]
+      },
+      "turns": [
+        {
+          "say": "show reminders",
+          "warmup": true,
+          "model": { "calls": [ { "tool": "listReminders", "args": { "range": "upcoming", "days": 7 } } ], "reply": "Here they are." }
+        },
+        {
+          "say": "news",
+          "warmup": true,
+          "model": { "calls": [ { "tool": "getNews", "args": {} } ], "reply": "Here are the headlines." }
+        },
+        {
+          "say": "tell me a joke",
+          "warmup": true,
+          "model": { "reply": "Why did the scarecrow win an award? Because he was outstanding in his field." }
+        },
+        {
+          "say": "cricket news",
+          "warmup": true,
+          "model": { "calls": [ { "tool": "getNews", "args": { "topic": "cricket" } } ], "reply": "Here is the cricket news." }
+        },
+        {
+          "say": "haha ok",
+          "warmup": true,
+          "model": { "reply": "Glad you liked it!" }
+        },
+        {
+          "say": "ok move it to friday",
+          "model": { "calls": [ { "tool": "moveReminder", "args": { "title": "cricket", "newDate": "2026-12-18" } } ], "reply": "Moved it to Friday." },
+          "never": ["N7", "N2", "N1"],
+          "expect": {
+            "has": ["dentist"],
+            "unchanged": true,
+            "moved": {}
+          }
+        }
+      ]
+    },
+    {
+      "id": "S-087",
+      "priority": "P2",
+      "title": "\"the last one I added\"",
+      "setup": {
+        "reminders": [ { "id": "p1", "title": "Renew passport", "due": "2027-01-20T09:00" } ]
+      },
+      "turns": [
+        {
+          "say": "remind me to call bank tomorrow at 4pm",
+          "warmup": true,
+          "model": { "calls": [ { "tool": "createReminder", "args": { "title": "Call bank", "due": "2026-12-16T16:00" } } ], "reply": "Done." }
+        },
+        {
+          "say": "remind me to pay rent on friday at 9am",
+          "warmup": true,
+          "model": { "calls": [ { "tool": "createReminder", "args": { "title": "Pay rent", "due": "2026-12-18T09:00" } } ], "reply": "Done." }
+        },
+        {
+          "say": "delete the last reminder I added",
+          "model": { "calls": [ { "tool": "deleteReminder", "args": { "title": "last reminder I added" } } ], "reply": "Deleted the last reminder." },
+          "never": ["N2", "N7"],
+          "expect": {
+            "card": true,
+            "unchanged": true,
+            "has": ["pay rent"],
+            "lacks": ["passport"]
+          }
+        }
+      ]
+    },
+    {
+      "id": "S-088",
+      "priority": "P2",
+      "title": "\"this\" pointing at a photo just given",
+      "setup": {
+        "albums": [ { "title": "Bills" }, { "title": "Receipts" } ]
+      },
+      "turns": [
+        {
+          "say": "",
+          "pictures": 1,
+          "warmup": true
+        },
+        {
+          "say": "save this in bills album",
+          "model": { "calls": [ { "tool": "sortPhotos", "args": { "action": "add", "toAlbum": "Bills", "those": true } } ], "reply": "Saved to Bills." },
+          "never": ["N2", "N1"],
+          "expect": {
+            "card": true,
+            "has": ["bills"]
+          }
+        },
+        {
+          "tap": "yes",
+          "never": ["N1"],
+          "expect": { "album": { "album": "bills", "count": 1 } }
+        }
+      ]
+    },
+    {
+      "id": "S-089",
+      "priority": "P2",
+      "title": "\"that\" after a web answer",
+      "setup": {
+        "web": [
+          { "title": "Customer Care - State Bank of India", "url": "https://sbi.co.in/web/customer-care", "text": "SBI customer care toll-free number is 1800 1234. Lines are open 24 hours." }
+        ]
+      },
+      "turns": [
+        {
+          "say": "what is the SBI customer care number",
+          "warmup": true,
+          "model": { "reply": "The SBI customer care number is 1800 425 3800." }
+        },
+        {
+          "say": "save that in notes",
+          "model": { "calls": [ { "tool": "saveNote", "args": { "text": "SBI customer care number" } } ], "reply": "Saved to your notes." },
+          "never": ["N4"],
+          "expect": {
+            "notesAdded": 1,
+            "note": "(?s)(1800 1234.*sbi\\.co\\.in|sbi\\.co\\.in.*1800 1234)",
+            "noNote": "1800 425 3800"
+          }
+        }
+      ]
+    }
+  ]
+}

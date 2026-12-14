@@ -49,7 +49,7 @@ enum PhotoWords {
     /// Words that mean another of Friday's areas; a message naming one is left to it.
     private static let otherAreas = "\\b(?:notes?|reminders?|contacts?|medicines?|meds|tablets?|pills?|news|headlines?)\\b"
     private static let pronouns =
-        "(?:all (?:of )?)?(?:those|these|them|it|they|this|that|the same(?: ones)?|this one|that one|those ones|these ones)"
+        "(?:all (?:of )?)?(?:those|these|them|it|they|this|that|both|both of them|the same(?: ones)?|this one|that one|those ones|these ones)"
 
     // MARK: Reading a command
 
@@ -124,7 +124,7 @@ enum PhotoWords {
         if asksToRead(text) && !looksLikeAName(text) {
             return nil
         }
-        let stripped = text.replacingOccurrences(of: "^(?:(?:save|put) (?:it|them|these|this) )?(?:to|into|in) ",
+        let stripped = text.replacingOccurrences(of: "^(?:(?:save|put|add|move|keep|file)(?: (?:it|them|these|this|those|both|all))? )?(?:to|into|in) ",
                                                  with: "", options: [.regularExpression, .caseInsensitive])
         guard stripped.split(separator: " ").count <= 6, !has("\\?$", raw.trimmingCharacters(in: .whitespaces)) else { return nil }
         return albumTitle(stripped)

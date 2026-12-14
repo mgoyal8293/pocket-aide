@@ -35,7 +35,7 @@ enum MessageCommand: Equatable, Sendable {
 enum MessageWords {
     private static let lead = "^(?:please |can you |could you )?(?:please )?"
     private static let whatsApp = "whats ?app"
-    private static let textWord = "(?:text|sms|imessage)"
+    private static let textWord = "(?:text|sms|imessage|msg)"
     /// What may stand between the name and the words: "saying", ":", ",", "-".
     private static let joiner = "(?:\\s*[:,\\-]\\s*|\\s+saying\\s+|\\s+that says\\s+|\\s+)"
 
@@ -53,6 +53,8 @@ enum MessageWords {
         (lead + "send (.+?) a message\(joiner)(.+)$", .messages, true),
         (lead + "\(textWord) (.+)$", .messages, false),
         (lead + "message (.+)$", .messages, false),
+        // "tell neha I'll be late": a message, unless he asks for it to be rewritten first.
+        (lead + "tell (?!me\\b|us\\b|him\\b|her\\b|them\\b)(.+?)(?<!nicely|politely|formally|properly|better)$", .messages, false),
     ]
 
     private static let againPatterns = [

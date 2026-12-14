@@ -310,7 +310,8 @@ final class PictureNotesTests: XCTestCase {
     func testAWordOnlyInTheReceiptTextDoesNotBringItBack() async throws {
         let aide = session(reading: "Coffee House\nThank you for your visit\nTotal $4.50")
         _ = await aide.reply(to: "save my coffee receipt", pictures: [screenshot])
-        XCTAssertFalse(aide.answersWithoutModel("thank you"), "Left to the rest of Friday")
+        // ("thank you" alone is now answered in code as a thank-you, so a longer line from the receipt is used.)
+        XCTAssertFalse(aide.answersWithoutModel("thank you for your visit"), "Left to the rest of Friday")
         XCTAssertTrue(aide.answersWithoutModel("my coffee receipt"))
     }
 

@@ -96,8 +96,10 @@ enum ToolRegistry {
 
         /// WhatsApp and text messages to a contact, found with the contacts lookup.
         var messages: MessageDesk {
-            MessageDesk(store: contactStore, contactState: contactState, state: messageState,
-                        apps: messageApps, region: InternationalNumber.region(of: locale))
+            let book = noteBook
+            return MessageDesk(store: contactStore, contactState: contactState, state: messageState,
+                               apps: messageApps, region: InternationalNumber.region(of: locale),
+                               noteText: { words in ((try? book.matching(words)) ?? []).first?.text })
         }
 
         var noteBook: NoteBook {
@@ -208,7 +210,8 @@ enum ToolRegistry {
             RefillMedicineTool(desk: medicines(dependencies), board: dependencies.replyBoard),
             UpdateMedicineQuantityTool(desk: medicines(dependencies), board: dependencies.replyBoard),
             ChangeMedicineDosageTool(desk: medicines(dependencies), board: dependencies.replyBoard),
-            AddMedicineTool(desk: medicines(dependencies), board: dependencies.replyBoard),
+            AddMedicineTool(desk: medicines(dependencies), board: dependencies.replyBoard,
+                            ownerMessage: { [state = dependencies.reminderState] in state.ownerMessage }),
             RemoveMedicineTool(desk: medicines(dependencies), board: dependencies.replyBoard),
         ]
     }

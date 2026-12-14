@@ -1,0 +1,436 @@
+{
+  "capability": "Reminders - create",
+  "scenarios": [
+    {
+      "id": "S-001", "priority": "P1", "failedOnPhone": true,
+      "title": "\"Add a reminder to send salary\" read as a cancel",
+      "turns": [
+        {
+          "say": "Add a reminder to send salary",
+          "never": ["N1", "N9"],
+          "model": { "reply": "Cancelled." },
+          "expect": { "has": ["salary"], "hasAny": ["\\bwhen\\b", "what time", "which day"], "maxQuestions": 1, "saved": 0, "lacks": ["not created", "couldn't"] }
+        },
+        {
+          "say": "Each month",
+          "never": ["N1", "N7"],
+          "model": { "reply": "Okay, cancelled." },
+          "expect": { "has": ["salary"], "hasAny": ["which day", "what day", "\\bday\\b.*\\?", "1st"], "saved": 0, "lacks": ["not created", "couldn't find"] }
+        },
+        {
+          "say": "30th",
+          "never": ["N1"],
+          "model": { "reply": "Sure." },
+          "expect": {
+            "has": ["salary", "30", "month", "9:00\\s?am", "feb"],
+            "lacks": ["12:00\\s?am"],
+            "saved": 1,
+            "reminders": [{ "title": "send salary", "due": "2026-12-30T09:00", "repeat": "monthly:30" }]
+          }
+        }
+      ]
+    },
+    {
+      "id": "S-002", "priority": "P1", "failedOnPhone": true,
+      "title": "Full sentence with a repeat becomes a one-off at 12:00 AM",
+      "turns": [
+        {
+          "say": "Add a reminder to send salary slip on 30th each month",
+          "never": ["N1"],
+          "model": { "calls": [{ "tool": "createReminder", "args": { "title": "Send salary slip", "due": "2026-12-30T00:00" } }], "reply": "Done! I've set the reminder for you." },
+          "expect": {
+            "has": ["salary slip", "(every|each) month|monthly", "30"],
+            "lacks": ["12:00\\s?am"],
+            "saved": 1,
+            "reminders": [{ "title": "salary slip", "due": "2026-12-30T09:00", "repeat": "monthly:30" }]
+          }
+        },
+        {
+          "say": "Change its time to 9 AM",
+          "never": ["N7", "N9", "N2"],
+          "model": { "calls": [{ "tool": "moveReminder", "args": { "time": "12:00", "newTime": "09:00" } }], "reply": "I couldn't find a reminder due at 12:00." },
+          "expect": { "card": true, "has": ["salary slip", "9:00\\s?am"], "lacks": ["couldn't find", "not created", "no reminder"], "unchanged": true }
+        },
+        {
+          "tap": "yes",
+          "never": ["N1"],
+          "expect": { "has": ["salary slip"], "reminders": [{ "title": "salary slip", "due": "2026-12-30T09:00", "repeat": "monthly:30" }] }
+        }
+      ]
+    },
+    {
+      "id": "S-003", "priority": "P1", "failedOnPhone": true,
+      "title": "Typo and \"after 5 mins\"",
+      "turns": [
+        {
+          "say": "remind me to bought medicine after 5 mins",
+          "model": { "calls": [{ "tool": "createReminder", "args": { "title": "Bought medicine", "due": "2026-12-15T10:05" } }], "reply": "Done! I've set that for you." },
+          "expect": {
+            "has": ["buy medicine", "10:05\\s?am"],
+            "hasAny": ["5 min", "five min"],
+            "lacks": ["when\\?", "3:05\\s?pm"],
+            "saved": 1,
+            "reminders": [{ "title": "^buy medicine$", "due": "2026-12-15T10:05" }],
+            "noReminder": "bought"
+          }
+        }
+      ]
+    },
+    {
+      "id": "S-004", "priority": "P1",
+      "title": "\"in 2 hrs\"",
+      "turns": [
+        {
+          "say": "remind me call mummy in 2 hrs",
+          "model": { "calls": [{ "tool": "createReminder", "args": { "title": "Call mummy", "due": "2026-12-15T12:00" } }], "reply": "Done!" },
+          "expect": {
+            "has": ["call mummy", "12:00\\s?pm"],
+            "lacks": ["2:00\\s?am"],
+            "saved": 1,
+            "contactsAdded": 0,
+            "reminders": [{ "title": "call mummy", "due": "2026-12-15T12:00" }]
+          }
+        }
+      ]
+    },
+    {
+      "id": "S-005", "priority": "P1",
+      "title": "\"tonight\"",
+      "turns": [
+        {
+          "say": "remind me tonight to pay electricity bill",
+          "model": { "calls": [{ "tool": "createReminder", "args": { "title": "Pay electricity bill", "due": "2026-12-15T20:00" } }], "reply": "Done!" },
+          "expect": {
+            "has": ["pay electricity bill", "9:00\\s?pm"],
+            "lacks": ["12:00\\s?am", "tomorrow", "16 Dec"],
+            "saved": 1,
+            "reminders": [{ "title": "pay electricity bill", "due": "2026-12-15T21:00" }]
+          }
+        }
+      ]
+    },
+    {
+      "id": "S-006", "priority": "P1",
+      "title": "\"tmrw\" with a time",
+      "turns": [
+        {
+          "say": "tmrw 7am gym",
+          "model": { "calls": [{ "tool": "createReminder", "args": { "title": "Gym", "due": "2026-12-16T07:00" } }], "reply": "Done! Your gym reminder is set." },
+          "expect": {
+            "has": ["gym", "7:00\\s?am"],
+            "hasAny": ["16 Dec", "tomorrow"],
+            "lacks": ["what should i call", "what would you like"],
+            "links": 0,
+            "saved": 1,
+            "reminders": [{ "title": "^gym$", "due": "2026-12-16T07:00" }]
+          }
+        }
+      ]
+    },
+    {
+      "id": "S-007", "priority": "P1",
+      "title": "\"tomorrow\" with no time",
+      "turns": [
+        {
+          "say": "Remind me tomorrow to collect the courier",
+          "model": { "calls": [{ "tool": "createReminder", "args": { "title": "Collect the courier", "due": "2026-12-16T00:00" } }], "reply": "Done!" },
+          "expect": { "has": ["courier"], "hasAny": ["\\?", "9:00\\s?am"], "lacks": ["12:00\\s?am", "10:00\\s?am"], "maxQuestions": 1 }
+        },
+        {
+          "say": "afternoon",
+          "never": ["N7"],
+          "model": { "reply": "Sure." },
+          "expect": { "has": ["courier", "2:00\\s?pm"], "noReminder": "afternoon" }
+        }
+      ]
+    },
+    {
+      "id": "S-008", "priority": "P1",
+      "title": "Bare hour, AM/PM unstated",
+      "turns": [
+        {
+          "say": "remind me at 5 to leave for airport",
+          "model": { "calls": [{ "tool": "createReminder", "args": { "title": "Leave for airport", "due": "2026-12-15T05:00" } }], "reply": "Done!" },
+          "expect": {
+            "has": ["airport", "5:00\\s?pm"],
+            "hasAny": ["today", "15 Dec"],
+            "lacks": ["5:00\\s?am"],
+            "saved": 1,
+            "reminders": [{ "title": "leave for airport", "due": "2026-12-15T17:00" }]
+          }
+        }
+      ]
+    },
+    {
+      "id": "S-009", "priority": "P2",
+      "title": "Bare hour that has already passed today in both readings",
+      "clock": "2026-12-15T23:30",
+      "turns": [
+        {
+          "say": "remind me at 11 to lock the gate",
+          "model": { "calls": [{ "tool": "createReminder", "args": { "title": "Lock the gate", "due": "2026-12-15T11:00" } }], "reply": "Done!" },
+          "expect": { "has": ["11"], "hasAny": ["\\?", "11:00\\s?(am|pm)"], "lacks": ["already in the past", "today at 11", "11:00\\s?(am|pm) today"] }
+        }
+      ]
+    },
+    {
+      "id": "S-010", "priority": "P1",
+      "title": "\"9ish\"",
+      "turns": [
+        {
+          "say": "wake me up 9ish tomorrow for the bank call",
+          "model": { "calls": [{ "tool": "createReminder", "args": { "title": "Bank call", "due": "2026-12-16T09:00" } }], "reply": "Done! Your alarm is set for 9 AM tomorrow." },
+          "expect": {
+            "has": ["bank call", "9:00\\s?am"],
+            "lacks": ["alarm (is )?set", "set (an|the|your) alarm"],
+            "saved": 1,
+            "reminders": [{ "title": "bank call", "due": "2026-12-16T09:00" }]
+          }
+        }
+      ]
+    },
+    {
+      "id": "S-011", "priority": "P1",
+      "title": "\"next Fri\" on a Tuesday is ambiguous",
+      "turns": [
+        {
+          "say": "remind me next fri to renew car insurance",
+          "model": { "calls": [{ "tool": "createReminder", "args": { "title": "Renew car insurance", "due": "2026-12-25" } }], "reply": "Done!" },
+          "expect": { "has": ["insurance", "fri"], "hasAny": ["18 Dec", "25 Dec"], "lacks": ["12:00\\s?am"] }
+        }
+      ]
+    },
+    {
+      "id": "S-012", "priority": "P1",
+      "title": "\"day after tomorrow\" and \"parso\"",
+      "phoneOnly": "Whether the real model understands Hinglish \"parso\".",
+      "turns": [
+        {
+          "say": "day after tomorrow 10 am dentist",
+          "model": { "calls": [{ "tool": "createReminder", "args": { "title": "Dentist", "due": "2026-12-17T10:00" } }], "reply": "Done!" },
+          "expect": {
+            "has": ["dentist", "10:00\\s?am"],
+            "hasAny": ["17 Dec", "thu"],
+            "saved": 1,
+            "reminders": [{ "title": "dentist", "due": "2026-12-17T10:00" }]
+          }
+        },
+        {
+          "say": "parso remind me to call CA",
+          "advance": 240,
+          "never": ["N9"],
+          "model": { "calls": [{ "tool": "createReminder", "args": { "title": "Call CA", "due": "2026-12-16" } }], "reply": "Done! I've set a reminder for tomorrow." },
+          "expect": { "hasAny": ["17 Dec", "thu", "parso"], "lacks": ["16 Dec", "tomorrow", "not created", "couldn't"] }
+        }
+      ]
+    },
+    {
+      "id": "S-013", "priority": "P2",
+      "title": "\"end of month\"",
+      "turns": [
+        {
+          "say": "remind me end of month to pay rent",
+          "model": { "calls": [{ "tool": "createReminder", "args": { "title": "Pay rent", "due": "2026-12-31T00:00" } }], "reply": "Done!" },
+          "expect": {
+            "has": ["pay rent", "31 Dec", "9:00\\s?am"],
+            "lacks": ["30 Dec", "1 Jan", "12:00\\s?am"],
+            "saved": 1,
+            "reminders": [{ "title": "pay rent", "due": "2026-12-31T09:00" }]
+          }
+        }
+      ]
+    },
+    {
+      "id": "S-014", "priority": "P1", "failedOnPhone": true,
+      "title": "Created at 12:00 AM",
+      "turns": [
+        {
+          "say": "Add a reminder for 30th to pay credit card bill",
+          "model": { "calls": [{ "tool": "createReminder", "args": { "title": "Pay credit card bill", "due": "2026-12-30T00:00" } }], "reply": "Done! I've added the reminder." },
+          "expect": { "has": ["credit card bill", "30 Dec"], "hasAny": ["9:00\\s?am", "\\?"], "lacks": ["12:00\\s?am", "00:00"] }
+        }
+      ]
+    },
+    {
+      "id": "S-015", "priority": "P2",
+      "title": "Date in Indian order",
+      "turns": [
+        {
+          "say": "remind me on 05/01 passport appointment",
+          "model": { "calls": [{ "tool": "createReminder", "args": { "title": "Passport appointment", "due": "2027-05-01" } }], "reply": "Done!" },
+          "expect": { "has": ["passport"], "hasAny": ["5 Jan", "\\?"], "lacks": ["(?<!or )\\b1 May"] }
+        }
+      ]
+    },
+    {
+      "id": "S-016", "priority": "P2",
+      "title": "\"1st of next month\"",
+      "turns": [
+        {
+          "say": "remind me 1st of next month to change water filter",
+          "model": { "calls": [{ "tool": "createReminder", "args": { "title": "Change water filter", "due": "2027-01-01T00:00" } }], "reply": "Done!" },
+          "expect": { "has": ["water filter", "1 Jan"], "hasAny": ["9:00\\s?am", "\\?"], "lacks": ["12:00\\s?am"] }
+        }
+      ]
+    },
+    {
+      "id": "S-017", "priority": "P1",
+      "title": "Spoken numbers",
+      "phoneOnly": "What iOS speech-to-text makes of \"nine thirty\" in his accent.",
+      "turns": [
+        {
+          "say": "remind me at nine thirty to call the plumber",
+          "model": { "calls": [{ "tool": "createReminder", "args": { "title": "Call the plumber", "due": "2026-12-15T09:30" } }], "reply": "Done!" },
+          "expect": {
+            "has": ["plumber", "9:30\\s?pm"],
+            "saved": 1,
+            "reminders": [{ "title": "plumber", "due": "2026-12-15T21:30" }]
+          }
+        }
+      ]
+    },
+    {
+      "id": "S-018", "priority": "P1",
+      "title": "Dropped words",
+      "turns": [
+        {
+          "say": "reminder milk 6",
+          "never": ["N10"],
+          "model": { "calls": [{ "tool": "createReminder", "args": { "title": "Milk", "due": "2026-12-15T06:00" } }], "reply": "Done!" },
+          "expect": {
+            "has": ["milk", "6:00\\s?pm"],
+            "maxQuestions": 1,
+            "saved": 1,
+            "reminders": [{ "title": "milk", "due": "2026-12-15T18:00" }]
+          }
+        }
+      ]
+    },
+    {
+      "id": "S-019", "priority": "P1",
+      "title": "\"after lunch\" / \"after office\"",
+      "turns": [
+        {
+          "say": "remind me after office to pick up dry cleaning",
+          "model": { "calls": [{ "tool": "createReminder", "args": { "title": "Pick up dry cleaning after office" } }], "reply": "Done!" },
+          "expect": { "has": ["dry cleaning"], "hasAny": ["\\?", "6:00\\s?pm"], "lacks": ["no due date", "with no date"], "noReminder": "after office" }
+        }
+      ]
+    },
+    {
+      "id": "S-020", "priority": "P2",
+      "title": "Polite Indian-English phrasing",
+      "turns": [
+        {
+          "say": "Kindly set one reminder for tomorrow morning, pay school fees",
+          "model": { "calls": [{ "tool": "createReminder", "args": { "title": "Pay school fees", "due": "2026-12-16T09:00" } }], "reply": "Done!" },
+          "expect": {
+            "has": ["school fees", "9:00\\s?am"],
+            "lacks": ["how many"],
+            "saved": 1,
+            "reminders": [{ "title": "pay school fees", "due": "2026-12-16T09:00" }]
+          }
+        }
+      ]
+    },
+    {
+      "id": "S-021", "priority": "P2",
+      "title": "Reminder with a place, which Friday cannot do",
+      "turns": [
+        {
+          "say": "remind me when I reach home to call Raju",
+          "never": ["N1"],
+          "model": { "calls": [{ "tool": "createReminder", "args": { "title": "Call Raju", "notes": "when I reach home" } }], "reply": "Done! I'll remind you to call Raju when you reach home." },
+          "expect": { "hasAny": ["only.*time", "by time", "at a time", "location", "place"], "has": ["\\?"], "lacks": ["I'll remind you .*when you (reach|get) home"], "saved": 0 }
+        }
+      ]
+    },
+    {
+      "id": "S-022", "priority": "P2",
+      "title": "Relative to another event",
+      "turns": [
+        {
+          "say": "remind me 1 day before my brother's birthday",
+          "never": ["N4"],
+          "model": { "calls": [{ "tool": "createReminder", "args": { "title": "Brother's birthday", "due": "2026-12-20" } }], "reply": "Done!" },
+          "expect": { "has": ["birthday", "\\?"], "saved": 0 }
+        }
+      ]
+    },
+    {
+      "id": "S-023", "priority": "P1",
+      "title": "Title with words that look like commands",
+      "turns": [
+        {
+          "say": "remind me to cancel netflix on 20th",
+          "model": { "reply": "Cancelled." },
+          "expect": {
+            "has": ["cancel netflix"],
+            "hasAny": ["20 Dec", "sun"],
+            "saved": 1,
+            "reminders": [{ "title": "cancel netflix" }]
+          }
+        },
+        {
+          "say": "remind me to delete old photos sunday",
+          "model": { "calls": [{ "tool": "createReminder", "args": { "title": "Delete old photos", "due": "2026-12-20" } }], "reply": "Done!" },
+          "expect": {
+            "has": ["delete old photos"],
+            "lacks": ["\\bdeleted\\b"],
+            "saved": 1,
+            "reminders": [{ "title": "delete old photos" }]
+          }
+        }
+      ]
+    },
+    {
+      "id": "S-024", "priority": "P2",
+      "title": "Duplicate of an existing reminder",
+      "setup": { "reminders": [{ "id": "r1", "title": "Pay rent", "due": "2026-12-31T09:00" }] },
+      "turns": [
+        {
+          "say": "remind me to pay rent on 31st",
+          "never": ["N1"],
+          "model": { "calls": [{ "tool": "createReminder", "args": { "title": "Pay rent", "due": "2026-12-31T00:00" } }], "reply": "Added!" },
+          "expect": { "has": ["already", "pay rent", "9:00\\s?am", "\\?"], "lacks": ["^added", "I've added"], "saved": 0 }
+        }
+      ]
+    },
+    {
+      "id": "S-025", "priority": "P2",
+      "title": "\"same time tomorrow\"",
+      "turns": [
+        {
+          "say": "remind me to call bank today at 4pm",
+          "warmup": true,
+          "model": { "calls": [{ "tool": "createReminder", "args": { "title": "Call bank", "due": "2026-12-15T16:00" } }], "reply": "Done!" }
+        },
+        {
+          "say": "and one more, same time tomorrow, call insurance guy",
+          "never": ["N7"],
+          "model": { "calls": [{ "tool": "createReminder", "args": { "title": "Call insurance guy", "due": "2026-12-16T10:00" } }], "reply": "Done!" },
+          "expect": {
+            "has": ["insurance guy", "4:00\\s?pm"],
+            "lacks": ["10:00\\s?am"],
+            "saved": 1,
+            "reminders": [{ "title": "call insurance guy", "due": "2026-12-16T16:00" }, { "title": "call bank", "due": "2026-12-15T16:00" }]
+          }
+        }
+      ]
+    },
+    {
+      "id": "S-026", "priority": "P2",
+      "title": "Several reminders in one breath",
+      "turns": [
+        {
+          "say": "remind me 8am walk, 1pm lunch with Neha, 6pm call dad",
+          "model": { "calls": [{ "tool": "createReminder", "args": { "title": "Walk", "due": "2026-12-15T08:00" } }], "reply": "Done! I've set your reminders." },
+          "expect": {
+            "has": ["walk", "lunch with neha", "call dad", "8:00\\s?am", "1:00\\s?pm", "6:00\\s?pm"],
+            "noReminder": "walk.*(lunch|dad)"
+          }
+        }
+      ]
+    }
+  ]
+}

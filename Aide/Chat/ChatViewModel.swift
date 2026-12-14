@@ -435,6 +435,12 @@ final class ChatViewModel {
     }
 
     private func show(_ reply: AideReply) async {
+        if let answered = reply.answeredCard {
+            for index in messages.indices where messages[index].confirmation?.changeID == answered
+                && messages[index].confirmation?.state == .waiting {
+                messages[index].confirmation?.state = reply.answeredYes ? .confirmed : .cancelled
+            }
+        }
         if reply.confirmation != nil {
             expireWaitingConfirmations()
         }
@@ -500,42 +506,9 @@ final class ChatViewModel {
         defer { isResponding = false }
         let session = self.session
         let changeID = confirmation.changeID
-        let answered = await waitFor({ () async -> Answered in
-            // A photo add or move: its reply shows the photos and Undo.
-            if yes, let sorted = await session.confirmPhotos(changeID) {
-                return .reply(sorted)
-            }
-            // A note saved with a picture: its reply may ask about the reminder, with Yes and Cancel.
-            if yes, let deleted = await session.confirmNote(changeID) {
-                return .reply(deleted)
-            }
-            if yes {
-                // A reminder deleted or moved is read title first.
-                return .reply(await session.confirmReply(changeID))
-            }
-            return .text(session.cancel(changeID))
-        }, late: { [weak self] answered in
-            switch answered {
-            case .reply(let reply): self?.showLateReply(reply)
-            case .text(let text): self?.showLateText(text)
-            }
-        })
-        switch answered {
-        case .reply(let sorted)?:
-            await show(sorted)
-        case .text(let text)?:
-            messages.append(ChatMessage(role: .aide, text: text))
-            speakIfOn(text)
-            refreshLowStock()
-        case nil:
-            return
-        }
-    }
-
-    /// What Yes or Cancel came back with.
-    private enum Answered: Sendable {
-        case reply(AideReply)
-        case text(String)
+        guard let reply = await waitFor({ await session.answer(changeID, yes: yes) },
+                                        late: { [weak self] in self?.showLateReply($0) }) else { return }
+        await show(reply)
     }
 
     private func speakIfOn(_ reply: String) {

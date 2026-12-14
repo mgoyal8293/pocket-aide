@@ -81,9 +81,13 @@ jobs:
           xcrun simctl list devices available | grep "$udid"
           echo "udid=$udid" >> "$GITHUB_OUTPUT"
 
+      # The conversation scenario suite runs with the unit tests and writes its summary - every
+      # scenario id with pass, fail or pending, and the pass rate - to build/scenarios.txt.
       - name: Build and run unit tests on the iOS simulator
         run: |
           set -o pipefail
+          mkdir -p build
+          export TEST_RUNNER_SCENARIO_SUMMARY="$PWD/build/scenarios.txt"
           xcodebuild test \
             -project PocketAide.xcodeproj \
             -scheme Aide \
@@ -91,6 +95,17 @@ jobs:
             -resultBundlePath build/Tests.xcresult \
             CODE_SIGNING_ALLOWED=NO \
             | xcbeautify
+
+      - name: Conversation scenario summary
+        if: always()
+        run: |
+          if [ -f build/scenarios.txt ]; then
+            cat build/scenarios.txt
+            { echo '```'; cat build/scenarios.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "The conversation scenario suite wrote no summary."
+            exit 1
+          fi
 
       - name: Archive for iPhone with signing disabled
         run: |

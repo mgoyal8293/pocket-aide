@@ -107,7 +107,7 @@ final class ImageSaveHangTests: XCTestCase {
 
         _ = aide.receive([picture])
         let ask = await aide.reply(to: "Receipts")
-        XCTAssertEqual(ask.text, "Save this picture to Receipts? Receipts is a new album; Yes makes it.")
+        XCTAssertEqual(ask.text, "Save this picture to Receipts? There is no album called Receipts yet; Yes creates it.")
         let id = try XCTUnwrap(ask.confirmation)
 
         let started = Date()
@@ -155,7 +155,7 @@ final class ImageSaveHangTests: XCTestCase {
         let aide = session(Self.library())
         _ = aide.receive([picture])
         let ask = await aide.reply(to: "Bank details")
-        XCTAssertEqual(ask.text, "Save this picture to Bank details? Bank details is a new album; Yes makes it.")
+        XCTAssertEqual(ask.text, "Save this picture to Bank details? There is no album called Bank details yet; Yes creates it.")
     }
 
     /// The change block ran but its answer never came: the library is read back and the reply says
@@ -187,7 +187,7 @@ final class ImageSaveHangTests: XCTestCase {
         let aide = session(TimedPhotoStore(base: base, limits: quickWaits))
         _ = aide.receive([picture])
         let ask = await aide.reply(to: "save it to Receipts with the info")
-        XCTAssertEqual(ask.text, "Save this picture to Receipts? Receipts is a new album; Yes makes it. " + PhotoDesk.alsoAsNote)
+        XCTAssertEqual(ask.text, "Save this picture to Receipts? There is no album called Receipts yet; Yes creates it. " + PhotoDesk.alsoAsNote)
         XCTAssertNotNil(ask.confirmation)
     }
 

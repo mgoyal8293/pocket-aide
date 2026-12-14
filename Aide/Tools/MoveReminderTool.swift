@@ -48,6 +48,7 @@ struct MoveReminderTool: Tool {
         case .found(let found):
             item = found
         case .ambiguous(let items):
+            state.setAsking(.move(newDate: newDate, newTime: newTime), items: items)
             let question = ReminderChangeReply.ambiguous(
                 items, matcher: ReminderMatcher(calendar: calendar), now: now(), locale: locale)
             board.post(question)
@@ -61,6 +62,13 @@ struct MoveReminderTool: Tool {
             return ToolReplyText.shown(shown)
         }
 
+        // "move the rent reminder": found, but no new date or time - ask for it, once.
+        if (newDate ?? "").trimmingCharacters(in: .whitespaces).isEmpty && (newTime ?? "").trimmingCharacters(in: .whitespaces).isEmpty {
+            state.setFocus(item)
+            let shown = "When should \"\(item.title)\" move to? It's due \(ReminderChangeReply.dueLine(item.due, calendar: calendar, locale: locale)) now."
+            board.post(shown)
+            return ToolReplyText.shown(shown)
+        }
         switch MoveTarget(calendar: calendar).resolve(original: item.due, newDate: newDate, newTime: newTime, now: now()) {
         case .valid(let due):
             guard state.offer(PendingReminderChange(reminder: item, kind: .move(to: due))) else {

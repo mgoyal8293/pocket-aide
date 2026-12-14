@@ -229,6 +229,8 @@ enum ContactWords {
         // number of moons of Jupiter") is a count, never a contact.
         "^(?:what(?:'s| is) |whats |tell me |give me |get me |show me )?(?:the |his |her )?(phone number|mobile number|contact number|e-?mail(?: address| id)?) (?:of|for) (.+)$",
         "^(?:what(?:'s| is) |whats |tell me |give me |get me |show me )?(?:the )?(number) for (.+)$",
+        // "raju number", "mom no": a name of one or two words and the field, typed fast.
+        "^([\\p{L}]+(?: [\\p{L}]+)?) (number|mobile number|phone number|mobile)$",
     ]
 
     /// "what's Rahul's number?", "Rahul's email", "the number for the plumber".
@@ -236,7 +238,7 @@ enum ContactWords {
         for (index, pattern) in askPatterns.enumerated() {
             guard let groups = captures(pattern, in: text), groups.count == 2,
                   let first = groups[0], let second = groups[1] else { continue }
-            let (who, fieldWord) = index == 0 ? (first, second) : (second, first)
+            let (who, fieldWord) = index == 0 || index == 3 ? (first, second) : (second, first)
             let query = queryText(who)
             guard !query.isEmpty, !["my", "your", "the", "his", "her", "their", "its", "this", "that"].contains(query.lowercased()) else { continue }
             return .ask(query: query, field: fieldWord.lowercased().contains("mail") ? .email : .phone)
@@ -379,16 +381,37 @@ enum ContactMatcher {
 
     /// Each word he used must begin a word of the contact's name, company or note. Contacts whose
     /// name holds every word come first, an exact name before all.
+    /// Family words that name the same person however he says them: "mom" finds "Mummy".
+    static let relations: [[String]] = [
+        ["mom", "mother", "mum", "mummy", "mumma", "mommy", "maa", "ma", "amma", "mamma"],
+        ["dad", "father", "papa", "pappa", "daddy", "pa", "pitaji", "dady"],
+        ["brother", "bhaiya", "bhai", "bro", "bhaiyya"],
+        ["sister", "didi", "sis", "behen", "dii"],
+        ["wife", "biwi", "missus"],
+        ["husband", "hubby", "pati"],
+        ["grandma", "grandmother", "dadi", "nani"],
+        ["grandpa", "grandfather", "dada", "nana"],
+    ]
+
+    /// The word and, for a family word, every other way of saying it.
+    static func alternatives(_ word: String) -> [String] {
+        relations.first { $0.contains(word) } ?? [word]
+    }
+
     static func matches(_ query: String, in contacts: [SavedContact]) -> [SavedContact] {
         let wanted = words(query).filter { !ignored.contains($0) }
         guard !wanted.isEmpty else { return [] }
         let full = wanted.joined(separator: " ")
+        func has(_ pool: [String], _ word: String) -> Bool {
+            let options = alternatives(word)
+            return pool.contains { part in options.contains { option in option == word ? part.hasPrefix(word) : part == option } }
+        }
         let ranked: [(Int, SavedContact)] = contacts.compactMap { contact in
             let name = words(contact.name)
             let other = words(contact.company + " " + contact.note)
-            guard wanted.allSatisfy({ word in (name + other).contains { $0.hasPrefix(word) } }) else { return nil }
+            guard wanted.allSatisfy({ word in has(name + other, word) }) else { return nil }
             if name.joined(separator: " ") == full { return (0, contact) }
-            if wanted.allSatisfy({ word in name.contains { $0.hasPrefix(word) } }) { return (1, contact) }
+            if wanted.allSatisfy({ word in has(name, word) }) { return (1, contact) }
             return (2, contact)
         }
         return ranked.enumerated()

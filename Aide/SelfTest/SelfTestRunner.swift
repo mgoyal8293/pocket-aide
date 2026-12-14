@@ -215,6 +215,60 @@ final class SelfTestRunner: Identifiable {
         return SelfTestCheck(name: "Weekly notes copy", result: .info, detail: detail)
     }
 
+    // MARK: Conversation check
+
+    /// The Conversation check: the scenarios whose turns need the model, replayed through the
+    /// phone's own on-device model against stores in memory - never the owner's reminders, notes,
+    /// contacts or photos.
+    private(set) var conversationRunning = false
+    /// "12 of 80" while it runs.
+    private(set) var conversationProgress: String?
+    /// The pass rate and the failing ids, once it has run.
+    private(set) var conversationResult: SelfTestCheck?
+
+    func runConversationCheck() async {
+        guard !conversationRunning else { return }
+        conversationRunning = true
+        defer {
+            conversationRunning = false
+            conversationProgress = nil
+        }
+        let status = ModelStatus(SystemLanguageModel.default.availability)
+        guard status == .available else {
+            conversationResult = SelfTestCheck(name: "Conversation check", result: .failed,
+                                               detail: status.notice ?? "The on-device model is not available.")
+            return
+        }
+        let files: [ScenarioFile]
+        do {
+            files = try ScenarioRunner.load()
+        } catch {
+            conversationResult = SelfTestCheck(name: "Conversation check", result: .failed,
+                                               detail: "The scenarios could not be read (\(error.localizedDescription)).")
+            return
+        }
+        let chosen = files.flatMap { file in
+            file.scenarios.filter { $0.needsModel && $0.runStatus != .pending }.map { (file.capability, $0) }
+        }
+        var results: [ScenarioResult] = []
+        let clock = ContinuousClock()
+        let time = await clock.measure {
+            for (index, pair) in chosen.enumerated() {
+                conversationProgress = "\(index + 1) of \(chosen.count): \(pair.1.id)"
+                results.append(await ScenarioRunner.run(pair.1, capability: pair.0, model: .onDevice))
+            }
+        }
+        conversationResult = Self.conversationCheck(results, time: time)
+    }
+
+    static func conversationCheck(_ results: [ScenarioResult], time: Duration) -> SelfTestCheck {
+        let tally = ScenarioRunner.tally(results)
+        let failing = results.filter { $0.outcome != .passed && $0.outcome != .pending }.map(\.id)
+        var detail = "Passed \(tally.passed) of \(tally.counted) scenarios that need the model (\(tally.percent)), through the on-device model, in \(format(time))."
+        detail += failing.isEmpty ? " None failed." : "\nFailing: \(failing.joined(separator: ", "))."
+        return SelfTestCheck(name: "Conversation check", result: tally.rate >= 0.95 ? .passed : .failed, detail: detail)
+    }
+
     // MARK: Formatting
 
     static func seconds(_ duration: Duration) -> Double {

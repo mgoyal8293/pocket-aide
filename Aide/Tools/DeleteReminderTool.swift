@@ -48,6 +48,7 @@ struct DeleteReminderTool: Tool {
             state.noteSpoken("\(SpokenReminder.line(item, now: now(), calendar: calendar, locale: locale)). Delete it?")
             return ToolReplyText.confirmation(shown, change: "deleted")
         case .ambiguous(let items):
+            state.setAsking(.delete, items: items)
             let question = ReminderChangeReply.ambiguous(
                 items, matcher: ReminderMatcher(calendar: calendar), now: now(), locale: locale)
             board.post(question)

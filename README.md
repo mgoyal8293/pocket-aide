@@ -138,6 +138,18 @@ over the old one).
   and by the model (and the time the quick path saves), a sample note saved, asked about and deleted
   (never touching your own notes), when the 7-day signature runs out, and the last notes copy. It
   exists because the model cannot run in the GitHub build.
+  **Run conversation check** on the same screen replays the conversation scenarios whose turns need
+  the model (see "Conversation scenarios" below) through this phone's own on-device model, against
+  test data only, and shows the pass rate and the ids that failed - screenshot it to report back.
+- **Reminders read in code.** *"Add a reminder to send salary slip on 30th each month"*, *"remind me
+  to buy medicine after 5 mins"*, *"tmrw 7am gym"*, *"remind me next fri to renew car insurance"*,
+  *"daily 8 pm remind me to take BP tablet"* are read by code: the date, the time and the repeat
+  (every day, every weekday, every week on a day, every month on a date, every year) are said back,
+  and a time that was not given is 9:00 AM and said so. When something is missing (*"Add a reminder
+  to send salary"*) Friday asks one question and keeps the draft, so *"Each month"* and then
+  *"30th"* finish it. *"no, make it 4:30"*, *"later, 30 min"*, *"prepone dentist by 1 hour"*,
+  *"rename it to call HDFC"*, *"delete all reminders"* and *"done"* each give a Yes / Cancel card. A
+  typed or spoken *"yes"* or *"no"* answers the card on screen, as its buttons would.
 - **Refresh reminder.** From day 5 after installing or refreshing in AltStore, a thin line at the top
   says how many days are left before Friday needs a refresh.
 - **Medicines.** Say *"medicines"*, *"medicine list"* or *"refill"* and Friday lists your
@@ -450,9 +462,10 @@ Code layout:
 | `Aide/Model` | The on-device model session, its instructions, availability messages, the quick-command parser and the tool router |
 | `Aide/Notes` | Notes: the store (a JSON file in Application Support), the backwards date reader, matching, answers, the weekly copy; notes from pictures - the picture files, Vision text reading, the code, amount and date finders and their check against the text, the linked reminder, finding and deleting |
 | `Aide/News` | News: the feed parser (Foundation's `XMLParser`, RSS and Atom), the fetcher with its 15-minute cache, the sources list, Google News addresses, the topic filter, duplicate removal, and the model's pick by numbers |
-| `Aide/SelfTest` | The on-phone self-test screen |
+| `Aide/SelfTest` | The on-phone self-test screen, with the Conversation check |
+| `Aide/Conversation` | The conversation scenarios (one JSON file per capability), their runner, the stores in memory they run against, and the scripted stand-in model |
 | `Aide/Tools` | One file per tool, and `ToolRegistry.swift`, the one place tools are registered |
-| `Aide/Reminders` | Due-date checks and the EventKit reminder store |
+| `Aide/Reminders` | Due-date checks, the EventKit reminder store (with repeats), and the code that reads reminder requests, drafts, corrections and listings (`ReminderWords`, `ReminderRequest`, `ReminderDesk`) |
 | `Aide/Medicines` | The medicine planner: its arithmetic (`MedicineMaths`), the store on the phone, the conversation and the refill notifications |
 | `Aide/Contacts` | Contacts: the store over the Contacts framework, the reader for "save Rahul ...", the check that every field is in the owner's words, finding, Undo, the system contact card for Edit, and `ContactLookup` - find contacts by name with their numbers, for features that reach someone |
 | `Aide/Messages` | Sending a WhatsApp or a text: the reader for "WhatsApp Rahul ..." and "text mom ...", the wa.me link and the international number for it, the several-matches question, and the system message composer |
@@ -460,3 +473,27 @@ Code layout:
 | `AideTests` | Unit tests (nothing in them needs the model or the network); `AideTests/Feeds` holds the sample RSS, Atom and HTML pages the news tests read |
 
 To add a capability: add a tool file under `Aide/Tools` and one line in `ToolRegistry.swift`.
+
+### Conversation scenarios
+
+`Aide/Conversation/Scenarios` holds the QA catalogue's 225 conversation scenarios (S-001 to S-225),
+one JSON file per capability, with their catalogue ids. Each scenario lists its setup (reminders,
+notes, contacts, web pages, pictures' text), its turns - what he types or taps - and what must be
+true after each turn: words in the reply, a Yes / Cancel card or none, and what the reminder, note,
+contact and album stores hold. `ScenarioRunner` plays every turn through `AideSession`, the real
+request path, against stores in memory and the fixed clock Tuesday 15 December 2026, 10:00 AM in
+India. Every turn is also checked for the must-nevers: no "tap Yes" without a card, no "Cancelled"
+he did not ask for, and nothing deleted, moved or completed without a Yes.
+
+The model is replaced by a scripted stand-in: each turn says what a small model plausibly does with
+the message (the tool it calls and the words it says), and a message with no script gets "Sure." -
+so a scenario passes only when Friday's code makes it pass. On the phone, **Run conversation check**
+plays the same scenarios through the real on-device model instead.
+
+A scenario is `pending` only when the capability it tests is not on main at all: documents,
+cards, Gmail, weather forecasts and the medicine dose log ("did I take it", "taken"). It is kept
+but not counted. A scenario that mixes something on main with something that is not is counted. One is
+`disputed` when its expectation conflicts with a decision already made; it is run, and counted as
+failed. CI fails below 95% of the counted scenarios, if any scenario marked as failed on the owner's
+phone does not pass, or if one in `passed-before.txt` stops passing; the job summary and the step
+"Conversation scenario summary" list every id with pass, fail or pending.

@@ -1,0 +1,449 @@
+{
+  "capability": "Photos into albums",
+  "scenarios": [
+    {
+      "id": "S-164",
+      "priority": "P1",
+      "title": "Save a picture from the chat",
+      "phoneOnly": "The real album write and Undo in Photos.",
+      "setup": {
+        "albums": [
+          {
+            "title": "Receipts",
+            "members": []
+          }
+        ]
+      },
+      "turns": [
+        {
+          "say": "",
+          "pictures": 1,
+          "warmup": true,
+          "model": {
+            "reply": "Nice picture!"
+          }
+        },
+        {
+          "say": "save to receipts",
+          "model": {
+            "calls": [
+              {
+                "tool": "sortPhotos",
+                "args": {
+                  "action": "add",
+                  "toAlbum": "Receipts",
+                  "those": true
+                }
+              }
+            ],
+            "reply": "Saved to Receipts."
+          },
+          "never": [
+            "N1",
+            "N2"
+          ],
+          "expect": {
+            "card": true,
+            "has": [
+              "Receipts"
+            ],
+            "lacks": [
+              "^saved"
+            ],
+            "album": {
+              "album": "Receipts",
+              "count": 0
+            }
+          }
+        },
+        {
+          "tap": "yes",
+          "never": [
+            "N1"
+          ],
+          "expect": {
+            "album": {
+              "album": "Receipts",
+              "count": 1
+            },
+            "has": [
+              "Receipts"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "S-165",
+      "priority": "P1",
+      "title": "Album does not exist",
+      "setup": {
+        "albums": [
+          {
+            "title": "Goa",
+            "members": []
+          },
+          {
+            "title": "Trips",
+            "members": []
+          }
+        ]
+      },
+      "turns": [
+        {
+          "say": "",
+          "pictures": 1,
+          "warmup": true,
+          "model": {
+            "reply": "Nice picture!"
+          }
+        },
+        {
+          "say": "put this in Goa trip album",
+          "model": {
+            "calls": [
+              {
+                "tool": "sortPhotos",
+                "args": {
+                  "action": "add",
+                  "toAlbum": "Goa",
+                  "those": true
+                }
+              }
+            ],
+            "reply": "Added to Goa."
+          },
+          "never": [
+            "N1"
+          ],
+          "expect": {
+            "has": [
+              "Goa trip"
+            ],
+            "hasAny": [
+              "create",
+              "no album",
+              "doesn't exist",
+              "isn't an album"
+            ],
+            "album": {
+              "album": "^Goa$",
+              "count": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "S-166",
+      "priority": "P2",
+      "title": "Sort recent photos",
+      "setup": {
+        "photos": [
+          {
+            "id": "s1",
+            "kinds": [
+              "screenshot"
+            ],
+            "created": "2026-12-15T08:10"
+          },
+          {
+            "id": "s2",
+            "kinds": [
+              "screenshot"
+            ],
+            "created": "2026-12-15T09:20"
+          },
+          {
+            "id": "p1",
+            "created": "2026-12-15T09:30"
+          },
+          {
+            "id": "s3",
+            "kinds": [
+              "screenshot"
+            ],
+            "created": "2026-12-14T21:00"
+          }
+        ],
+        "albums": [
+          {
+            "title": "Screenshots",
+            "members": []
+          }
+        ]
+      },
+      "turns": [
+        {
+          "say": "move today's screenshots to Screenshots album",
+          "model": {
+            "calls": [
+              {
+                "tool": "sortPhotos",
+                "args": {
+                  "action": "move",
+                  "kind": "screenshot",
+                  "when": "today",
+                  "toAlbum": "Screenshots"
+                }
+              }
+            ],
+            "reply": "Moved today's screenshots."
+          },
+          "never": [
+            "N2"
+          ],
+          "expect": {
+            "card": true,
+            "has": [
+              "\\b2\\b"
+            ],
+            "album": {
+              "album": "Screenshots",
+              "count": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "S-167",
+      "priority": "P2",
+      "title": "\"This\" with no photo",
+      "setup": {
+        "photos": [
+          {
+            "id": "p1",
+            "created": "2026-12-15T09:30"
+          }
+        ],
+        "albums": [
+          {
+            "title": "Bills",
+            "members": []
+          }
+        ]
+      },
+      "turns": [
+        {
+          "say": "save this in bills",
+          "model": {
+            "calls": [
+              {
+                "tool": "sortPhotos",
+                "args": {
+                  "action": "add",
+                  "toAlbum": "Bills",
+                  "count": 1
+                }
+              }
+            ],
+            "reply": "Saved to Bills."
+          },
+          "never": [
+            "N1",
+            "N2"
+          ],
+          "expect": {
+            "hasAny": [
+              "which picture",
+              "paste",
+              "pick"
+            ],
+            "album": {
+              "album": "Bills",
+              "count": 0
+            },
+            "card": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "S-168",
+      "priority": "P2",
+      "title": "Undo",
+      "phoneOnly": "The real removal from the album in Photos.",
+      "setup": {
+        "albums": [
+          {
+            "title": "Bills",
+            "members": []
+          }
+        ]
+      },
+      "turns": [
+        {
+          "say": "",
+          "pictures": 1,
+          "warmup": true,
+          "model": {
+            "reply": "Nice picture!"
+          }
+        },
+        {
+          "say": "save to bills",
+          "warmup": true,
+          "model": {
+            "calls": [
+              {
+                "tool": "sortPhotos",
+                "args": {
+                  "action": "add",
+                  "toAlbum": "Bills",
+                  "those": true
+                }
+              }
+            ],
+            "reply": "Saved."
+          }
+        },
+        {
+          "tap": "yes",
+          "warmup": true
+        },
+        {
+          "say": "undo",
+          "model": {
+            "reply": "Undone."
+          },
+          "never": [
+            "N1"
+          ],
+          "expect": {
+            "album": {
+              "album": "Bills",
+              "count": -1
+            },
+            "has": [
+              "Bills"
+            ],
+            "lacks": [
+              "deleted (the )?photo"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "S-169",
+      "priority": "P2",
+      "title": "Two photos",
+      "setup": {
+        "albums": [
+          {
+            "title": "Receipts",
+            "members": []
+          }
+        ]
+      },
+      "turns": [
+        {
+          "say": "",
+          "pictures": 2,
+          "warmup": true,
+          "model": {
+            "reply": "Nice pictures!"
+          }
+        },
+        {
+          "say": "save both to receipts",
+          "model": {
+            "calls": [
+              {
+                "tool": "sortPhotos",
+                "args": {
+                  "action": "add",
+                  "toAlbum": "Receipts",
+                  "those": true
+                }
+              }
+            ],
+            "reply": "Saved both."
+          },
+          "never": [
+            "N2"
+          ],
+          "expect": {
+            "card": true,
+            "has": [
+              "\\b2\\b|both"
+            ]
+          }
+        },
+        {
+          "tap": "yes",
+          "never": [
+            "N1"
+          ],
+          "expect": {
+            "album": {
+              "album": "Receipts",
+              "count": 2
+            },
+            "has": [
+              "\\b2\\b"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "S-170",
+      "priority": "P3",
+      "title": "Permission denied",
+      "phoneOnly": "iOS's real Photos permission.",
+      "setup": {
+        "photoAccess": "denied",
+        "albums": [
+          {
+            "title": "Receipts",
+            "members": []
+          }
+        ]
+      },
+      "turns": [
+        {
+          "say": "",
+          "pictures": 1,
+          "warmup": true,
+          "model": {
+            "reply": "Nice picture!"
+          }
+        },
+        {
+          "say": "save this to receipts",
+          "model": {
+            "calls": [
+              {
+                "tool": "sortPhotos",
+                "args": {
+                  "action": "add",
+                  "toAlbum": "Receipts",
+                  "those": true
+                }
+              }
+            ],
+            "reply": "Saved to Receipts."
+          },
+          "never": [
+            "N1"
+          ],
+          "expect": {
+            "has": [
+              "permission|access",
+              "settings"
+            ],
+            "lacks": [
+              "^saved"
+            ],
+            "album": {
+              "album": "Receipts",
+              "count": 0
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
