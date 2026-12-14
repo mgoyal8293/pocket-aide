@@ -19,7 +19,7 @@ enum AskOutcome: Equatable, Sendable {
                 self = .needsConfirm(question: reply.text)
                 return
             }
-            self = .answered(shown: reply.text, spoken: Self.spokenLine(reply.spoken ?? reply.text))
+            self = .answered(shown: Self.shown(reply), spoken: Self.spokenLine(reply.spoken ?? reply.text))
             return
         }
         // No reply: the model was unavailable for a message that needs it, and the chat showed
@@ -32,6 +32,14 @@ enum AskOutcome: Equatable, Sendable {
     }
 
     static let nothing = "Friday had no reply to that."
+
+    /// The reply as the panel shows it. News keeps its stories under the reply rather than in
+    /// its text, so each headline is listed with its source and age, as published.
+    static func shown(_ reply: ChatMessage) -> String {
+        guard !reply.news.isEmpty else { return reply.text }
+        let stories = reply.news.map { "\u{2022} \($0.headline) (\($0.byline))" }
+        return ([reply.text] + stories).joined(separator: "\n")
+    }
 
     /// What is read aloud: as in the chat, a list's count line, a short reply in full, and for a
     /// long reply only that it is shown.

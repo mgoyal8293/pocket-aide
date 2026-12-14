@@ -38,6 +38,8 @@ struct AskFridayIntent: AppIntent {
             do {
                 try await continueInForeground(nil, alwaysConfirm: false)
             } catch {
+                // Not left waiting: a later, unrelated open must not start the mic.
+                _ = chat.takeListenRequest()
                 let line = "Open Friday and tap the mic to speak your request."
                 return .result(dialog: "\(line)", view: AskFridaySnippet(request: nil, reply: line))
             }
@@ -95,7 +97,7 @@ struct AskFridaySnippet: View {
             }
             Text(reply)
                 .font(.body)
-                .lineLimit(14)
+                .lineLimit(24)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)

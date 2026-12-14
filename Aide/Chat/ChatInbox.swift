@@ -11,10 +11,13 @@ struct InboxLine: Codable, Equatable, Sendable {
 
     let role: Role
     let text: String
+    /// News stories shown under a reply, so they are in the chat too.
+    var news: [NewsCard]?
 
-    init(role: Role, text: String) {
+    init(role: Role, text: String, news: [NewsCard]? = nil) {
         self.role = role
         self.text = text
+        self.news = news
     }
 
     init(_ message: ChatMessage) {
@@ -24,12 +27,13 @@ struct InboxLine: Codable, Equatable, Sendable {
         case .notice: role = .notice
         }
         text = message.text
+        news = message.news.isEmpty ? nil : message.news
     }
 
     var message: ChatMessage {
         switch role {
         case .owner: ChatMessage(role: .owner, text: text)
-        case .aide: ChatMessage(role: .aide, text: text)
+        case .aide: ChatMessage(role: .aide, text: text, news: news ?? [])
         case .notice: ChatMessage(role: .notice, text: text)
         }
     }

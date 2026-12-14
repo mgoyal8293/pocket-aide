@@ -35,7 +35,7 @@ struct NewsStory: Equatable, Sendable, Identifiable {
 
 /// A story as one card in the chat: headline, "Source · 2h", two lines of description, and the
 /// link that opens in Safari.
-struct NewsCard: Equatable, Sendable, Identifiable {
+struct NewsCard: Equatable, Sendable, Identifiable, Codable {
     var id: String { link.absoluteString }
     let headline: String
     let byline: String

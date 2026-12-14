@@ -144,9 +144,10 @@ final class AskFridayTests: XCTestCase {
         }
     }
 
-    func testTheButtonWaitsForYesThroughTheRealPathWithoutChangingAnything() async throws {
-        // A reminder delete offered and left waiting: the intent opens the app on it, and the
-        // reminder is still there.
+    func testAReminderDeleteWaitingForYesChangesNothingAndOpensTheApp() async throws {
+        // A reminder delete offered by its tool and left waiting: the intent opens the app on it,
+        // and the reminder is still there. (Offering it through `ask` needs the on-device model,
+        // which the CI simulator does not have.)
         let store = FakeReminderStore(items: [
             ReminderItem(id: "g", title: "Buy groceries", due: DueDate(date: TestClock.date(2026, 12, 14, 13, 0), hasTime: true)),
         ])
@@ -170,9 +171,28 @@ final class AskFridayTests: XCTestCase {
                        .answered(shown: list, spoken: "You have 3 reminders today."))
     }
 
-    func testNewsSaysItsOwnSpokenLine() {
-        let reply = ChatMessage(role: .aide, text: "Top stories", spoken: "Here are 6 stories.")
-        XCTAssertEqual(AskOutcome(added: [reply]), .answered(shown: "Top stories", spoken: "Here are 6 stories."))
+    private func card(_ headline: String) -> NewsCard {
+        NewsCard(NewsStory(headline: headline, link: URL(string: "https://example.com/\(UUID().uuidString)")!,
+                           source: "Test", published: TestClock.now.addingTimeInterval(-2 * 3600), description: ""),
+                 now: TestClock.now)
+    }
+
+    func testNewsShowsEveryHeadlineAndSaysOnlyItsCount() {
+        let reply = ChatMessage(role: .aide, text: "Here are 2 stories.",
+                                news: [card("Snow closes schools"), card("Budget passes")],
+                                spoken: "Here are 2 stories.")
+        XCTAssertEqual(AskOutcome(added: [reply]), .answered(
+            shown: "Here are 2 stories.\n\u{2022} Snow closes schools (Test \u{00B7} 2h)\n\u{2022} Budget passes (Test \u{00B7} 2h)",
+            spoken: "Here are 2 stories."))
+    }
+
+    func testKeptNewsComesBackWithItsStories() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("inbox-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let stories = [card("Snow closes schools")]
+        FileChatInbox(url: url).append([InboxLine(ChatMessage(role: .aide, text: "Here is 1 story.", news: stories))])
+        let restored = chat(inbox: MemoryChatInbox(FileChatInbox(url: url).lines()))
+        XCTAssertEqual(restored.messages.first?.news, stories)
     }
 
     func testANoticeIsTheAnswerWhenTheModelIsUnavailable() {

@@ -25,9 +25,6 @@ final class ChatViewModel {
     /// Set while a request from the Action Button runs: its reply is spoken by the system as the
     /// intent's dialog, so the chat's own voice stays quiet.
     @ObservationIgnored private var askedFromOutside = false
-    /// The first medicine was added from the Action Button: iOS is asked for notifications when
-    /// Friday is next opened, where the question can be shown.
-    @ObservationIgnored private var asksNotificationsWhenOpened = false
     /// The Action Button asked for Friday to open listening: the mic starts once the screen is up.
     private(set) var listenRequested = false
 
@@ -118,8 +115,9 @@ final class ChatViewModel {
         dependencies.notesExporter?.exportIfDue(now: now, calendar: dependencies.calendar, locale: dependencies.locale)
         // The Action Button's exchanges are on screen now; the copy kept for them can go.
         inbox.clear()
-        if asksNotificationsWhenOpened {
-            asksNotificationsWhenOpened = false
+        // A first medicine added from the Action Button leaves iOS's notifications question for
+        // here, where it can be shown. Asking does nothing once it has been answered.
+        if let medicines = try? dependencies.medicineStore.all(), !medicines.isEmpty {
             Task { await session.requestNotificationPermission() }
         }
     }
@@ -228,9 +226,8 @@ final class ChatViewModel {
         ))
         speakIfOn(reply.spoken ?? reply.text)
         refreshLowStock()
-        if reply.asksNotificationPermission, askedFromOutside {
-            asksNotificationsWhenOpened = true
-        } else if reply.asksNotificationPermission {
+        // From the Action Button, iOS's question waits until Friday is next opened (`becameActive`).
+        if reply.asksNotificationPermission, !askedFromOutside {
             // Asked only after the reply saying why is on screen.
             await session.requestNotificationPermission()
         }

@@ -237,8 +237,7 @@ Do this once, after Friday is installed and has been opened at least once.
 2. Swipe to **Shortcut**, then tap **Choose a Shortcut** under it. If nothing is chosen there, the
    button does nothing
    ([Apple: use and customize the Action button](https://support.apple.com/guide/iphone/use-and-customize-the-action-button-iphe89d61d66/ios)).
-3. Pick **Friday**, then **Ask Friday** *(not confirmed: Apple's page says only "select a
-   shortcut"; an app's own actions are listed under the app's name)*.
+3. Pick **Ask Friday**, listed under **Friday**.
 4. Press and hold the Action Button. Friday asks *"What would you like?"*; say what you want, for
    example *"what's due today"* or *"note bought engine oil"*.
 
