@@ -86,6 +86,7 @@ struct CreateReminderTool: Tool {
             let saved = try await store.save(draft)
             // The reminder "move it" or "delete it" means next.
             state?.setFocus(saved)
+            state?.noteSpoken(Self.spoken(saved, now: now(), calendar: calendar, locale: locale))
         } catch {
             return "Not created: Reminders could not save it (\(error.localizedDescription))."
         }
@@ -95,5 +96,11 @@ struct CreateReminderTool: Tool {
             return "Created the reminder \"\(title)\" in the default Reminders list, due \(spelled)."
         }
         return "Created the reminder \"\(title)\" in the default Reminders list, with no due date."
+    }
+
+    /// Read aloud for a reminder created: "buy medicine, today at 2:27 AM. Reminder set."
+    static func spoken(_ item: ReminderItem, now: Date, calendar: Calendar, locale: Locale) -> String {
+        guard item.due != nil else { return "\(SpokenReminder.title(item)). Reminder set, with no date." }
+        return "\(SpokenReminder.line(item, now: now, calendar: calendar, locale: locale)). Reminder set."
     }
 }

@@ -64,6 +64,17 @@ final class ReminderConversationState: @unchecked Sendable {
     private var _lastMessageAt: Date?
     private var _pending: PendingReminderChange?
     private var _offeredThisTurn: PendingReminderChange?
+    /// Counts every exchange recorded, so "the reply just before this message" can be told apart
+    /// from an older one. Never trimmed with the turns.
+    private var _turnCount = 0
+    /// The exchange in which a list, a created reminder or a change card was last shown.
+    private var _shownAtTurn: Int?
+    /// What is read aloud for a reminder reply built in code this turn: the title first, then a
+    /// short time ("buy medicine, today at 2:27 AM").
+    private var _spoken: [String] = []
+    /// "Which one do you mean?" after "delete this" with several shown: each button's reminder.
+    private var _choices: [UUID: ReminderItem] = [:]
+    private var _choiceRequest: ReminderFollowUp?
 
     init() {}
 
@@ -91,6 +102,7 @@ final class ReminderConversationState: @unchecked Sendable {
         lock.lock(); defer { lock.unlock() }
         _shown = items
         _deletedIDs = []
+        _shownAtTurn = _turnCount
         // One reminder shown is the one "it" means next.
         _focus = items.count == 1 ? items[0] : nil
         if let request {
@@ -121,6 +133,50 @@ final class ReminderConversationState: @unchecked Sendable {
         lock.lock(); defer { lock.unlock() }
         _focus = item
         _topic = "reminders"
+        _shownAtTurn = _turnCount
+    }
+
+    /// True when the reply just before this message showed reminders - a list, a reminder created,
+    /// or a delete or move waiting for Yes - so "delete this" or "move it" can only mean one of
+    /// those. A tap, or any other reply since, ends it.
+    var shownJustBefore: Bool {
+        lock.lock(); defer { lock.unlock() }
+        guard let shown = _shownAtTurn else { return false }
+        return shown == _turnCount - 1
+    }
+
+    // MARK: What is read aloud
+
+    /// Keeps a title-first line to read aloud for this turn's reminder reply.
+    func noteSpoken(_ line: String) {
+        lock.lock(); defer { lock.unlock() }
+        _spoken.append(line)
+    }
+
+    /// The lines kept since the last call, emptying them.
+    func takeSpoken() -> [String] {
+        lock.lock(); defer { lock.unlock() }
+        let taken = _spoken
+        _spoken = []
+        return taken
+    }
+
+    // MARK: "Which one do you mean?"
+
+    /// Remembers the buttons under "Which one do you mean?" and what was asked.
+    func setChoices(_ choices: [UUID: ReminderItem], for request: ReminderFollowUp) {
+        lock.lock(); defer { lock.unlock() }
+        _choices = choices
+        _choiceRequest = request
+    }
+
+    /// The reminder a tapped button names and what was asked; the buttons are used up.
+    func takeChoice(_ id: UUID) -> (item: ReminderItem, request: ReminderFollowUp)? {
+        lock.lock(); defer { lock.unlock() }
+        guard let item = _choices[id], let request = _choiceRequest else { return nil }
+        _choices = [:]
+        _choiceRequest = nil
+        return (item, request)
     }
 
     // MARK: Topic and turns
@@ -146,6 +202,7 @@ final class ReminderConversationState: @unchecked Sendable {
     func recordTurn(owner: String, reply: String) {
         lock.lock(); defer { lock.unlock() }
         _turns.append(ConversationTurn(owner: owner, reply: reply))
+        _turnCount += 1
         if _turns.count > Self.maximumTurns {
             _turns.removeFirst(_turns.count - Self.maximumTurns)
         }
@@ -192,6 +249,10 @@ final class ReminderConversationState: @unchecked Sendable {
         _turns = []
         _pending = nil
         _offeredThisTurn = nil
+        _shownAtTurn = nil
+        _spoken = []
+        _choices = [:]
+        _choiceRequest = nil
     }
 
     // MARK: The change waiting for Yes
@@ -212,6 +273,7 @@ final class ReminderConversationState: @unchecked Sendable {
         _offeredThisTurn = change
         _focus = change.reminder
         _topic = "reminders"
+        _shownAtTurn = _turnCount
         return true
     }
 
@@ -237,7 +299,11 @@ final class ReminderConversationState: @unchecked Sendable {
         lock.lock(); defer { lock.unlock() }
         if let item {
             _shown = _shown.map { $0.id == id ? item : $0 }
-            if _focus?.id == id { _focus = item }
+            if _focus?.id == id {
+                _focus = item
+                // "Moved ..." shows it, so "delete it" next still means it.
+                _shownAtTurn = _turnCount
+            }
         } else {
             if _shown.contains(where: { $0.id == id }) {
                 _deletedIDs.insert(id)

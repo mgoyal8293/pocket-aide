@@ -16,7 +16,9 @@ over the old one).
   English (en-IN, en-CA, ...) or US English; if the phone cannot do that on the device, Friday says
   so and does not listen. iOS asks for the microphone and speech recognition the first time.
 - **Spoken replies.** Short replies are read aloud. A list is shown, and only its count is read
-  ("You have 3 reminders today"). The speaker button at the top turns this on or off; the
+  ("You have 3 reminders today"). A reply about one reminder is read title first with a short
+  time - *"buy medicine, today at 2:27 AM"* - never the year, a timestamp or a time zone; the
+  screen keeps the full date. The speaker button at the top turns this on or off; the
   Ring/Silent switch silences it. Speaking stops when you tap the mic or start typing.
 - **The voice.** Friday reads replies with the best English voice on the iPhone, a female voice
   first: a Premium female voice, then an Enhanced female voice, then any Premium or Enhanced voice,
@@ -45,7 +47,10 @@ over the old one).
 - **Follow-ups.** You don't have to repeat what you're talking about. After a list, *"what about
   tomorrow?"* or *"and Friday?"* lists that day, and *"delete the second one"* or *"the 1pm one"*
   means one from the list shown. After creating a reminder, or once one reminder has been picked
-  out, *"move it to 5pm"* or *"delete it"* means that one. Deletes and moves still wait for **Yes**.
+  out, *"move it to 5pm"* or *"delete it"* means that one. Right after reminders are shown,
+  *"can you delete this?"*, *"want to delete it?"* or *"move it to 5pm"* is worked out on the phone
+  and the **Yes** / **Cancel** question comes at once; if several were shown, Friday asks which,
+  with a button for each. Deletes and moves still wait for **Yes**.
   Friday keeps a short summary of the conversation in the app (the topic, the reminders last shown
   and the last few messages) and gives it to the model with every message, so it fits the
   on-device model's small memory. Say *"new topic"* or *"start over"*, or tap the pencil button at

@@ -181,6 +181,7 @@ struct ReminderChanges {
                     return "Reminders still shows \"\(current.title)\", so it may not have been deleted. Please check the Reminders app."
                 }
                 state.replaceListed(id: reminderID, with: nil)
+                state.noteSpoken("\(SpokenReminder.line(current, now: now(), calendar: calendar, locale: locale)). Deleted.")
                 return "Deleted \"\(current.title)\" (it was due \(ReminderChangeReply.dueLine(current.due, calendar: calendar, locale: locale)))."
 
             case .move(let due):
@@ -192,6 +193,9 @@ struct ReminderChanges {
                     return "I asked Reminders to move \"\(current.title)\" but could not read it back to check. Please look in the Reminders app."
                 }
                 state.replaceListed(id: reminderID, with: saved)
+                if let newDue = saved.due {
+                    state.noteSpoken("\(SpokenReminder.title(saved)), moved to \(SpokenReminder.when(newDue, now: now(), calendar: calendar, locale: locale)).")
+                }
                 return "Moved \"\(saved.title)\". It is now due \(ReminderChangeReply.dueLine(saved.due, calendar: calendar, locale: locale))."
             }
         } catch {

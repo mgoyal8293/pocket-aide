@@ -70,6 +70,8 @@ struct MoveReminderTool: Tool {
             }
             let shown = ReminderChangeReply.confirmMove(item, to: due, calendar: calendar, locale: locale)
             board.post(shown)
+            let newWhen = SpokenReminder.when(due, now: now(), calendar: calendar, locale: locale)
+            state.noteSpoken("\(SpokenReminder.line(item, now: now(), calendar: calendar, locale: locale)). Move it to \(newWhen)?")
             return ToolReplyText.confirmation(shown, change: "moved")
         case .inPast(let due):
             let shown = "\(DueDateFormat.spelledOut(due, calendar: calendar, locale: locale)) is already in the past, so \"\(item.title)\" was not moved. When should it move to?"

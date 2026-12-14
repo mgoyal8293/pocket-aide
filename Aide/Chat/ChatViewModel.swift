@@ -492,7 +492,8 @@ final class ChatViewModel {
                 return .reply(deleted)
             }
             if yes {
-                return .text(await session.confirm(changeID))
+                // A reminder deleted or moved is read title first.
+                return .reply(await session.confirmReply(changeID))
             }
             return .text(session.cancel(changeID))
         }, late: { [weak self] answered in

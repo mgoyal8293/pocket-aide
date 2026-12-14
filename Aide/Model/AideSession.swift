@@ -70,6 +70,23 @@ final class AideSession {
             return await webReply(to: message, question: words, startedFresh: startedFresh)
         }
 
+        // Lines read aloud are this turn's only.
+        _ = state.takeSpoken()
+
+        // "Can you delete this?", "want to delete it?", "move it to 5pm" right after reminders
+        // were shown: "this" is resolved in code and the Yes and Cancel card comes at once.
+        if let followUp = reminderFollowUp(message) {
+            notes.moveOn()
+            medicineState.setPrompt(nil)
+            contactState.setPrompt(nil)
+            messageState.setPrompt(nil)
+            photoState.moveOn()
+            state.setTopic("reminders")
+            state.recordTurn(owner: message, reply: followUp.text)
+            return AideReply(text: followUp.text, confirmation: followUp.confirmation, startedFresh: startedFresh,
+                             spoken: followUp.spoken, messageChoices: followUp.choices)
+        }
+
         // A medicine question's answer, "medicines", or "refill it with 30" is handled in code.
         // The fast path's commands ("note: ...", a reminder at a time) go first.
         // A website given for a news source just named is the news answer, not a medicine one.
@@ -174,14 +191,28 @@ final class AideSession {
 
         let shown: String
         var built: [String] = []
+        var outcomes = 0
         if let fast = await fastReply(to: message) {
             shown = fast
+            outcomes = 1
         } else {
             let modelReply = await modelReply(to: message)
             built = dependencies.replyBoard.take()
             let asides = dependencies.replyBoard.takeAsides()
-            shown = built.isEmpty ? modelReply : (asides + built).joined(separator: "\n\n")
+            outcomes = built.count + asides.count
+            if built.isEmpty {
+                // The model's own words: a copied send-time line is taken out, and a claim that a
+                // reminder was created or changed, or to tap Yes, that no tool backs is replaced.
+                shown = ReplyCleanup.checked(modelReply, reminderToolAnswered: !asides.isEmpty,
+                                             waitingForYes: waitingForYes)
+            } else {
+                shown = (asides + built).joined(separator: "\n\n")
+            }
         }
+        // A reminder reply built in code is read title first ("buy medicine, today at 2:27 AM"),
+        // when it is the only thing this reply says.
+        let reminderSpoken = state.takeSpoken()
+        let spokenReminder = reminderSpoken.count == 1 && outcomes <= 1 ? reminderSpoken.first : nil
 
         let offered = state.takeOffered()
         let noteTurn = notes.takeTurn()
@@ -231,7 +262,7 @@ final class AideSession {
             actions: built.isEmpty ? [] : medicineTurn?.actions ?? [],
             asksNotificationPermission: medicineTurn?.asksNotificationPermission ?? false,
             news: newsTurn.stories.map { NewsCard($0, now: shownAt) },
-            spoken: newsTurn.spoken ?? contactShown?.spoken ?? messageShown?.spoken ?? photoShown?.spoken,
+            spoken: newsTurn.spoken ?? contactShown?.spoken ?? messageShown?.spoken ?? photoShown?.spoken ?? spokenReminder,
             contacts: contactShown?.cards ?? [],
             undoContact: contactShown?.undo,
             messageChoices: messageShown?.choices ?? [],
@@ -243,6 +274,31 @@ final class AideSession {
     }
 
     static let picturesCancelled = "Cancelled. Nothing was saved."
+
+    /// "Delete this" and "move it" are resolved in code against what was just shown.
+    private var reminderFollowUps: ReminderFollowUps {
+        ReminderFollowUps(state: state, calendar: dependencies.calendar, locale: dependencies.locale, now: dependencies.now)
+    }
+
+    /// The reply to "delete this", "can you delete it?" or "move it to 5pm" said right after
+    /// reminders were shown (a list, a reminder created, or a change card). Nil for any other
+    /// message, or when nothing shown can be "this"; it then goes on as before.
+    private func reminderFollowUp(_ message: String) -> ReminderFollowUpOutput? {
+        guard let request = reminderFollowUpRequest(message) else { return nil }
+        return reminderFollowUps.answer(request)
+    }
+
+    /// The delete or move "this" asks for, only while the reply just before was about reminders
+    /// (a note saved with a reminder is about the note, so "delete it" there is left as before).
+    private func reminderFollowUpRequest(_ message: String) -> ReminderFollowUp? {
+        guard state.shownJustBefore, state.topic == "reminders", photoState.prompt == nil else { return nil }
+        return ReminderFollowUp.parse(message, now: dependencies.now(), calendar: dependencies.calendar)
+    }
+
+    /// Whether some change is waiting for its Yes button, so "tap Yes" in a reply is true.
+    private var waitingForYes: Bool {
+        state.pending != nil || notes.pending != nil || medicineState.pendingRemoval != nil || photoState.pending != nil
+    }
 
     /// Pictures sent from the message box, with his words. Words that name an album
     /// ("save it to Receipts") save them there after Yes, as before; any other words save one
@@ -430,6 +486,9 @@ final class AideSession {
         if ToolRouter.explicitWebRequest(text) != nil {
             return true
         }
+        if reminderFollowUpRequest(text) != nil {
+            return true
+        }
         guard let command = FastPath.parse(text, now: dependencies.now(), calendar: dependencies.calendar) else {
             return messages.answersInCode(text) || pictureNotes.answersInCode(text) || photos.answersInCode(text)
                 || contacts.answersInCode(text) || medicines.answersInCode(text) || webQuestion(in: text) != nil
@@ -540,6 +599,14 @@ final class AideSession {
     /// the words he already said, or he is asked for them. No model involved.
     func choose(_ choice: MessageChoice) async -> AideReply {
         state.noteTap(at: dependencies.now())
+        // A reminder under "Which one do you mean?": its Yes and Cancel card, built in code.
+        if let picked = reminderFollowUps.choose(choice.id) {
+            notes.moveOn()
+            state.setTopic("reminders")
+            state.recordTurn(owner: "(tapped \(choice.title))", reply: picked.text)
+            return AideReply(text: picked.text, confirmation: picked.confirmation, startedFresh: false,
+                             spoken: picked.spoken)
+        }
         let output = await messages.choose(choice.id)
         notes.moveOn()
         state.setTopic("messages")
@@ -571,6 +638,15 @@ final class AideSession {
         }
         state.recordTurn(owner: "(tapped Yes)", reply: text)
         return text
+    }
+
+    /// Yes, as the chat shows it: the reply, and for a reminder deleted or moved, what is read
+    /// aloud title first ("buy medicine, today at 2:27 AM. Deleted.").
+    func confirmReply(_ id: UUID) async -> AideReply {
+        _ = state.takeSpoken()
+        let text = await confirm(id)
+        let spoken = state.takeSpoken()
+        return AideReply(text: text, startedFresh: false, spoken: spoken.count == 1 ? spoken[0] : nil)
     }
 
     /// The owner tapped Cancel: nothing changes.
@@ -609,12 +685,8 @@ final class AideSession {
         let now = dependencies.now()
         let instructions = sessionInstructions(now: now)
         let tools = ToolRegistry.tools(dependencies, domains: ToolRouter.domains(for: text))
-        let prompt = SessionInstructions.prompt(
-            text,
-            sentAt: now,
-            timeZone: dependencies.calendar.timeZone,
-            locale: dependencies.locale
-        )
+        // His words only: the moment they were sent is in this session's instructions.
+        let prompt = SessionInstructions.prompt(text)
         let model = dependencies.model
         let board = dependencies.replyBoard
         let notices = dependencies.lateNotices

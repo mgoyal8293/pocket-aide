@@ -82,6 +82,14 @@ struct ListRemindersTool: Tool {
             state.setLastListed(
                 ReminderListReply.sorted(items),
                 request: ListedRequest(range: range, includeCompleted: includeCompleted))
+            // One reminder is read as itself, title first; a longer list by its count.
+            if items.count == 1 {
+                var spoken = SpokenReminder.line(items[0], now: window.now, calendar: calendar, locale: locale) + "."
+                if earlierOverdue > 0 {
+                    spoken += " Plus \(earlierOverdue) overdue from earlier days."
+                }
+                state.noteSpoken(spoken)
+            }
             return ReminderListReply.listing(
                 range, items: items, earlierOverdue: earlierOverdue,
                 calendar: calendar, locale: locale, now: window.now)

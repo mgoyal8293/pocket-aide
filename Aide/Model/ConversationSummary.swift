@@ -79,7 +79,7 @@ enum ConversationSummary {
             }
         }
         if let focus = state.focus {
-            lines.append("The reminder last talked about (\"it\"): \(short(focus.title, titleLength)), \(due(focus, now: now, calendar: calendar, locale: locale)).")
+            lines.append("The reminder last talked about (\"it\", \"this\" or \"that\"): \(short(focus.title, titleLength)), \(due(focus, now: now, calendar: calendar, locale: locale)).")
         }
         return lines
     }

@@ -94,7 +94,7 @@ final class ConversationMemoryTests: XCTestCase {
     func testMoveItAfterACreateMovesTheNewReminderOnYes() async throws {
         _ = try await create.perform(title: "Call mom", due: "2026-12-15T10:00", notes: nil)
         XCTAssertEqual(state.focus?.id, "new-1")
-        XCTAssertTrue(summary.contains("The reminder last talked about (\"it\"): Call mom"), summary)
+        XCTAssertTrue(summary.contains("The reminder last talked about (\"it\", \"this\" or \"that\"): Call mom"), summary)
         nextMessage()
 
         // "move it to 5pm"
