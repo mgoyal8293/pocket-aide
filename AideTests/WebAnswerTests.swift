@@ -214,7 +214,7 @@ final class WebAnswerTests: XCTestCase {
             "medicines", "how many tablets of metformin are left", "refill it with 30",
             "what's the news", "any headlines?",
             "what about tomorrow?", "and Friday?", "who wrote that?", "delete it", "yes",
-            "what time is it", "how are you", "what can you do", "what did I have on Friday?",
+            "what time is it", "what's the weather", "how are you", "what can you do", "what did I have on Friday?",
         ] {
             XCTAssertNil(ToolRouter.webQuestion(in: message), message)
         }

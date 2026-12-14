@@ -80,6 +80,9 @@ enum ToolRouter {
         "\\bon the \\d+(?:st|nd|rd|th)?\\b",
     ]
 
+    /// Live conditions an encyclopedia cannot give; Friday says it can't do that yet.
+    private static let liveCues = ["\\bweather\\b", "\\bforecast\\b"]
+
     /// The time and date are known on the phone.
     private static let clockQuestions = "^what(?:'s| is)? (?:the )?(?:time|date|day)\\b|^what (?:time|day|date) is it\\b"
 
@@ -111,7 +114,7 @@ enum ToolRouter {
         }
         guard has(questionStart),
               !matches(notesCues, text), !matches(remindersCues, text),
-              !matches(medicinesCues, text), !matches(newsCues, text), !matches(ownPastCues, text),
+              !matches(medicinesCues, text), !matches(newsCues, text), !matches(ownPastCues, text), !matches(liveCues, text),
               !has(personalWords), !has(followUpWords), !has(followUpStarts), !has(clockQuestions),
               !WebQuery.keywords(text).isEmpty
         else { return nil }
