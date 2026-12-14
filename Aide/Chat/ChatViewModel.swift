@@ -143,9 +143,10 @@ final class ChatViewModel {
             text: reply.text,
             confirmation: reply.confirmation.map { ChatMessage.Confirmation(changeID: $0) },
             sharedNotes: reply.sharedNotes,
-            undo: reply.undoNote.map { ChatMessage.Undo(noteID: $0) }
+            undo: reply.undoNote.map { ChatMessage.Undo(noteID: $0) },
+            news: reply.news
         ))
-        speakIfOn(reply.text)
+        speakIfOn(reply.spoken ?? reply.text)
     }
 
     /// Whether the top bar's new-conversation button can be used now.

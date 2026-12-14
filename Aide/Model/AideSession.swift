@@ -24,6 +24,7 @@ final class AideSession {
 
     private var state: ReminderConversationState { dependencies.reminderState }
     private var notes: NoteConversationState { dependencies.noteState }
+    private var news: NewsConversationState { dependencies.newsState }
 
     /// The reply shown to the owner. When a tool built its reply in code (a reminder listing, or a
     /// delete or move waiting for Yes), that text is shown as it is and the model's own words are
@@ -33,11 +34,13 @@ final class AideSession {
         var startedFresh = state.noteMessage(at: dependencies.now())
         if startedFresh {
             notes.reset()
+            news.reset()
         }
         var message = text
         if let rest = FreshStart.request(in: text) {
             state.reset()
             notes.reset()
+            news.reset()
             startedFresh = true
             guard !rest.isEmpty else {
                 return AideReply(text: FreshStart.reply, confirmation: nil, startedFresh: true)
@@ -47,6 +50,7 @@ final class AideSession {
 
         dependencies.replyBoard.clear()
         _ = state.takeOffered()
+        _ = news.takeTurn()
         notes.beginTurn(message: message)
 
         let shown: String
@@ -67,18 +71,25 @@ final class AideSession {
         if waiting == nil, let noteOffer = noteTurn.offered, notes.pending?.id == noteOffer.id {
             waiting = noteOffer.id
         }
+        let newsTurn = news.takeTurn()
         state.recordTurn(owner: message, reply: shown)
+        let shownAt = dependencies.now()
         return AideReply(
             text: shown,
             confirmation: waiting,
             startedFresh: startedFresh,
             sharedNotes: noteTurn.shown.map { SharedNote($0, locale: dependencies.locale) },
-            undoNote: noteTurn.saved?.id
+            undoNote: noteTurn.saved?.id,
+            news: newsTurn.stories.map { NewsCard($0, now: shownAt) },
+            spoken: newsTurn.spoken
         )
     }
 
     /// Whether `text` can be answered with the model unavailable: a fast-path command.
     func answersWithoutModel(_ text: String) -> Bool {
+        if news.awaitingSite != nil, FeedDiscovery.site(from: text) != nil {
+            return true
+        }
         guard let command = FastPath.parse(text, now: dependencies.now(), calendar: dependencies.calendar) else {
             return false
         }
@@ -92,9 +103,23 @@ final class AideSession {
     /// one that needs the model after all ("when was that?" with no note shown).
     func fastReply(to message: String) async -> String? {
         let now = dependencies.now()
+        // The website for a source he just named, asked for in the last reply.
+        let awaiting = news.awaitingSite
+        news.awaitSite(for: nil)
+        if let name = awaiting, FeedDiscovery.site(from: message) != nil {
+            return await addNewsSource(message, name: name)
+        }
         guard let command = FastPath.parse(message, now: now, calendar: dependencies.calendar) else { return nil }
         let book = dependencies.noteBook
         switch command {
+        case .news(let topic):
+            return await ToolRegistry.newsTool(dependencies).perform(topic: topic, usePicker: true)
+        case .newsSources:
+            return NewsSourceList.reply(await dependencies.newsDesk.sources())
+        case .addNewsSource(let request):
+            return await addNewsSource(request, name: nil)
+        case .removeNewsSource(let name):
+            return NewsReply.removed(await dependencies.newsDesk.remove(name), name: name)
         case .note(let body):
             return SaveNoteTool(book: book, state: notes, board: dependencies.replyBoard).perform(text: body)
         case .lastTime(let subject):
@@ -124,6 +149,16 @@ final class AideSession {
                 return "Not created: \(error.localizedDescription)"
             }
         }
+    }
+
+    /// "add news from BBC", or a website; a name with no known feed asks for its website, and his
+    /// next message, if it is one, is read as the answer.
+    private func addNewsSource(_ request: String, name: String?) async -> String {
+        let outcome = await dependencies.newsDesk.add(request, name: name)
+        if case .needsSite(let unknown) = outcome {
+            news.awaitSite(for: unknown)
+        }
+        return NewsReply.added(outcome)
     }
 
     /// The owner tapped Undo under a saved note: it is deleted by its id, no model involved.
@@ -162,6 +197,7 @@ final class AideSession {
     func startOver() {
         state.reset()
         notes.reset()
+        news.reset()
     }
 
     private func modelReply(to text: String) async -> String {

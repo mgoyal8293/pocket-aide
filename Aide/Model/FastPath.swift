@@ -12,6 +12,13 @@ enum FastCommand: Equatable {
     case lastTime(subject: String)
     case whenWasThat
     case exportNotes
+    /// "news", "what's the news", "news about cricket"; `topic` nil for the top stories.
+    case news(topic: String?)
+    case newsSources
+    /// "add news from BBC": a publisher's name or its website, as he said it.
+    case addNewsSource(String)
+    /// "remove Google News": the source's name as he said it.
+    case removeNewsSource(String)
 }
 
 enum FastPath {
@@ -37,6 +44,9 @@ enum FastPath {
         }
         if let subject = capture(bare, lastTimePatterns), !NoteMatcher.queryWords(subject).isEmpty {
             return .lastTime(subject: subject)
+        }
+        if let newsCommand = news(text) {
+            return newsCommand
         }
         if let reminder = reminder(text, now: now, calendar: calendar) {
             return reminder
@@ -88,6 +98,97 @@ enum FastPath {
         "^(?:please )?(?:export|back ?up|copy) (?:all )?(?:of )?my notes(?: now)?(?: to files)?$",
         "^export notes$",
     ]
+
+    // MARK: News
+
+    private static let newsPatterns = [
+        "^(?:please )?(?:show|give|get|read|tell)(?: me)? (?:the |today's |some )?(?:latest |top |today's )?(?:news|headlines)(?: today| now| please)?$",
+        "^(?:the |today's )?(?:latest |top )?(?:news|headlines)(?: today| now| please)?$",
+        "^what(?:'s| is| are) (?:the )?(?:latest |top )?(?:news|headlines)(?: today| now)?$",
+        "^any (?:news|headlines)(?: today)?$",
+    ]
+
+    private static let newsTopicPatterns = [
+        "^(?:please )?(?:show|give|get|read|tell)(?: me)? (?:the |some )?(?:latest |top )?(?:news|headlines|stories) (?:about|on|from|regarding|for) (.+)$",
+        "^(?:the )?(?:latest |top )?(?:news|headlines|stories) (?:about|on|regarding|for) (.+)$",
+        "^what(?:'s| is) the (?:latest )?news (?:about|on|regarding|for) (.+)$",
+        "^any news (?:about|on) (.+)$",
+        // "cricket news", "stock market news": one to three words before "news".
+        "^(?:latest )?((?:[\\p{L}\\p{N}'&-]+ ){0,2}[\\p{L}\\p{N}'&-]+) news$",
+    ]
+
+    private static let newsSourcesPatterns = [
+        "^(?:show |list |what are |which are |which |what )?(?:my |the )?news sources$",
+        "^where (?:do you get|does) (?:my |the )?news come from$",
+        "^where do you get (?:my |the )?news(?: from)?$",
+    ]
+
+    private static let addSourcePatterns = [
+        "^(?:please )?(?:add|include|also get) (?:news|headlines) from (.+)$",
+        "^(?:please )?add (.+?) to (?:my |the )?news(?: sources)?$",
+        "^(?:please )?add (.+?) as (?:a )?news source$",
+        "^(?:please )?add news source (.+)$",
+    ]
+
+    private static let removeSourcePatterns = [
+        "^(?:please )?(?:remove|drop|delete) (?:news|headlines) from (.+)$",
+        "^(?:please )?(?:stop|no more) (?:news|headlines) from (.+)$",
+        "^(?:please )?(?:remove|drop|delete) (.+?) from (?:my |the )?news(?: sources)?$",
+        "^(?:please )?(?:remove|drop|delete) (?:the )?news source (.+)$",
+        "^(?:please )?(?:remove|drop) (.+ news)$",
+    ]
+
+    /// Words before "news" that ask for the news rather than name a topic ("the news",
+    /// "today's news"), or that make the sentence something else ("delete the news").
+    private static let notTopics: Set<String> = [
+        "the", "latest", "top", "today's", "any", "some", "my", "more", "the latest", "the top",
+        "show", "show me", "give me", "get", "get me", "read", "read me", "tell me", "what's the", "what is the",
+        "get the", "show me the", "give me the", "read the", "tell me the", "show the", "breaking",
+    ]
+
+    /// First words that make "... news" a sentence about something else, not a topic.
+    private static let notTopicStarts: Set<String> = [
+        "delete", "remove", "drop", "move", "add", "note", "remind", "when", "what", "did", "do", "is", "are",
+        "was", "check", "watch", "stop", "no", "i", "it", "that", "this", "save",
+    ]
+
+    /// News commands, matched without regard to case; names and topics keep the owner's own case.
+    static func news(_ text: String) -> FastCommand? {
+        let bare = text.trimmingCharacters(in: CharacterSet(charactersIn: ".!?").union(.whitespaces))
+        if matchesWhole(bare, newsSourcesPatterns, caseInsensitive: true) {
+            return .newsSources
+        }
+        if let name = capture(bare, addSourcePatterns, caseInsensitive: true).flatMap(sourceName) {
+            return .addNewsSource(name)
+        }
+        if let name = capture(bare, removeSourcePatterns, caseInsensitive: true).flatMap(sourceName),
+           !["news", "the news"].contains(name.lowercased()) {
+            return .removeNewsSource(name)
+        }
+        if matchesWhole(bare, newsPatterns, caseInsensitive: true) {
+            return .news(topic: nil)
+        }
+        guard let topic = capture(bare, newsTopicPatterns, caseInsensitive: true) else { return nil }
+        let cleaned = topic.trimmingCharacters(in: CharacterSet(charactersIn: " .,"))
+        let lower = cleaned.lowercased()
+        if notTopics.contains(lower) {
+            return .news(topic: nil)
+        }
+        if let first = lower.split(separator: " ").first, notTopicStarts.contains(String(first)) {
+            return nil
+        }
+        return cleaned.isEmpty ? nil : .news(topic: cleaned)
+    }
+
+    /// The name as he said it, without a leading "the" (except where it is part of the name).
+    private static func sourceName(_ raw: String) -> String? {
+        var name = raw.trimmingCharacters(in: CharacterSet(charactersIn: " .,!?"))
+        let lower = name.lowercased()
+        if lower.hasPrefix("the "), NewsDirectory.source(named: name) == nil || lower == "the news" {
+            name = String(name.dropFirst(4))
+        }
+        return name.isEmpty ? nil : name
+    }
 
     // MARK: Today's reminders
 
@@ -148,13 +249,14 @@ enum FastPath {
 
     // MARK: Text
 
-    private static func matchesWhole(_ text: String, _ patterns: [String]) -> Bool {
-        patterns.contains { text.range(of: $0, options: .regularExpression) != nil }
+    private static func matchesWhole(_ text: String, _ patterns: [String], caseInsensitive: Bool = false) -> Bool {
+        let options: String.CompareOptions = caseInsensitive ? [.regularExpression, .caseInsensitive] : .regularExpression
+        return patterns.contains { text.range(of: $0, options: options) != nil }
     }
 
-    private static func capture(_ text: String, _ patterns: [String]) -> String? {
+    private static func capture(_ text: String, _ patterns: [String], caseInsensitive: Bool = false) -> String? {
         for pattern in patterns {
-            guard let regex = try? NSRegularExpression(pattern: pattern),
+            guard let regex = try? NSRegularExpression(pattern: pattern, options: caseInsensitive ? [.caseInsensitive] : []),
                   let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
                   match.numberOfRanges > 1,
                   let range = Range(match.range(at: 1), in: text)
