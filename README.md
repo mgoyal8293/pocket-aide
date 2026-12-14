@@ -87,8 +87,9 @@ over the old one).
     see it full size), the code with a **Copy** button, and the reminder. *"Delete my Uber coupon"*
     asks **Yes** or **Cancel**, and after **Yes** offers to delete the linked reminder too, with its
     own **Yes**. **Undo** under a note just saved removes the note, its picture and its reminder.
-  - Reading the text has the same 15-second limit as other waits; if it runs out, the picture is
-    saved with your words and the reply says nothing was read from it.
+  - Reading each picture's text has the same 15-second limit as other waits (and the whole send
+    stays under the chat's 2-minute limit); if it runs out, the picture is saved with your words
+    and the reply says what was not read.
   - Words that name an album (*"save it to Receipts"*) save the picture to that album as before.
     Pictures sent with no words get one question: a note, or an album?
 - **A weekly copy of your notes.** Once a week, when Friday comes to the front, every note is copied

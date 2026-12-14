@@ -90,9 +90,14 @@ struct PictureNoteDesk {
         }
         state.saved(note)
 
-        var lines = [pictures.count == 1
+        var lines = [names.count == 1
                      ? "Saved as a note with the picture: \(description)."
-                     : "Saved as one note with the \(pictures.count) pictures: \(description)."]
+                     : "Saved as one note with the \(names.count) pictures: \(description)."]
+        if names.count < pictures.count {
+            let dropped = pictures.count - names.count
+            lines.append(dropped == 1 ? "1 picture couldn't be opened, so it wasn't kept."
+                                      : "\(dropped) pictures couldn't be opened, so they weren't kept.")
+        }
         if let problem {
             lines.append("I couldn't read the text in the picture (\(problem)), so nothing was read from it. Your words are saved with it.")
         }
@@ -222,7 +227,11 @@ struct PictureNoteDesk {
 
     /// Whether `direct` answers this in code, so it works while the model is unavailable.
     func answersInCode(_ text: String) -> Bool {
-        if state.dateQuestion != nil { return true }
+        // The answer to "when does it expire?": a date, or Cancel. Anything else is not an answer.
+        if state.dateQuestion != nil,
+           PhotoWords.isCancel(text) || !PictureNoteFacts.dates(in: text, today: book.today, dayFirst: dayFirst).isEmpty {
+            return true
+        }
         guard let request = PictureNoteRequest.read(text, today: book.today, firstWeekday: calendar.firstWeekday),
               let notes = try? book.store.all().filter({ $0.picture != nil }), !notes.isEmpty
         else { return false }

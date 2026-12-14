@@ -226,6 +226,7 @@ final class PictureNotesTests: XCTestCase {
         XCTAssertTrue(reminders.saved.isEmpty, "Nothing guessed")
         XCTAssertEqual(try notes.all().count, 1, "The note is kept while the date is asked")
         XCTAssertTrue(aide.answersWithoutModel("31 Dec"))
+        XCTAssertFalse(aide.answersWithoutModel("tell me a joke"), "Not an answer to the question, so not promised without the model")
 
         let answered = await aide.reply(to: "31 Dec")
         XCTAssertTrue(answered.text.hasPrefix("Uber coupon: expires Thursday, December 31, 2026."), answered.text)

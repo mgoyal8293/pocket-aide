@@ -381,6 +381,7 @@ final class ChatViewModel {
             let session = self.session
             guard let reply = await waitFor({ await session.reply(to: text, pictures: pictures) },
                                             late: { [weak self] in self?.showLateReply($0) }) else { return }
+            markFreshStart(reply)
             await show(reply)
             return
         }
@@ -400,16 +401,19 @@ final class ChatViewModel {
         guard let reply = await waitFor({ await session.reply(to: text) }, late: { [weak self] in self?.showLateReply($0) }) else {
             return
         }
-        if reply.startedFresh {
-            // Earlier replies can no longer be answered, and the owner sees where the new
-            // conversation begins: just above the message that began it.
-            expireWaitingConfirmations()
-            let ownerIndex = messages.lastIndex(where: { $0.role == .owner }) ?? messages.endIndex
-            if ownerIndex > 0 {
-                messages.insert(ChatMessage(role: .notice, text: FreshStart.notice), at: ownerIndex)
-            }
-        }
+        markFreshStart(reply)
         await show(reply)
+    }
+
+    /// A reply that began a new conversation: earlier replies can no longer be answered, and the
+    /// owner sees where the new conversation begins - just above the message that began it.
+    private func markFreshStart(_ reply: AideReply) {
+        guard reply.startedFresh else { return }
+        expireWaitingConfirmations()
+        let ownerIndex = messages.lastIndex(where: { $0.role == .owner }) ?? messages.endIndex
+        if ownerIndex > 0 {
+            messages.insert(ChatMessage(role: .notice, text: FreshStart.notice), at: ownerIndex)
+        }
     }
 
     private func show(_ reply: AideReply) async {
