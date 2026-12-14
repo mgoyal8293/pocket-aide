@@ -115,6 +115,12 @@ over the old one).
   change the dosage. The first time you add a medicine, Friday says why and iOS asks whether it may
   send notifications; if you say no, the line at the top of the screen still tells you when you open
   Friday, for example *"Metformin runs out in 8 days."*
+- **Ask from the Action Button.** Put **Ask Friday** on the iPhone's Action Button (steps below).
+  Press it, say what you want, and Friday does it through the same path as the chat and answers in a
+  small panel, without opening the app. Anything that needs **Yes** or **Cancel** (deleting or moving
+  a reminder, deleting a note, removing a medicine) opens Friday on that question instead, and
+  nothing changes until you tap **Yes**. Every exchange is added to the chat, so it is there when
+  you next open Friday.
 - **Plain questions** get a plain, short answer. Anything Friday has no tool for yet (contacts,
   mail and so on) gets "I can't do that yet" and a list of what it can do.
 - The first time you ask for or about a reminder, iOS asks whether the app may use Reminders. If you say no,
@@ -222,6 +228,32 @@ Apps installed with AltStore stop opening after 7 days unless they are refreshed
 - To refresh manually, open AltStore > **My Apps** > **Refresh All**. Without Wi-Fi, plug the iPhone
   into the PC with the cable and refresh.
 
+### Put Friday on the Action Button (iPhone 15 Pro or later)
+
+Do this once, after Friday is installed and has been opened at least once.
+
+1. Open **Settings > Action Button**
+   ([Apple: run shortcuts with the Action button](https://support.apple.com/guide/shortcuts/run-shortcuts-with-the-action-button-apdfea15680b/ios)).
+2. Swipe to **Shortcut**, then tap **Choose a Shortcut** under it. If nothing is chosen there, the
+   button does nothing
+   ([Apple: use and customize the Action button](https://support.apple.com/guide/iphone/use-and-customize-the-action-button-iphe89d61d66/ios)).
+3. Pick **Friday**, then **Ask Friday** *(not confirmed: Apple's page says only "select a
+   shortcut"; an app's own actions are listed under the app's name)*.
+4. Press and hold the Action Button. Friday asks *"What would you like?"*; say what you want, for
+   example *"what's due today"* or *"note bought engine oil"*.
+
+What to expect:
+
+- There is no Siri phrase to learn; the button is the way in. (iOS lists an app's action there only
+  if it has one Siri phrase, so Friday's is just its name, *"Friday"*.)
+- The phone must be unlocked.
+- The answer appears in a small panel and is read out where iOS speaks it; a list is shown with only
+  its count read, as in the chat.
+- Friday comes to the front only when it must: a question waiting for **Yes** or **Cancel**; the
+  first reminder request, so iOS can ask for Reminders access; or if iOS could not ask you for the
+  request, in which case Friday opens with the mic already listening.
+- If iOS shows a text box instead of listening, tap the mic on the keyboard and speak.
+
 ### Updating Aide
 
 Every change merged into `main` publishes a new `pocket-aide.ipa` on the same
@@ -243,7 +275,8 @@ Code layout:
 | Folder | What is in it |
 |---|---|
 | `Aide/App` | App entry point, settings, the AltStore refresh countdown |
-| `Aide/Chat` | The chat screen and its view model |
+| `Aide/Chat` | The chat screen and its view model, which also answers the Action Button's requests |
+| `Aide/Intents` | "Ask Friday", the action for the Action Button, and its one App Shortcut |
 | `Aide/Model` | The on-device model session, its instructions, availability messages, the quick-command parser and the tool router |
 | `Aide/Notes` | Notes: the store (a JSON file in Application Support), the backwards date reader, matching, answers, the weekly copy |
 | `Aide/News` | News: the feed parser (Foundation's `XMLParser`, RSS and Atom), the fetcher with its 15-minute cache, the sources list, Google News addresses, the topic filter, duplicate removal, and the model's pick by numbers |

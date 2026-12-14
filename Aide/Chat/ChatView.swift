@@ -85,14 +85,27 @@ struct ChatView: View {
         .tint(Theme.accent)
         .task {
             model.becameActive()
+            listenIfAsked()
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
                 model.becameActive()
+                listenIfAsked()
             } else if speech.isListening {
                 speech.stop()
             }
         }
+        .onChange(of: model.listenRequested) {
+            listenIfAsked()
+        }
+    }
+
+    /// The Action Button opened Friday to listen: the mic starts once the screen is in front.
+    private func listenIfAsked() {
+        guard scenePhase == .active, !speech.isListening, !model.isResponding,
+              model.takeListenRequest()
+        else { return }
+        toggleListening()
     }
 
     private func topNotice(_ text: String) -> some View {
