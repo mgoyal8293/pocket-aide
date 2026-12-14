@@ -72,6 +72,7 @@ final class AideSession {
 
         // Lines read aloud are this turn's only.
         _ = state.takeSpoken()
+        state.setOwnerMessage(message)
 
         // "Can you delete this?", "want to delete it?", "move it to 5pm" right after reminders
         // were shown: "this" is resolved in code and the Yes and Cancel card comes at once.

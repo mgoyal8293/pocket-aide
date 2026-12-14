@@ -75,8 +75,21 @@ final class ReminderConversationState: @unchecked Sendable {
     /// "Which one do you mean?" after "delete this" with several shown: each button's reminder.
     private var _choices: [UUID: ReminderItem] = [:]
     private var _choiceRequest: ReminderFollowUp?
+    /// The owner's words this turn, so a tool can tell "at midnight" said from a midnight the model
+    /// wrote for a date with no time.
+    private var _ownerMessage: String?
 
     init() {}
+
+    var ownerMessage: String? {
+        lock.lock(); defer { lock.unlock() }
+        return _ownerMessage
+    }
+
+    func setOwnerMessage(_ message: String?) {
+        lock.lock(); defer { lock.unlock() }
+        _ownerMessage = message
+    }
 
     // MARK: The last list
 

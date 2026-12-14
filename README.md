@@ -32,7 +32,9 @@ over the old one).
 - **Reminders.** Type something like *"remind me to pay the hydro bill Friday at 6pm"*. Aide
   creates the reminder in your default Reminders list and replies with the date and time spelled
   out. Relative dates ("Friday", "tomorrow morning", "in 2 hours") are worked out in the phone's own
-  time zone. If the date has already passed, Aide asks you again instead of creating it.
+  time zone. A day given with no time is set for 9:00 AM (for today after 9, it is set for the day
+  with no time). If the date has already passed, Aide asks you again instead of creating it.
+  Right after one is created, *"change its time to 9 AM"* changes that reminder, keeping its date.
 - **Reading reminders back.** Ask *"show me today's reminders"*, *"what's due tomorrow"*,
   *"anything overdue?"*, *"reminders for the next 3 days"* or *"all my reminders"*. Aide reads every
   Reminders list and shows each reminder with its due time, sorted by time, with a count. "Today"

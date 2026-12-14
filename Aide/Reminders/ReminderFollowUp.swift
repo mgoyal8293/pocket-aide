@@ -37,12 +37,19 @@ enum ReminderFollowUp: Equatable, Sendable {
         if text.range(of: deletePattern, options: .regularExpression) != nil {
             return .delete
         }
-        guard let regex = try? NSRegularExpression(pattern: movePattern),
-              let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
-              let range = Range(match.range(at: 1), in: text)
-        else { return nil }
-        return moveTarget(String(text[range]), now: now, calendar: calendar)
+        for pattern in [timeChangePattern, movePattern] {
+            guard let regex = try? NSRegularExpression(pattern: pattern),
+                  let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
+                  let range = Range(match.range(at: 1), in: text)
+            else { continue }
+            return moveTarget(String(text[range]), now: now, calendar: calendar)
+        }
+        return nil
     }
+
+    /// "change its time to 9 am", "set the time to 9", "change its date to Friday".
+    private static let timeChangePattern =
+        "^(?:change|move|set|make|update|shift|push|put) (?:its|it's|the|this|that|this one's|that one's|the reminder's) (?:due time|reminder time|time|due date|date|day) (?:to |for |at |on )?(.+)$"
 
     /// Lower case, plain apostrophes, no commas or end punctuation, and without the words around
     /// the request that do not change it.

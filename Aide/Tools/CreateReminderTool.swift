@@ -59,7 +59,10 @@ struct CreateReminderTool: Tool {
         var dueDate: DueDate?
         if let rawDue, !rawDue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             let validator = DueDateValidator(calendar: calendar)
-            switch validator.check(rawDue, now: now()) {
+            // A date with no time is set for 9:00 AM (the owner's rule), so the check below is of
+            // the moment that will be saved.
+            let checked = validator.parse(rawDue).map { localTextFor(withDefaultTime($0)) } ?? rawDue
+            switch validator.check(checked, now: now()) {
             case .valid(let due):
                 dueDate = due
             case .inPast(let due):
@@ -96,6 +99,38 @@ struct CreateReminderTool: Tool {
             return "Created the reminder \"\(title)\" in the default Reminders list, due \(spelled)."
         }
         return "Created the reminder \"\(title)\" in the default Reminders list, with no due date."
+    }
+
+    /// When a reminder given a date but no time is due.
+    static let defaultHour = 9
+
+    /// A date with no time - or the midnight the model writes for one, when the owner's words name
+    /// no midnight - becomes 9:00 AM that day. Today after 9:00 stays a date with no time, since
+    /// 9:00 has passed.
+    func withDefaultTime(_ due: DueDate) -> DueDate {
+        let parts = calendar.dateComponents([.hour, .minute], from: due.date)
+        let midnight = due.hasTime && parts.hour == 0 && parts.minute == 0
+        guard !due.hasTime || (midnight && !Self.namesMidnight(state?.ownerMessage)) else { return due }
+        let day = calendar.startOfDay(for: due.date)
+        guard let nine = calendar.date(bySettingHour: Self.defaultHour, minute: 0, second: 0, of: day) else { return due }
+        if nine > now() {
+            return DueDate(date: nine, hasTime: true)
+        }
+        return DueDate(date: day, hasTime: false)
+    }
+
+    /// Whether the owner asked for midnight himself ("at midnight", "12 am", "00:00"). With no
+    /// message known, a midnight given is taken as asked for.
+    static func namesMidnight(_ message: String?) -> Bool {
+        guard let message else { return true }
+        let pattern = "\\bmidnight\\b|\\b12(?::00)?\\s*a\\.?\\s?m\\b|\\b0?0:00\\b|\\b24:00\\b"
+        return message.lowercased().range(of: pattern, options: .regularExpression) != nil
+    }
+
+    /// The due date as the validator reads it: yyyy-MM-dd'T'HH:mm, or yyyy-MM-dd.
+    private func localTextFor(_ due: DueDate) -> String {
+        let stamp = DueDateFormat.localTimestamp(due.date, timeZone: calendar.timeZone)
+        return due.hasTime ? stamp : String(stamp.prefix(10))
     }
 
     /// Read aloud for a reminder created: "buy medicine, today at 2:27 AM. Reminder set."
