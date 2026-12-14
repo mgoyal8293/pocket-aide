@@ -39,6 +39,43 @@ enum WaitError: Error, Equatable, LocalizedError {
     }
 }
 
+/// Where work that finished after Friday stopped waiting says what came of it - a Photos change
+/// that answered late, a tool that finished after the model's limit. The chat shows each line.
+final class LateNotices: @unchecked Sendable {
+    private let lock = NSLock()
+    private var handler: (@Sendable (String) -> Void)?
+    private var unseen: [String] = []
+
+    init() {}
+
+    /// The chat listens here; lines posted before it did are handed over at once.
+    func listen(_ handler: @escaping @Sendable (String) -> Void) {
+        lock.lock()
+        self.handler = handler
+        let waiting = unseen
+        unseen = []
+        lock.unlock()
+        waiting.forEach(handler)
+    }
+
+    func post(_ line: String) {
+        lock.lock()
+        guard let handler else {
+            unseen.append(line)
+            lock.unlock()
+            return
+        }
+        lock.unlock()
+        handler(line)
+    }
+
+    /// Lines posted with nobody listening (tests read them here).
+    var posted: [String] {
+        lock.lock(); defer { lock.unlock() }
+        return unseen
+    }
+}
+
 /// The chat's Cancel button: stops the request it was given to.
 final class CancelHandle: @unchecked Sendable {
     private let lock = NSLock()

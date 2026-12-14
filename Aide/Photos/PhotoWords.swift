@@ -121,7 +121,7 @@ enum PhotoWords {
         }
         // Asking for what is in the picture names an album only as "save it to Receipts with the
         // info", taken above; "save the information in this image" names none.
-        if asksToRead(text) {
+        if asksToRead(text) && !looksLikeAName(text) {
             return nil
         }
         let stripped = text.replacingOccurrences(of: "^(?:(?:save|put) (?:it|them|these|this) )?(?:to|into|in) ",
@@ -137,6 +137,15 @@ enum PhotoWords {
         return has("\\b(?:info|information|details?|text|writing|contents?)\\b", lower)
             || has("^(?:read|scan|extract|transcribe|copy out)\\b", lower)
             || has("\\bwhat (?:does|do) (?:it|this|that|they|these) say\\b|\\bwhat(?:'s| is) (?:in|on) (?:it|this|that)\\b", lower)
+    }
+
+    /// "Bank details", "Car info": a short answer with no verb and no "it" or "this" - an album
+    /// name, even with a word `asksToRead` looks for.
+    static func looksLikeAName(_ raw: String) -> Bool {
+        let lower = clean(raw).lowercased()
+        let words = lower.split(separator: " ")
+        guard !words.isEmpty, words.count <= 4, !has("\\b\(pronouns)\\b", lower) else { return false }
+        return !has("^(?:the|its|all|any|what|whats|what's|read|scan|extract|transcribe|copy|save|put|add|keep|store|file|place|drop|move|get|show|tell|give|can|could|please|with|and)\\b", lower)
     }
 
     /// "save it", "save this picture", "yes": a save with no album named.

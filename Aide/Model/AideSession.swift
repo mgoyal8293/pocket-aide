@@ -439,7 +439,10 @@ final class AideSession {
 
     /// What the owner sees when the model has not answered within its limit and no tool did
     /// anything; when a tool did, its own reply is shown instead.
-    static let modelTookTooLong = "The on-device model took too long to answer, so I stopped it. Nothing was changed. Please try again, or say it more simply."
+    static let modelTookTooLong = "The on-device model took too long to answer, so I stopped it. If it had already made a change, I'll say here what it was; otherwise nothing was changed. Please try again, or say it more simply."
+    /// Counts model turns, so a turn that finishes late passes on only its own tools' replies.
+    private var modelTurns = 0
+
     /// The request was stopped from the chat while the model was answering.
     static let modelStopped = "Stopped. Nothing was changed."
 
@@ -454,10 +457,24 @@ final class AideSession {
             locale: dependencies.locale
         )
         let model = dependencies.model
+        let board = dependencies.replyBoard
+        let notices = dependencies.lateNotices
         do {
             // The model and every tool it calls share one limit. Past it the session is told to
-            // stop and is not waited for.
-            return try await Wait.run(within: dependencies.waits.model) {
+            // stop and is not waited for; a tool that was part way through a change when the limit
+            // came posts its reply after this turn read the board, so that reply is passed on then.
+            modelTurns += 1
+            let turn = modelTurns
+            return try await Wait.run(within: dependencies.waits.model, late: { [weak self] _ in
+                Task { @MainActor in
+                    // Only while no newer model turn has begun: the board is its now.
+                    guard let self, self.modelTurns == turn else { return }
+                    let finished = board.take()
+                    if !finished.isEmpty {
+                        notices.post(finished.joined(separator: "\n\n"))
+                    }
+                }
+            }) {
                 try await model.respond(instructions, tools, prompt)
             }
         } catch WaitError.timedOut {

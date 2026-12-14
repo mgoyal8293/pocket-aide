@@ -12,6 +12,38 @@ struct PhotoDesk {
     let state: PhotoConversationState
     let calendar: Calendar
     let now: @Sendable () -> Date
+    /// The change block's limit is `limits.other`.
+    var limits: WaitLimits = .standard
+    /// Where a change block that answers after its limit says what it did.
+    var lateNotices = LateNotices()
+
+    /// Makes `change` in one change block, waiting at most `limits.other` for Photos to answer.
+    ///
+    /// A block cannot be stopped once begun, so Cancel does not cut this short: it runs apart
+    /// from the request (an unstructured task does not inherit its cancellation) up to its own
+    /// limit. Past the limit the block is left to finish, and `late` turns what it came back with
+    /// into the line the chat shows then - so the owner always learns whether it happened.
+    private func applyWithin(_ change: PhotoChange,
+                             late: @escaping @Sendable (Result<PhotoChangeResult, Error>) -> String) async throws -> PhotoChangeResult {
+        let store = self.store
+        let limit = limits.other
+        let notices = lateNotices
+        return try await Task {
+            try await Wait.run(within: limit, late: { outcome in notices.post(late(outcome)) }) {
+                try await store.apply(change)
+            }
+        }.value
+    }
+
+    /// What a block that answered late did, for the line the chat shows then.
+    private static func lateLine(_ outcome: Result<PhotoChangeResult, Error>, done: String, failed: String) -> String {
+        switch outcome {
+        case .success:
+            return "Photos answered at last: \(done)"
+        case .failure(let error):
+            return "Photos answered at last: \(failed) (\(error.localizedDescription))."
+        }
+    }
 
     static let settingsPath = "Settings > Privacy & Security > Photos > Friday"
     static let refusal = "Deleting photos is not something I do, so nothing was changed. You can delete them yourself in the Photos app."
@@ -32,7 +64,7 @@ struct PhotoDesk {
             // does yet. Said with an album ("save it to Receipts with the info"), the picture is
             // saved there and the reply says the rest cannot be done; said without one, the
             // question stays open. Before this, the whole sentence was taken for an album name.
-            if PhotoWords.asksToRead(text) {
+            if PhotoWords.asksToRead(text) && !PhotoWords.looksLikeAName(text) {
                 if let title = PhotoWords.albumAnswer(text) {
                     var output = await planSave(pictures, to: title)
                     output.text += " " + Self.cannotReadYet
@@ -142,7 +174,9 @@ struct PhotoDesk {
                 let text = "You already have an album called \(existing.title), so nothing was made."
                 return PhotoOutput(text: text, spoken: text)
             }
-            let result = try await store.apply(PhotoChange(createAlbum: title))
+            let result = try await applyWithin(PhotoChange(createAlbum: title)) { outcome in
+                Self.lateLine(outcome, done: "the album \(title) was made.", failed: "the album \(title) was not made")
+            }
             guard let id = result.albumID else {
                 return PhotoOutput(text: "Photos didn't say whether \(title) was made. Check the Photos app.")
             }
@@ -155,8 +189,8 @@ struct PhotoDesk {
                 let text = "Making the album took a long time, but Photos shows it finished: \(made.title) is there."
                 return PhotoOutput(text: text, spoken: text)
             }
-            let text = "Making the album \(title) took too long - nothing was made. Photos didn't answer, so I stopped waiting."
-            return PhotoOutput(text: text, spoken: "Making the album took too long - nothing was made.")
+            let text = "Making the album \(title) is taking too long: Photos hasn't answered and the album isn't there yet. I'll say here whether it was made when Photos answers."
+            return PhotoOutput(text: text, spoken: "Making the album is taking too long.")
         } catch {
             return PhotoOutput(text: "I couldn't make the album \(title) (\(error.localizedDescription)). Nothing was changed.")
         }
@@ -378,10 +412,15 @@ struct PhotoDesk {
         guard let pending = state.takePending(id) else { return nil }
         if let problem = await accessProblem() { return problem }
         let result: PhotoChangeResult
+        let doing = Self.doing(pending)
+        let target = pending.targetTitle
         do {
-            result = try await store.apply(pending.change)
+            result = try await applyWithin(pending.change) { outcome in
+                Self.lateLine(outcome, done: "\(doing.lowercased()) finished - they're in \(target). Undo isn't offered for this one; you can change it in the Photos app.",
+                              failed: "\(doing.lowercased()) did not happen, so nothing was changed")
+            }
         } catch let error where WaitError.isStop(error) {
-            return unanswered(pending, cancelled: (error as? WaitError) != .timedOut)
+            return unanswered(pending)
         } catch {
             let text = "I couldn't change Photos (\(error.localizedDescription)). Nothing was changed."
             return PhotoOutput(text: text, spoken: "I couldn't change Photos. Nothing was changed.")
@@ -417,27 +456,28 @@ struct PhotoDesk {
         return PhotoOutput(text: text, spoken: text, strip: strip, undo: token)
     }
 
-    /// Photos did not answer the change block in time. The library is read back, so the reply says
-    /// whether the change happened or nothing was saved - never "maybe".
-    private func unanswered(_ pending: PendingPhotoChange, cancelled: Bool) -> PhotoOutput {
-        let doing: String
+    /// "Saving the picture", "Moving the photos".
+    private static func doing(_ pending: PendingPhotoChange) -> String {
         if !pending.pictures.isEmpty {
-            doing = pending.pictures.count == 1 ? "Saving the picture" : "Saving the pictures"
-        } else {
-            doing = pending.isMove ? "Moving the photos" : "Adding the photos"
+            return pending.pictures.count == 1 ? "Saving the picture" : "Saving the pictures"
         }
+        return pending.isMove ? "Moving the photos" : "Adding the photos"
+    }
+
+    /// Photos did not answer the change block within its limit. The library is read back: a change
+    /// already there is reported as done. One not there yet may still be in flight - a block cannot
+    /// be stopped - so the reply says so, and the line Photos' late answer posts says which it was.
+    /// It never claims "nothing was saved" before Photos has answered, so a retry cannot make a
+    /// second copy of a picture that was saved after all.
+    private func unanswered(_ pending: PendingPhotoChange) -> PhotoOutput {
+        let doing = Self.doing(pending)
         let strip = pending.pictures.isEmpty ? PhotoStrip(assetIDs: pending.pick.ids) : PhotoStrip(pictures: pending.pictures)
         if landed(pending) {
             let text = "\(doing) took a long time, but Photos shows it finished: they're in \(pending.targetTitle). Undo isn't offered for this one; you can change it in the Photos app."
             return PhotoOutput(text: text, spoken: "\(doing) took a long time, but it finished.", strip: strip)
         }
-        let nothing = pending.pictures.isEmpty ? "nothing was changed" : "nothing was saved"
-        if cancelled {
-            let text = "\(doing) was cancelled - \(nothing)."
-            return PhotoOutput(text: text, spoken: text, strip: strip)
-        }
-        let text = "\(doing) took too long - \(nothing). Photos didn't answer, so I stopped waiting. Please try again."
-        return PhotoOutput(text: text, spoken: "\(doing) took too long - \(nothing).", strip: strip)
+        let text = "\(doing) is taking too long: Photos hasn't answered and nothing is in \(pending.targetTitle) yet. I'll say here whether it was done when Photos answers - please don't try again until then."
+        return PhotoOutput(text: text, spoken: "\(doing) is taking too long. I'll say here when Photos answers.", strip: strip)
     }
 
     /// Whether the change is in the library now, read back after a change block that did not
@@ -480,12 +520,15 @@ struct PhotoDesk {
                 guard album.count == 0 else {
                     return "\(title) has photos in it now, so I left it. Removing an album never deletes its photos; you can remove it in the Photos app."
                 }
-                _ = try await store.apply(PhotoChange(deleteAlbum: albumID))
+                _ = try await applyWithin(PhotoChange(deleteAlbum: albumID)) { outcome in
+                    Self.lateLine(outcome, done: "the Undo finished - the album \(title) is gone again.",
+                                  failed: "the Undo did not happen, so \(title) is still there")
+                }
             } catch let error where WaitError.isStop(error) {
                 let gone = !((try? store.albums()) ?? []).contains(where: { $0.id == albumID })
                 return gone
                     ? "Undo took a long time, but Photos shows it finished: the album \(title) is gone again."
-                    : "Undo took too long - nothing was changed. \(title) is still there."
+                    : "Undo is taking too long: Photos hasn't answered and \(title) is still there for now. I'll say here whether it was undone when Photos answers."
             } catch {
                 return "I couldn't undo that (\(error.localizedDescription)). \(title) is still there."
             }
@@ -512,14 +555,17 @@ struct PhotoDesk {
                 guard change != PhotoChange() else {
                     return "\(title) is no longer in Photos, so nothing was changed."
                 }
-                _ = try await store.apply(change)
+                _ = try await applyWithin(change) { outcome in
+                    Self.lateLine(outcome, done: "the Undo finished - the photos are out of \(title).",
+                                  failed: "the Undo did not happen, so the photos are still in \(title)")
+                }
             } catch let error where WaitError.isStop(error) {
                 // Read back: the photos Friday added are out of the album (or the album is gone).
                 let albums = (try? store.albums()) ?? []
                 let stillThere = albums.contains(where: { $0.id == albumID })
                     && !((try? store.members(of: albumID, among: added)) ?? []).isEmpty
                 return stillThere
-                    ? "Undo took too long - nothing was changed. The photos are still in \(title)."
+                    ? "Undo is taking too long: Photos hasn't answered and the photos are still in \(title) for now. I'll say here whether it was undone when Photos answers."
                     : "Undo took a long time, but Photos shows it finished: the photos are out of \(title)."
             } catch {
                 return "I couldn't undo that (\(error.localizedDescription)). Nothing was changed."

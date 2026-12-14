@@ -53,6 +53,8 @@ enum ToolRegistry {
         var waits = WaitLimits.standard
         /// The on-device model. Tests give a stand-in, so a stuck model can be tried.
         var model = ModelCall.live
+        /// What finished after Friday stopped waiting for it, for the chat to show.
+        var lateNotices = LateNotices()
 
         static func live() -> Dependencies {
             let notes = FileNoteStore.live()
@@ -93,7 +95,8 @@ enum ToolRegistry {
 
         /// Picking, sorting into albums, saving pictures given in the chat, and Undo for photos.
         var photos: PhotoDesk {
-            PhotoDesk(store: photoStore, state: photoState, calendar: calendar, now: now)
+            PhotoDesk(store: photoStore, state: photoState, calendar: calendar, now: now,
+                      limits: waits, lateNotices: lateNotices)
         }
     }
 

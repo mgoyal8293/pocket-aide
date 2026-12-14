@@ -1,7 +1,8 @@
 import Foundation
 
-/// The photo library with a limit on every call that waits for iOS to call back: the permission
-/// question, the change block and a thumbnail. Reads that return straight away pass through.
+/// The photo library with a limit on the permission question and a thumbnail. The change block's
+/// limit is kept by `PhotoDesk`, which knows what the change was and so can say what came of it
+/// when the block answers late. Reads that return straight away pass through.
 struct TimedPhotoStore: PhotoStore {
     let base: any PhotoStore
     var limits: WaitLimits = .standard
@@ -20,11 +21,8 @@ struct TimedPhotoStore: PhotoStore {
         try base.members(of: albumID, among: ids)
     }
 
-    /// Throws `WaitError.timedOut` when the change block has not answered in time. The block may
-    /// still be running then, so the desk reads the library back to say what happened.
     func apply(_ change: PhotoChange) async throws -> PhotoChangeResult {
-        let base = self.base
-        return try await Wait.run(within: limits.other) { try await base.apply(change) }
+        try await base.apply(change)
     }
 
     func thumbnail(id: String, side: Double) async -> Data? {

@@ -47,6 +47,10 @@ final class ChatViewModel {
         messages = self.inbox.lines().map(\.message)
         refreshAvailability()
         refreshLowStock()
+        // A Photos change, or a tool, that finished after Friday stopped waiting says so here.
+        self.session.dependencies.lateNotices.listen { [weak self] line in
+            Task { @MainActor in self?.showLateText(line) }
+        }
     }
 
     /// A request from outside the chat screen - the Action Button's "Ask Friday". It is sent
@@ -378,8 +382,11 @@ final class ChatViewModel {
         refreshLowStock()
         // From the Action Button, iOS's question waits until Friday is next opened (`becameActive`).
         if reply.asksNotificationPermission, !askedFromOutside {
-            // Asked only after the reply saying why is on screen.
-            await session.requestNotificationPermission()
+            // Asked only after the reply saying why is on screen, and apart from the request: iOS's
+            // own alert is the only thing on screen while it waits, so the chat is never left on
+            // its spinner (with a Cancel that could not reach it) for the owner's answer.
+            let session = self.session
+            Task { await session.requestNotificationPermission() }
         }
     }
 

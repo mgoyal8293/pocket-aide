@@ -28,13 +28,18 @@ final class StuckPhotoStore: PhotoStore, @unchecked Sendable {
     let stuckAccess: Bool
     let stuckApply: Bool
     let appliesFirst: Bool
+    /// Answers the change block this long after it was asked, ignoring being stopped, as a slow
+    /// block does. Nil: never answers.
+    let answersAfter: TimeInterval?
     private let never = NeverAnswers()
 
-    init(_ base: MemoryPhotoStore, stuckAccess: Bool = false, stuckApply: Bool = true, appliesFirst: Bool = false) {
+    init(_ base: MemoryPhotoStore, stuckAccess: Bool = false, stuckApply: Bool = true, appliesFirst: Bool = false,
+         answersAfter: TimeInterval? = nil) {
         self.base = base
         self.stuckAccess = stuckAccess
         self.stuckApply = stuckApply
         self.appliesFirst = appliesFirst
+        self.answersAfter = answersAfter
     }
 
     func access() -> PhotoAccess { base.access() }
@@ -47,6 +52,12 @@ final class StuckPhotoStore: PhotoStore, @unchecked Sendable {
     func members(of albumID: String, among ids: [String]) throws -> Set<String> { try base.members(of: albumID, among: ids) }
     func apply(_ change: PhotoChange) async throws -> PhotoChangeResult {
         guard stuckApply else { return try await base.apply(change) }
+        if let answersAfter {
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                DispatchQueue.global().asyncAfter(deadline: .now() + answersAfter) { continuation.resume() }
+            }
+            return try await base.apply(change)
+        }
         if appliesFirst { _ = try await base.apply(change) }
         return await never.wait()
     }
@@ -100,9 +111,48 @@ final class ImageSaveHangTests: XCTestCase {
         let answered = await aide.confirmPhotos(id)
         let done = try XCTUnwrap(answered)
         XCTAssertLessThan(Date().timeIntervalSince(started), 5, "Given up on at the limit, not waited on for ever")
-        XCTAssertTrue(done.text.hasPrefix("Saving the picture took too long - nothing was saved."), done.text)
+        // Nothing is there yet, but a change block cannot be stopped, so the reply does not claim
+        // nothing was saved; Photos' late answer will say which.
+        XCTAssertTrue(done.text.hasPrefix("Saving the picture is taking too long: Photos hasn't answered and nothing is in Receipts yet."), done.text)
+        XCTAssertTrue(done.text.contains("please don't try again until then"))
         XCTAssertNil(done.undoPhotos)
-        XCTAssertNil(base.album(titled: "Receipts"), "And truly nothing was saved")
+        XCTAssertNil(base.album(titled: "Receipts"))
+    }
+
+    /// A block that answers after the limit: the reply at the limit says it is still waiting on
+    /// Photos, and Photos' answer is passed on when it comes - here, that it was saved.
+    func testABlockThatAnswersLateSaysWhatItDidWhenItAnswers() async throws {
+        let base = Self.library()
+        let notices = LateNotices()
+        var dependencies = ToolRegistry.Dependencies(
+            reminderStore: FakeReminderStore(),
+            calendar: TestClock.calendar,
+            locale: TestClock.locale,
+            now: { TestClock.now },
+            photoStore: StuckPhotoStore(base, answersAfter: 0.8),
+            waits: quickWaits
+        )
+        dependencies.lateNotices = notices
+        let aide = AideSession(dependencies: dependencies)
+        _ = aide.receive([picture])
+        let ask = await aide.reply(to: "Receipts")
+        let answered = await aide.confirmPhotos(try XCTUnwrap(ask.confirmation))
+        XCTAssertTrue(try XCTUnwrap(answered).text.hasPrefix("Saving the picture is taking too long"))
+        XCTAssertTrue(notices.posted.isEmpty, "Photos has not answered yet")
+
+        for _ in 0..<300 where notices.posted.isEmpty {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertEqual(notices.posted, ["Photos answered at last: saving the picture finished - they're in Receipts. Undo isn't offered for this one; you can change it in the Photos app."])
+        XCTAssertEqual(try XCTUnwrap(base.album(titled: "Receipts")).members, ["p3"])
+    }
+
+    func testAShortAlbumNameWithADetailsWordIsStillAName() async {
+        XCTAssertEqual(PhotoWords.albumAnswer("Bank details"), "Bank details")
+        let aide = session(Self.library())
+        _ = aide.receive([picture])
+        let ask = await aide.reply(to: "Bank details")
+        XCTAssertEqual(ask.text, "Save this picture to Bank details? Bank details is a new album; Yes makes it.")
     }
 
     /// The change block ran but its answer never came: the library is read back and the reply says
@@ -204,6 +254,55 @@ final class WaitLimitTests: XCTestCase {
         ))
         let reply = await aide.reply(to: "sing me a song")
         XCTAssertEqual(reply.text, AideSession.modelTookTooLong)
+    }
+
+    /// A tool that did its work and then got stuck inside the model's turn: the limit ends the
+    /// turn, and what the tool did is what the owner sees.
+    func testAStuckToolInsideAModelTurnKeepsWhatItDid() async {
+        let never = NeverAnswers()
+        var dependencies = ToolRegistry.Dependencies(
+            reminderStore: FakeReminderStore(),
+            calendar: TestClock.calendar,
+            locale: TestClock.locale,
+            now: { TestClock.now },
+            waits: quickWaits
+        )
+        let board = dependencies.replyBoard
+        dependencies.model = ModelCall { _, _, _ in
+            board.post("Saved the note.")
+            return await never.wait()
+        }
+        let reply = await AideSession(dependencies: dependencies).reply(to: "sing me a song")
+        XCTAssertEqual(reply.text, "Saved the note.")
+    }
+
+    /// A tool that finishes its change after the model's limit: the turn ends on the limit, and the
+    /// tool's reply is passed on when it comes.
+    func testAToolThatFinishesAfterTheLimitIsPassedOn() async throws {
+        let notices = LateNotices()
+        var dependencies = ToolRegistry.Dependencies(
+            reminderStore: FakeReminderStore(),
+            calendar: TestClock.calendar,
+            locale: TestClock.locale,
+            now: { TestClock.now },
+            waits: quickWaits
+        )
+        dependencies.lateNotices = notices
+        let board = dependencies.replyBoard
+        dependencies.model = ModelCall { _, _, _ in
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                DispatchQueue.global().asyncAfter(deadline: .now() + 0.6) { continuation.resume() }
+            }
+            board.post("Created the reminder \"call mom\".")
+            return "Done."
+        }
+        let aide = AideSession(dependencies: dependencies)
+        let reply = await aide.reply(to: "sing me a song")
+        XCTAssertEqual(reply.text, AideSession.modelTookTooLong)
+        for _ in 0..<300 where notices.posted.isEmpty {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertEqual(notices.posted, ["Created the reminder \"call mom\"."])
     }
 
     func testAModelThatAnswersIsShownAsBefore() async {
@@ -328,8 +427,8 @@ final class CancelTests: XCTestCase {
         let base = MemoryPhotoStore([
             MemoryPhotoStore.Item(id: "p3", created: TestClock.date(2026, 12, 14, 8), kinds: []),
         ], albums: [])
-        // The change block never answers, and its own limit is far off: only Cancel ends the wait.
-        let slow = WaitLimits(model: .seconds(30), other: .seconds(30), permission: .seconds(30), request: .seconds(60))
+        // The change block never answers. Its own limit is a second; the chat's is far off.
+        let slow = WaitLimits(model: .seconds(30), other: .seconds(1), permission: .seconds(30), request: .seconds(60))
         let session = AideSession(dependencies: ToolRegistry.Dependencies(
             reminderStore: FakeReminderStore(),
             calendar: TestClock.calendar,
@@ -353,14 +452,16 @@ final class CancelTests: XCTestCase {
         let started = Date()
         chat.cancelWaiting()
         await yes.value
-        XCTAssertLessThan(Date().timeIntervalSince(started), 3)
+        XCTAssertLessThan(Date().timeIntervalSince(started), 0.9, "Stopped at once, before the Photos limit")
         XCTAssertFalse(chat.isResponding, "The screen is usable again")
         XCTAssertTrue(chat.messages.contains { $0.text == ChatViewModel.requestCancelled })
-        // What became of the save follows: it was stopped and nothing was saved.
-        for _ in 0..<200 where !chat.messages.contains(where: { $0.text.hasPrefix("Saving the picture was cancelled") }) {
+        // A change block cannot be stopped, so it runs to its own limit, and what became of it
+        // follows in the chat.
+        for _ in 0..<300 where !chat.messages.contains(where: { $0.text.hasPrefix("Saving the picture is taking too long") }) {
             try await Task.sleep(for: .milliseconds(10))
         }
-        XCTAssertTrue(chat.messages.contains { $0.text == "Saving the picture was cancelled - nothing was saved." })
+        XCTAssertTrue(chat.messages.contains { $0.text == ChatViewModel.finishedLate })
+        XCTAssertTrue(chat.messages.contains { $0.text.hasPrefix("Saving the picture is taking too long") })
         XCTAssertNil(base.album(titled: "Receipts"))
     }
 }
