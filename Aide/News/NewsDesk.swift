@@ -66,7 +66,7 @@ actor NewsDesk {
     }
 
     static func live(locale: Locale) -> NewsDesk {
-        NewsDesk(loader: URLSessionNewsLoader(), store: DefaultsNewsSourceStore(), picker: ModelNewsPicker(),
+        NewsDesk(loader: TimedNewsLoader(base: URLSessionNewsLoader()), store: DefaultsNewsSourceStore(), picker: ModelNewsPicker(),
                  locale: locale, now: { Date() })
     }
 
@@ -232,6 +232,9 @@ actor NewsDesk {
     static func reason(_ error: Error) -> String {
         if let status = error as? NewsFetchError, case .status(let code) = status {
             return "the site answered \(code)"
+        }
+        if WaitError.isStop(error) {
+            return "it took too long"
         }
         if let parse = error as? FeedParserError {
             return parse == .notAFeed ? "not a news feed" : "the feed could not be read"

@@ -75,6 +75,9 @@ struct PendingPhotoChange: Equatable, Sendable {
     let newlyAdded: [String]
     /// Set when the photos are pictures given in the chat.
     let pictures: [DroppedPicture]
+    /// How many items the target album held when the change was offered, when it already existed:
+    /// read back after a change block that did not answer in time, to tell whether it happened.
+    var targetCountBefore: Int? = nil
 }
 
 /// What Undo reverses, by album and photo identifiers.

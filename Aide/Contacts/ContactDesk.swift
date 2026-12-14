@@ -430,6 +430,11 @@ struct ContactDesk {
         var access = store.access()
         if access == .notDetermined {
             access = await store.requestAccess()
+            if access == .notDetermined {
+                // iOS's question was not answered in time.
+                let text = "The Contacts permission question took too long to answer, so nothing was changed. Please try again."
+                return ContactOutput(text: text, spoken: text)
+            }
         }
         switch access {
         case .full, .limited:

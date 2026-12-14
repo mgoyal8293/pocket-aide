@@ -209,6 +209,10 @@ over the old one).
   - **Pictures you give it.** Tap the photo button left of the message box to pick pictures with
     the iPhone's own photo picker. Friday asks which album they go to; say its name (or a new one)
     and tap **Yes**. A picture already in your library is added to the album as it is, not copied.
+    *"Save it"* or *"yes"* without an album asks again which album. Reading what is in a picture -
+    its text or details (*"save this with the info"*, *"read the text in this screenshot"*) - is not
+    something Friday does yet, and it says so at once; *"save it to Receipts with the info"* saves
+    the picture to Receipts and says the rest cannot be done yet.
     Saving from the share sheet of other apps would need a share extension, which a free Apple ID
     cannot sign, so it is not offered.
   - **Access.** The first time, iOS asks for access to Photos with one sentence why: albums need
@@ -229,6 +233,13 @@ over the old one).
   it tells you so and where to turn it on: **Settings > Privacy & Security > Reminders > Friday**.
 - If Apple Intelligence is off, still downloading its model, or not supported on the phone, Aide
   says so in one line at the top of the screen.
+- **Nothing waits for ever.** While Friday works, a **Cancel** button sits by the spinner; tapping
+  it stops the wait at once. Every wait has a limit: 20 seconds for the on-device model, 15 for
+  Photos, Contacts, Reminders and the web, and 60 for one of iOS's permission questions (it waits
+  on you reading it). When a limit runs out the spinner stops and the reply says what did not
+  finish. A change to Photos cannot be stopped once begun, so if Photos has not answered in time
+  Friday says so, and when Photos does answer, the chat says whether the change was made. Anything
+  else that finishes after you stopped waiting shows its reply too.
 
 Needs iOS 26 or later on an iPhone that supports Apple Intelligence (an iPhone 15 Pro or newer),
 with Apple Intelligence turned on.

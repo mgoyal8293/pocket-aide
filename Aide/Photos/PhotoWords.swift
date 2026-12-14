@@ -109,14 +109,51 @@ enum PhotoWords {
         let lower = text.lowercased()
         let notNames: Set<String> = ["yes", "ok", "okay", "sure", "yeah", "yep", "go ahead", "do it", "thanks", "thank you"]
         guard !lower.isEmpty, !has(otherAreas, lower), !notNames.contains(lower) else { return nil }
-        if let groups = captures("^(?:put|add|save|file|place|drop|move|copy)\\s+\(pronouns)(?:\\s+\(noun))?\\s+(?:to|into|onto|in)\\s+(.+)$", text),
+        if let groups = captures("^(?:put|add|save|file|place|drop|move|copy|keep|store)\\s+\(pronouns)(?:\\s+\(noun))?\\s+(?:to|into|onto|in)\\s+(.+)$", text),
            let target = groups[1] {
             return albumTitle(target)
+        }
+        // A request that names no album ("save this", "save this with the info") is not one:
+        // taking the whole sentence for an album name is what made "save this with the info"
+        // ask to make an album called that.
+        if has("^(?:put|add|save|file|place|drop|move|copy|keep|store)\\b", lower) && !has("\\s(?:to|into|onto|in)\\s", lower) {
+            return nil
+        }
+        // Asking for what is in the picture names an album only as "save it to Receipts with the
+        // info", taken above; "save the information in this image" names none.
+        if asksToRead(text) && !looksLikeAName(text) {
+            return nil
         }
         let stripped = text.replacingOccurrences(of: "^(?:(?:save|put) (?:it|them|these|this) )?(?:to|into|in) ",
                                                  with: "", options: [.regularExpression, .caseInsensitive])
         guard stripped.split(separator: " ").count <= 6, !has("\\?$", raw.trimmingCharacters(in: .whitespaces)) else { return nil }
         return albumTitle(stripped)
+    }
+
+    /// Asks for what is in a picture - its text, details or information ("save this with the info",
+    /// "read the text in it", "what does it say") - which Friday cannot read yet.
+    static func asksToRead(_ raw: String) -> Bool {
+        let lower = clean(raw).lowercased()
+        return has("\\b(?:info|information|details?|text|writing|contents?)\\b", lower)
+            || has("^(?:read|scan|extract|transcribe|copy out)\\b", lower)
+            || has("\\bwhat (?:does|do) (?:it|this|that|they|these) say\\b|\\bwhat(?:'s| is) (?:in|on) (?:it|this|that)\\b", lower)
+    }
+
+    /// "Bank details", "Car info": a short answer with no verb and no "it" or "this" - an album
+    /// name, even with a word `asksToRead` looks for.
+    static func looksLikeAName(_ raw: String) -> Bool {
+        let lower = clean(raw).lowercased()
+        let words = lower.split(separator: " ")
+        guard !words.isEmpty, words.count <= 4, !has("\\b\(pronouns)\\b", lower) else { return false }
+        return !has("^(?:the|its|all|any|what|whats|what's|read|scan|extract|transcribe|copy|save|put|add|keep|store|file|place|drop|move|get|show|tell|give|can|could|please|with|and)\\b", lower)
+    }
+
+    /// "save it", "save this picture", "yes": a save with no album named.
+    static func isSaveWithoutAlbum(_ raw: String) -> Bool {
+        let lower = clean(raw).lowercased()
+        let agreed = ["yes", "ok", "okay", "sure", "yeah", "yep", "go ahead", "do it", "please do"]
+        if agreed.contains(lower) { return true }
+        return has("^(?:(?:yes|ok|okay|sure)[,]? )?(?:save|keep|store|add|put|file)(?: \(pronouns))?(?: \(noun))?(?: (?:please|for me|now))?$", lower)
     }
 
     // MARK: Parts
@@ -148,6 +185,10 @@ enum PhotoWords {
     /// Nil for a day or a time ("move it to tomorrow", "to 5pm") or another of Friday's areas.
     static func albumTitle(_ raw: String) -> String? {
         var title = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        // "Receipts with the info": the album is Receipts; the rest is a request Friday answers apart.
+        title = title.replacingOccurrences(
+            of: "\\s+(?:with|and|plus|including|along with)\\s+(?:the |its |all the |all its |all of the )?(?:info|information|details?|text|words|writing|numbers?|contents?)\\b.*$",
+            with: "", options: [.regularExpression, .caseInsensitive])
         title = title.replacingOccurrences(of: "\\s+(?:too|as well|also|please|now)$", with: "",
                                            options: [.regularExpression, .caseInsensitive])
         title = title.replacingOccurrences(of: "^(?:the |an |a |my )?(?:new )?(?:photo )?album(?:,)?(?: called| named)?\\s+",

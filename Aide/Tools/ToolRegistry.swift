@@ -49,11 +49,18 @@ enum ToolRegistry {
         var photoStore: any PhotoStore = MemoryPhotoStore()
         /// The photos last talked about, the change waiting for Yes, and Undo.
         var photoState = PhotoConversationState()
+        /// How long each kind of wait may take before Friday stops and says what did not finish.
+        var waits = WaitLimits.standard
+        /// The on-device model. Tests give a stand-in, so a stuck model can be tried.
+        var model = ModelCall.live
+        /// What finished after Friday stopped waiting for it, for the chat to show.
+        var lateNotices = LateNotices()
 
         static func live() -> Dependencies {
             let notes = FileNoteStore.live()
+            let waits = WaitLimits.standard
             return Dependencies(
-                reminderStore: EventKitReminderStore(),
+                reminderStore: TimedReminderStore(base: EventKitReminderStore(), limits: waits),
                 calendar: .autoupdatingCurrent,
                 locale: .autoupdatingCurrent,
                 now: { Date() },
@@ -64,9 +71,10 @@ enum ToolRegistry {
                 newsDesk: NewsDesk.live(locale: .autoupdatingCurrent),
                 webSearch: CombinedWebSearch(),
                 webSummarizer: OnDeviceWebSummarizer(),
-                contactStore: SystemContactStore(),
+                contactStore: TimedContactStore(base: SystemContactStore(), limits: waits),
                 messageApps: SystemMessageApps(),
-                photoStore: PhotoKitStore()
+                photoStore: TimedPhotoStore(base: PhotoKitStore(), limits: waits),
+                waits: waits
             )
         }
 
@@ -87,7 +95,8 @@ enum ToolRegistry {
 
         /// Picking, sorting into albums, saving pictures given in the chat, and Undo for photos.
         var photos: PhotoDesk {
-            PhotoDesk(store: photoStore, state: photoState, calendar: calendar, now: now)
+            PhotoDesk(store: photoStore, state: photoState, calendar: calendar, now: now,
+                      limits: waits, lateNotices: lateNotices)
         }
     }
 

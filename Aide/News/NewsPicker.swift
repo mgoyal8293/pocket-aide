@@ -47,25 +47,14 @@ struct ModelNewsPicker: NewsPicker {
     func pick(_ stories: [NewsStory], topic: String?) async -> [Int]? {
         guard case .available = SystemLanguageModel.default.availability else { return nil }
         let prompt = Self.prompt(stories, topic: topic, now: Date())
-        return await withTaskGroup(of: [Int]?.self) { group in
-            group.addTask {
-                do {
-                    let session = LanguageModelSession(instructions: Self.instructions)
-                    let response = try await session.respond(to: prompt, generating: Choice.self)
-                    // Shown numbered from 1; positions count from 0.
-                    return response.content.numbers.map { $0 - 1 }
-                } catch {
-                    return nil
-                }
-            }
-            group.addTask {
-                try? await Task.sleep(for: Self.timeLimit)
-                return nil
-            }
-            // Whichever finishes first: the model's choice, or the time limit.
-            let first = await group.next() ?? nil
-            group.cancelAll()
-            return first
+        // Whichever comes first: the model's choice, or the time limit. A task group would wait
+        // for the model's task to end even after the limit, so a model that ignores being stopped
+        // would hold the news reply; `Wait.run` does not wait for it.
+        return try? await Wait.run(within: Self.timeLimit) {
+            let session = LanguageModelSession(instructions: Self.instructions)
+            let response = try await session.respond(to: prompt, generating: Choice.self)
+            // Shown numbered from 1; positions count from 0.
+            return response.content.numbers.map { $0 - 1 }
         }
     }
 }

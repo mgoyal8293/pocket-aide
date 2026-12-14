@@ -10,6 +10,8 @@ enum ReminderAccessText {
             return "Friday is not allowed to use Reminders. You can allow it in \(ReminderListReply.settingsPath), choosing Full Access, and then ask again."
         case .restricted:
             return "access to Reminders is restricted on this iPhone, for example by Screen Time. It can be allowed in \(ReminderListReply.settingsPath) if Screen Time permits it."
+        case .unanswered:
+            return "the Reminders permission question took too long to answer, so nothing was done. Please try again."
         }
     }
 }

@@ -15,6 +15,7 @@ struct WebAnswer: Equatable, Sendable {
 
     static let notFound = "I couldn't find that."
     static let unreachable = "I couldn't reach the web just now. Please try again in a moment."
+    static let tookTooLong = "The web search took too long, so I stopped waiting. Please try again in a moment."
 }
 
 /// The words of a question, as they are searched for and matched. Only words of the question

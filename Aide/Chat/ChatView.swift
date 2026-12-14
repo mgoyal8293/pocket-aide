@@ -203,11 +203,18 @@ struct ChatView: View {
                         .id(message.id)
                     }
                     if model.isResponding {
-                        HStack {
+                        HStack(spacing: 8) {
                             ProgressView()
                                 .padding(.horizontal, 14)
                                 .padding(.vertical, 10)
                                 .background(Theme.panel, in: RoundedRectangle(cornerRadius: 18))
+                            // Every wait has a limit; Cancel stops waiting at once.
+                            Button("Cancel", role: .cancel) {
+                                model.cancelWaiting()
+                            }
+                            .font(.footnote.weight(.medium))
+                            .buttonStyle(.bordered)
+                            .accessibilityHint("Stops waiting for this request")
                             Spacer()
                         }
                         .id(Self.typingID)
