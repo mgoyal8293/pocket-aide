@@ -125,7 +125,7 @@ final class WebAnswerTests: XCTestCase {
     }
 
     func testAMadeUpNumberNameOrDateIsCaught() {
-        XCTAssertEqual(SourceCheck.unsupported("Lima has 11 million people.", in: limaPassage), ["11"])
+        XCTAssertEqual(SourceCheck.unsupported("Lima has 11 million people.", in: limaPassage), ["11", "million"])
         XCTAssertEqual(SourceCheck.unsupported("Cusco is the capital of Peru.", in: limaPassage), ["Cusco"])
         XCTAssertEqual(SourceCheck.unsupported("Lima became the capital in 1535.", in: limaPassage), ["1535"])
         XCTAssertEqual(SourceCheck.unsupported("It was counted in March 2023.", in: limaPassage), ["March"])
