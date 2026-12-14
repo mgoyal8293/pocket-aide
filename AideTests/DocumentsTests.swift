@@ -215,7 +215,7 @@ final class DocumentsTests: XCTestCase {
         // Naming nobody means his own: his brother's PAN is not his.
         let mine = try XCTUnwrap(desk.direct("my pan number"))
         XCTAssertTrue(mine.cards.isEmpty)
-        XCTAssertTrue(mine.text.contains("I have one for brother"), mine.text)
+        XCTAssertTrue(mine.text.contains("There is one for brother"), mine.text)
 
         // Not about documents at all.
         XCTAssertNil(desk.direct("frying pan recipe"))
@@ -223,6 +223,57 @@ final class DocumentsTests: XCTestCase {
         XCTAssertNil(desk.direct("when did I last pay the water bill"))
         XCTAssertEqual(FuzzyWords.distance("aadhar", "aadhaar"), 1)
         XCTAssertFalse(FuzzyWords.close("hard", "card"))
+    }
+
+    func testFamilyWordsSeveralFoundCardsDueAndExpiryReminders() throws {
+        people = DocumentPeople.temporary(["Papa", "Bhaiya"])
+        let papa = try save(.aadhaar, person: "Papa", title: "Aadhaar", secrets: [.number: Self.aadhaar()])
+        try save(.passport, title: "Passport", secrets: [.number: "K1234567"], expiry: TestClock.date(2026, 8, 10))
+        try save(.passport, title: "Passport", secrets: [.number: "W7654321"], expiry: TestClock.date(2036, 7, 1))
+        let tomorrow = try save(.card, title: "HDFC Regalia", plain: [.bank: "HDFC", .dueDay: "15"],
+                                secrets: [.cardNumber: Self.card])
+        try save(.card, title: "ICICI Amazon Pay", plain: [.bank: "ICICI", .dueDay: "5"])
+        let desk = makeDesk()
+
+        // "dad" is Papa; a wife nobody is labelled with is still hers, never his own.
+        XCTAssertEqual(desk.direct("dad's aadhaar")?.cards.map(\.id), [papa.id])
+        let wife = try XCTUnwrap(desk.direct("show wife's passport"))
+        XCTAssertTrue(wife.cards.isEmpty)
+        XCTAssertTrue(wife.text.hasPrefix("No passport saved for your wife."), wife.text)
+        XCTAssertEqual(desk.direct("and his aadhaar", lastPerson: "Papa")?.cards.map(\.id), [papa.id])
+
+        // Two passports: both listed with their expiry, and he is asked which.
+        let two = try XCTUnwrap(desk.direct("my passport"))
+        XCTAssertEqual(two.cards.count, 2)
+        XCTAssertTrue(two.text.contains("expires"), two.text)
+        XCTAssertTrue(two.text.hasSuffix("Which one do you mean?"), two.text)
+
+        // Which card is due: by name and last 4 only.
+        let due = try XCTUnwrap(desk.cardsDue("which card is due tomorrow"))
+        XCTAssertEqual(due.cards.map(\.id), [tomorrow.id])
+        XCTAssertTrue(due.text.contains("due tomorrow"), due.text)
+        XCTAssertFalse(due.text.contains(Self.card), due.text)
+        XCTAssertFalse(due.spoken.contains("1111"), due.spoken)
+        XCTAssertNil(desk.cardsDue("show my hdfc card"))
+
+        // Adding is never done in the chat.
+        XCTAssertTrue(try XCTUnwrap(desk.direct("scan papa's driving licence")).text.contains("Papa's driving licence"))
+        XCTAssertTrue(try XCTUnwrap(desk.direct("add new card")).opensDocuments)
+
+        // An expiry reminder comes from the saved expiry.
+        guard case .remind(_, let at, let expiry, _) = desk.expiryReminder("remind me 1 month before my passport expires") else {
+            return XCTFail("no reminder")
+        }
+        XCTAssertEqual(expiry, TestClock.date(2036, 7, 1))
+        XCTAssertEqual(at, TestClock.date(2036, 6, 1, 9, 0))
+        guard case .cannot = desk.expiryReminder("remind me 2 weeks before papa's licence expires") else {
+            return XCTFail("Papa has no licence saved")
+        }
+
+        // A PIN is never kept, and is masked wherever it is typed.
+        XCTAssertTrue(CardPIN.mentioned("save my sbi card pin 4321"))
+        XCTAssertFalse(CardPIN.mentioned("what is the pin code of andheri"))
+        XCTAssertFalse(SensitiveText.redacted("my card pin is 4321").contains("4321"))
     }
 
     // MARK: Masking and the reveal
@@ -376,7 +427,7 @@ final class DocumentsTests: XCTestCase {
         let cards = CardDueReminders(vault: vault, reminders: reminders, defaults: UserDefaults(suiteName: suite)!,
                                      calendar: TestClock.calendar, locale: TestClock.locale, now: { TestClock.now })
         let made = await cards.sync()
-        XCTAssertEqual(made, ["HDFC card due in 3 days"])
+        XCTAssertEqual(made, ["HDFC card payment due in 3 days"])
         XCTAssertEqual(reminders.saved.first?.due, DueDate(date: TestClock.date(2026, 12, 22, 9, 0), hasTime: true))
         XCTAssertFalse((reminders.saved.first?.notes ?? "").contains("1111"))
         let again = await cards.sync()

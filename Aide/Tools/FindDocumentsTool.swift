@@ -44,11 +44,24 @@ struct FindDocumentsTool: Tool {
 final class DocumentConversationState: @unchecked Sendable {
     private let lock = NSLock()
     private var shown: DocumentOutput?
+    private var _lastPerson: String?
 
     init() {}
 
     func show(_ output: DocumentOutput) {
-        lock.withLock { shown = output }
+        lock.withLock {
+            shown = output
+            if let person = output.person { _lastPerson = person }
+        }
+    }
+
+    /// Whose documents were talked about last, for "and his aadhaar". Kept across turns.
+    var lastPerson: String? {
+        lock.withLock { _lastPerson }
+    }
+
+    func setLastPerson(_ person: String?) {
+        lock.withLock { _lastPerson = person }
     }
 
     /// What was shown since the last call, emptying it.

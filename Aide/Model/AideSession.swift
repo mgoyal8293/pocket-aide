@@ -388,8 +388,29 @@ final class AideSession {
         if let body = FastPath.noteBody(message), QuickReplies.holdsIDNumber(body) {
             return plainReply(QuickReplies.protectedOnly, to: "(a note with an ID number)", startedFresh: startedFresh)
         }
+        // "save my sbi card pin 4321": a PIN is never kept anywhere, and never said back.
+        if CardPIN.mentioned(message) {
+            notes.moveOn()
+            photoState.moveOn()
+            return plainReply(CardPIN.reply, to: "(a card PIN, not kept)", startedFresh: startedFresh)
+        }
         if let quick = await quickReply(message, startedFresh: startedFresh) {
             return quick
+        }
+        // "which card is due tomorrow": the cards' due days, before it can be read as a question
+        // about reminders.
+        if nothingAsked, let due = documents.cardsDue(message) {
+            notes.moveOn()
+            photoState.moveOn()
+            state.setTopic("documents")
+            dependencies.documentState.setLastPerson(due.person)
+            record(owner: message, reply: due.spoken)
+            return AideReply(due, startedFresh: startedFresh)
+        }
+        // "remind me 1 month before my passport expires": the date comes from the saved expiry,
+        // never from a guess.
+        if nothingAsked, let plan = documents.expiryReminder(message, lastPerson: dependencies.documentState.lastPerson) {
+            return await expiryReminderReply(plan, to: message, startedFresh: startedFresh)
         }
 
         let desk = reminderDesk
@@ -490,10 +511,12 @@ final class AideSession {
             || FastPath.parse(message, now: dependencies.now(), calendar: dependencies.calendar) != nil
         // "Give me my aadhar details", "brother's PAN", "water bill for November", "which cards
         // expire next month": found in code, numbers masked; nothing of it reaches the model.
-        if !isFastCommand, nothingAsked, let found = documents.direct(message) {
+        if !isFastCommand, nothingAsked,
+           let found = documents.direct(message, lastPerson: dependencies.documentState.lastPerson) {
             notes.moveOn()
             photoState.moveOn()
             state.setTopic("documents")
+            dependencies.documentState.setLastPerson(found.person)
             record(owner: message, reply: found.spoken)
             return AideReply(found, startedFresh: startedFresh)
         }
@@ -1144,6 +1167,40 @@ final class AideSession {
         output.text = saved + "\n\n" + made.text
         output.spoken = "Saved the note, and " + made.spoken
         return output
+    }
+
+    /// "remind me 1 month before my passport expires": the reminder made from the saved expiry at
+    /// 9 am, or why it cannot be.
+    private func expiryReminderReply(_ plan: ExpiryReminderPlan, to message: String, startedFresh: Bool) async -> AideReply {
+        notes.moveOn()
+        photoState.moveOn()
+        let text: String
+        switch plan {
+        case .cannot(let line):
+            state.setTopic("documents")
+            text = line
+        case .remind(let title, let at, let expiry, let document):
+            state.setTopic("reminders")
+            let calendar = dependencies.calendar
+            let locale = dependencies.locale
+            let expires = DocumentDesk.day(expiry, calendar: calendar, locale: locale)
+            let when = DocumentDesk.day(at, calendar: calendar, locale: locale) + " at "
+                + DueDateFormat.timeOfDay(at, calendar: calendar, locale: locale)
+            let draft = ReminderDraft(title: title, due: DueDate(date: at, hasTime: true),
+                                      notes: "\(document.capitalizedFirst) expires \(expires). Set by Friday from the saved expiry date.")
+            if await dependencies.reminderStore.requestAccess() != .granted {
+                text = "I can't reach Reminders, so nothing was set. Allow Friday in Settings > Privacy > Reminders, then ask again."
+            } else {
+                do {
+                    try await dependencies.reminderStore.save(draft)
+                    text = "Reminder set: \(title), \(when) - before \(document) expires on \(expires)."
+                } catch {
+                    text = "Reminders refused it, so nothing was set: \(error.localizedDescription)."
+                }
+            }
+        }
+        record(owner: message, reply: text)
+        return AideReply(text: text, startedFresh: startedFresh, spoken: text)
     }
 
     /// The owner tapped Undo under a saved note: it is deleted by its id, no model involved.

@@ -57,6 +57,72 @@ enum FuzzyWords {
     }
 }
 
+/// Family words that name the same person, in English and Hindi: "dad" finds the documents
+/// labelled "Papa", and "brother" those labelled "Bhaiya".
+enum FamilyWords {
+    static let groups: [[String]] = [
+        ["father", "dad", "daddy", "papa", "pappa", "pitaji", "abba"],
+        ["mother", "mom", "mommy", "mum", "mummy", "mumma", "maa", "mataji", "ammi"],
+        ["brother", "bhaiya", "bhaiyya", "bhai", "bro"],
+        ["sister", "didi", "sis", "behen"],
+        ["wife", "patni", "biwi"],
+        ["husband", "pati"],
+        ["son", "beta"],
+        ["daughter", "beti"],
+        ["grandfather", "grandpa"],
+        ["grandmother", "grandma"],
+        ["dada", "dadaji"],
+        ["dadi", "dadiji"],
+        ["nana", "nanaji"],
+        ["nani", "naniji"],
+    ]
+
+    /// The English ones, said as "your wife".
+    static let english: Set<String> = [
+        "father", "dad", "daddy", "mother", "mom", "mommy", "mum", "brother", "bro", "sister", "sis", "wife",
+        "husband", "son", "daughter", "grandfather", "grandpa", "grandmother", "grandma",
+    ]
+
+    static func group(of word: String) -> [String]? {
+        let lower = word.lowercased()
+        return groups.first { $0.contains(lower) }
+    }
+
+    /// Where a family word is in `tokens`, and the word.
+    static func mention(in tokens: [String]) -> (index: Int, word: String)? {
+        for (index, token) in tokens.enumerated() where group(of: token) != nil {
+            return (index, token)
+        }
+        return nil
+    }
+
+    /// Whether a saved label ("Papa") is the same person as a word he used ("dad").
+    static func same(_ label: String, _ word: String) -> Bool {
+        let words = FuzzyWords.tokens(label)
+        guard words.count == 1, let group = group(of: word) else { return false }
+        return group.contains(words[0])
+    }
+
+    /// A family word nobody is labelled with, as the person: "wife", or "Papa".
+    static func person(_ word: String) -> String {
+        let lower = word.lowercased()
+        return english.contains(lower) ? lower : lower.prefix(1).uppercased() + lower.dropFirst()
+    }
+
+    /// "you", "your wife", "Papa".
+    static func whom(_ person: String) -> String {
+        if person.lowercased() == DocumentPeople.me { return "you" }
+        return english.contains(person.lowercased()) ? "your \(person.lowercased())" : person
+    }
+
+    /// "your", "your wife's", "Papa's".
+    static func whose(_ person: String) -> String {
+        if person.lowercased() == DocumentPeople.me { return "your" }
+        if english.contains(person.lowercased()) { return "your " + DocumentPeople.possessive(person.lowercased()) }
+        return DocumentPeople.possessive(person)
+    }
+}
+
 /// What he asked for: "give me my aadhar details", "brother's PAN", "water bill for November",
 /// "which cards expire next month". Read in code; nil when the message is not about documents.
 struct DocumentRequest: Equatable, Sendable {
@@ -81,6 +147,10 @@ struct DocumentRequest: Equatable, Sendable {
     /// Whether the kind came only from a general word ("bills", "documents"): then nothing found
     /// leaves the message to the rest of Friday (a picture note may be the bill he means).
     var generalOnly = false
+    /// "which card is due this week": the days a card's payment must fall in.
+    var due: DateInterval?
+    /// How he said those days: "this week", "tomorrow".
+    var dueWords: String?
 
     private static let notDocuments = [
         "gift card", "gift cards", "birthday card", "greeting card", "greetings card", "sim card", "memory card",
@@ -104,14 +174,18 @@ struct DocumentRequest: Equatable, Sendable {
         "you", "your", "it", "its", "this", "that", "and", "or", "in", "on", "at", "with", "next", "last",
         "month", "year", "week", "soon", "card", "cards", "details", "detail", "number", "show", "give", "find",
         "open", "share", "send", "get", "which", "all", "expire", "expires", "expiring", "due", "copy", "need",
+        "his", "her", "their", "him", "them", "today", "tomorrow", "tmrw", "bill", "payment",
     ]
+    private static let pronouns: Set<String> = ["his", "her", "their", "him", "them"]
     private static let monthNames = [
         "january", "february", "march", "april", "may", "june", "july", "august", "september", "october",
         "november", "december",
     ]
 
     /// The request in `message`, or nil when it is not one.
-    static func read(_ message: String, people: [String], now: Date, calendar: Calendar) -> DocumentRequest? {
+    /// `lastPerson` is whose documents were just shown, for "and his aadhaar".
+    static func read(_ message: String, people: [String], now: Date, calendar: Calendar,
+                     lastPerson: String? = nil) -> DocumentRequest? {
         let lower = message.lowercased()
         let tokens = FuzzyWords.tokens(message)
         guard !tokens.isEmpty else { return nil }
@@ -151,26 +225,48 @@ struct DocumentRequest: Equatable, Sendable {
                 break
             }
         }
+        // "dad's aadhaar" finds Papa's; "wife's passport" with nobody labelled wife is still hers,
+        // never his own.
+        if !named, let mention = FamilyWords.mention(in: tokens), !used.contains(mention.index) {
+            person = all.first { $0.lowercased() != DocumentPeople.me && FamilyWords.same($0, mention.word) }
+                ?? FamilyWords.person(mention.word)
+            named = true
+            used.insert(mention.index)
+        }
+        // "and his aadhaar" straight after brother's PAN was shown.
+        if !named, let lastPerson, lastPerson.lowercased() != DocumentPeople.me,
+           tokens.contains(where: { pronouns.contains($0) }) {
+            person = lastPerson
+            named = true
+        }
         let everyone = everyoneWords.contains { lower.contains($0) }
             || (tokens.contains("all") && !tokens.contains { personal.contains($0) } && !named)
 
         // It must sound like asking for one: whose it is, a verb, "details" or "number", a month
-        // ("water bill for November"), or nothing but the document's name ("aadhaar", "brother pan").
+        // ("water bill for November"), adding one ("scan papa's licence", "add new card"), or
+        // nothing but the document's name ("aadhaar", "brother pan").
         let askedMonth = Self.month(in: tokens, now: now, calendar: calendar)
         let onlyItsName = tokens.indices.allSatisfy { used.contains($0) || stopWords.contains(tokens[$0]) }
-        let asks = named || everyone || askedMonth != nil || onlyItsName
+        let adds = tokens.first.map({ addWords.contains($0) }) == true
+            || tokens.contains("scan") || tokens.contains("upload") || tokens.contains("import")
+        let asks = named || everyone || askedMonth != nil || onlyItsName || (adds && specific)
             || tokens.contains { personal.contains($0) || verbs.contains($0) }
         guard asks else { return nil }
 
         var request = DocumentRequest(kinds: kinds, person: person, everyone: everyone)
         request.generalOnly = !specific
-        if tokens.first.map({ addWords.contains($0) }) == true
-            || tokens.contains("scan") || tokens.contains("upload") || tokens.contains("import") {
+        if adds {
             request.intent = .add
         }
         request.month = askedMonth
         if tokens.contains(where: { $0.hasPrefix("expir") || $0.hasPrefix("renew") }) {
             request.expiring = expiryWindow(tokens, month: request.month, now: now, calendar: calendar)
+            request.month = nil
+        } else if kinds.contains(.card), tokens.contains("due") || tokens.contains("payment") {
+            // "which card bill is due this week": the cards whose payment falls in those days.
+            let window = dueWindow(tokens, now: now, calendar: calendar)
+            request.due = window.interval
+            request.dueWords = window.words
             request.month = nil
         }
         request.titleWords = tokens.enumerated()
@@ -226,6 +322,34 @@ struct DocumentRequest: Equatable, Sendable {
         }
         let start = calendar.startOfDay(for: now)
         return DateInterval(start: start, end: calendar.date(byAdding: .day, value: 60, to: start) ?? start)
+    }
+
+    /// "due today", "due tomorrow", "this week", "next week", "this month"; otherwise the next 7
+    /// days. Each window starts today, so a day already gone is never counted.
+    static func dueWindow(_ tokens: [String], now: Date, calendar: Calendar) -> (interval: DateInterval, words: String) {
+        let today = calendar.startOfDay(for: now)
+        func days(_ count: Int, from start: Date) -> DateInterval {
+            DateInterval(start: start, end: calendar.date(byAdding: .day, value: count, to: start) ?? start)
+        }
+        let tomorrow = calendar.date(byAdding: .day, value: 1, to: today) ?? today
+        if tokens.contains("today") {
+            return (days(1, from: today), "today")
+        }
+        if tokens.contains("tomorrow") || tokens.contains("tmrw") || tokens.contains("tomorow") {
+            return (days(1, from: tomorrow), "tomorrow")
+        }
+        for (index, token) in tokens.enumerated() where index > 0 && (token == "week" || token == "month") {
+            let before = tokens[index - 1]
+            let unit: Calendar.Component = token == "week" ? .weekOfYear : .month
+            if before == "this", let span = calendar.dateInterval(of: unit, for: today) {
+                return (DateInterval(start: today, end: max(span.end, tomorrow)), "this \(token)")
+            }
+            if before == "next", let ahead = calendar.date(byAdding: unit, value: 1, to: today),
+               let span = calendar.dateInterval(of: unit, for: ahead) {
+                return (span, "next \(token)")
+            }
+        }
+        return (days(7, from: today), "in the next 7 days")
     }
 
     /// The documents that answer it, newest first.

@@ -1,6 +1,6 @@
 import Foundation
 
-/// A reminder before each card's payment is due - "HDFC card due in 3 days" - made through the
+/// A reminder before each card's payment is due - "HDFC card payment due in 3 days" - made through the
 /// same Reminders path as every other reminder, one per card per cycle. The title holds the card's
 /// name, never its number.
 struct CardDueReminders {
@@ -62,7 +62,7 @@ struct CardDueReminders {
         return String(format: "%04d-%02d", parts.year ?? 0, parts.month ?? 0)
     }
 
-    /// "HDFC card due in 3 days", at 9 am three days before; sooner when that has passed.
+    /// "HDFC card payment due in 3 days", at 9 am three days before; sooner when that has passed.
     static func draft(_ card: StoredDocument, due: Date, now: Date, calendar: Calendar, locale: Locale) -> ReminderDraft {
         let lead = calendar.date(byAdding: .day, value: -leadDays, to: due) ?? due
         var moment = calendar.date(bySettingHour: 9, minute: 0, second: 0, of: lead) ?? lead
@@ -78,6 +78,7 @@ struct CardDueReminders {
         }
         let name = card.title.lowercased().hasSuffix("card") ? card.title : "\(card.title) card"
         let notes = "Payment due \(DueDateFormat.shortDay(due, calendar: calendar, locale: locale)). Set by Friday from the card's due day."
-        return ReminderDraft(title: "\(name) \(when)", due: DueDate(date: moment, hasTime: true), notes: notes)
+        // "payment" in the title, so "move the amex payment reminder" finds it.
+        return ReminderDraft(title: "\(name) payment \(when)", due: DueDate(date: moment, hasTime: true), notes: notes)
     }
 }

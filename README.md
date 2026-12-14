@@ -306,7 +306,7 @@ over the old one).
   the details as text, the file, or both; the text has full numbers only while revealed. **Copy**
   keeps a number on this iPhone only and clears it from the clipboard after 60 seconds.
 - **Cards.** Number, name, bank, expiry, CVV, statement day and payment due day - never the PIN.
-  Each card gets a reminder in Reminders 3 days before its due day (*"HDFC card due in 3 days"*), one
+  Each card gets a reminder in Reminders 3 days before its due day (*"HDFC card payment due in 3 days"*), one
   per card per month, with no number in it.
 - **What never leaves its box.** ID, account and card numbers and CVVs are sealed on the phone with
   a Secure Enclave key that only Face ID (or your passcode) opens, in files with complete

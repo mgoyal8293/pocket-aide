@@ -81,6 +81,10 @@ enum SensitiveText {
         for range in matches("(?i)\\b(?:a/c|acc(?:ount)?|acct)(?:\\.|\\s)*(?:no\\.?|number|num|#)?[ :.-]*([0-9][0-9 -]{7,20}[0-9])", in: text, group: 1) {
             add(range)
         }
+        // A PIN he typed after its label ("card pin 4321"): never kept, so never shown either.
+        for range in matches("(?i)\\b(?:m?pin)(?:\\s+(?:no\\.?|number))?(?:\\s+is)?[ :=-]*([0-9]{4,6})\\b", in: text, group: 1) {
+            add(range)
+        }
         return found.sorted { $0.lowerBound < $1.lowerBound }
     }
 
@@ -89,6 +93,20 @@ enum SensitiveText {
         return regex.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap {
             Range($0.range(at: group), in: text)
         }
+    }
+}
+
+/// A card, ATM or UPI PIN: Friday never keeps one anywhere - not in Documents, notes or the chat -
+/// and never says one back (the owner's rule: cards in full, CVV included, but never the PIN).
+enum CardPIN {
+    static let reply = "I don't keep PINs anywhere - not in Documents, notes or this chat - and I won't repeat one. Keep your card PIN only in your head; no bank ever asks for it. The card's number, expiry and CVV can go in Documents, behind Face ID."
+
+    /// "save my sbi card pin 4321", "my atm pin is 1234", "remember my upi pin". Not "pin code".
+    static func mentioned(_ text: String) -> Bool {
+        let lower = text.lowercased()
+        guard lower.range(of: "\\bm?pin\\b(?!\\s*code)", options: .regularExpression) != nil else { return false }
+        return lower.range(of: "\\b(?:card|atm|debit|credit|upi|bank|netbanking|net banking)\\b", options: .regularExpression) != nil
+            || lower.range(of: "\\bm?pin\\b\\D{0,12}(?<![0-9])[0-9]{4}(?![0-9])", options: .regularExpression) != nil
     }
 }
 

@@ -24,6 +24,8 @@ final class ScenarioWorld {
     let contacts: MemoryContactStore
     let photos: MemoryPhotoStore
     let medicines: InMemoryMedicineStore
+    /// The documents vault: a new temporary folder with an in-memory box, never the phone's own.
+    let documents: DocumentVault
     /// What the model does this turn; the runner swaps it before every message.
     let model: ScenarioModelBox
     let dependencies: ToolRegistry.Dependencies
@@ -71,6 +73,16 @@ final class ScenarioWorld {
                      quantitySetOn: today)
         })
 
+        let vault = DocumentVault.temporary()
+        for document in setup.documents ?? [] {
+            guard let kind = DocumentKind(rawValue: document.kind) else { continue }
+            let stored = StoredDocument(kind: kind, person: document.person ?? DocumentPeople.me, title: document.title,
+                                        fields: document.fields ?? [:], expiry: document.expiry.flatMap(Self.date),
+                                        addedAt: dayBefore)
+            try? vault.save(stored, secrets: document.secrets)
+        }
+        documents = vault
+
         let offline = setup.offline ?? false
         let model = ScenarioModelBox()
         self.model = model
@@ -91,6 +103,8 @@ final class ScenarioWorld {
             try await model.current.respond(instructions, tools, prompt)
         }
         dependencies.pictureReader = ScenarioPictureReader(text: setup.pictureText)
+        dependencies.documentVault = vault
+        dependencies.documentPeople = DocumentPeople.temporary(setup.people ?? [])
         self.dependencies = dependencies
     }
 
