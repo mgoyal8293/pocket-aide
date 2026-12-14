@@ -80,19 +80,22 @@ enum ToolRouter {
             (ToolDomain.contacts, matches(contactsCues, text) && !matches(documentsCues, text)),
             (ToolDomain.messages, matches(messagesCues, text)),
             (ToolDomain.photos, matches(photosCues, text)),
-            (ToolDomain.documents, matches(documentsCues, text)),
         ].filter { $0.1 }.map { $0.0 }
         // "Move the screenshots to Receipts" names photos; "move" there is not a reminder.
         if matched.contains(.photos), matched.contains(.reminders), !matches(["\\breminders?\\b", "\\bremind"], text) {
             matched.removeAll { $0 == .reminders }
         }
+        // A document word adds the documents tool but never narrows to it alone: documents are
+        // answered in code first, and an album named "Bank details" or "Documents" stays an
+        // album name for photos.
+        let documents: Set<ToolDomain> = matches(documentsCues, text) ? [.documents] : []
         // Exactly one area named narrows to it; none, or more than one, keeps every tool, with
         // news, contacts, messages and photos added when they were named.
         if matched.count == 1 {
             return [matched[0]]
         }
-        let named: Set<ToolDomain> = [.news, .contacts, .messages, .photos, .documents]
-        return ToolDomain.all.union(matched.filter { named.contains($0) })
+        let named: Set<ToolDomain> = [.news, .contacts, .messages, .photos]
+        return ToolDomain.all.union(matched.filter { named.contains($0) }).union(documents)
     }
 
     /// Whether the message names notes, reminders, medicines or news, so a contact question worded

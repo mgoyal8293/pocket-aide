@@ -361,6 +361,10 @@ final class DocumentsTests: XCTestCase {
         XCTAssertNil(ToolRouter.webQuestion(in: "what is the expiry of the passport"))
         XCTAssertFalse(ToolRouter.domains(for: "my amazon gift card").contains(.documents))
         XCTAssertFalse(ToolDomain.all.contains(.documents), "Documents take room only when named")
+        // A document word never narrows to documents alone, so it stays an album name for photos.
+        XCTAssertGreaterThan(ToolRouter.domains(for: "Bank details").count, 1)
+        XCTAssertGreaterThan(ToolRouter.domains(for: "Documents").count, 1)
+        XCTAssertEqual(ToolRouter.domains(for: "remind me to renew my passport tomorrow"), [.reminders])
     }
 
     // MARK: Card reminders
