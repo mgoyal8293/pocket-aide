@@ -300,7 +300,8 @@ struct ChatView: View {
         }
     }
 
-    private var micButton: some View {        Button(action: toggleListening) {
+    private var micButton: some View {
+        Button(action: toggleListening) {
             ZStack {
                 if speech.isListening {
                     Circle()
@@ -843,7 +844,8 @@ private struct PhotoThumbView: View {
     }
 }
 
-/// Under a web answer: the pages it came from, each opening in Safari.private struct WebLinks: View {
+/// Under a web answer: the pages it came from, each opening in Safari.
+private struct WebLinks: View {
     let links: [WebLink]
 
     var body: some View {

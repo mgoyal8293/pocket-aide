@@ -46,11 +46,11 @@ struct SortPhotosTool: Tool {
                 output = PhotoOutput(text: "What should the new album be called?")
             }
         } else {
-            let request = request(arguments, said: said)
+            let wanted = self.request(arguments, said: said)
             if action.contains("show") || action.contains("find") {
-                output = await desk.perform(.show(request))
+                output = await desk.perform(.show(wanted))
             } else if let target {
-                output = await desk.perform(action.contains("move") ? .move(request, to: target) : .add(request, to: target))
+                output = await desk.perform(action.contains("move") ? .move(wanted, to: target) : .add(wanted, to: target))
             } else {
                 output = PhotoOutput(text: "Which album should they go in? Say its name.")
             }
