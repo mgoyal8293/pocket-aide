@@ -43,6 +43,16 @@ struct ChatMessage: Identifiable, Equatable {
     var spoken: String?
     /// The pages a web answer came from, shown under it and opened in Safari; never spoken.
     var links: [WebLink] = []
+    /// Contacts shown under the reply, each with Call, Message and Edit.
+    var contacts: [ContactCard] = []
+    /// Undo under a reply that saved a contact or added a detail to one.
+    var contactUndo: ContactUndoButton?
+}
+
+/// Undo under a contact reply: the change it reverses, and whether it was used.
+struct ContactUndoButton: Equatable {
+    let token: UUID
+    var used = false
 }
 
 /// A note as a reply shows it: what the Share button hands to the share sheet, and its label.
@@ -80,9 +90,18 @@ struct AideReply: Equatable, Sendable {
     var spoken: String?
     /// The pages a web answer came from.
     var links: [WebLink] = []
+    /// Contacts the reply shows as cards.
+    var contacts: [ContactCard] = []
+    /// The contact change the reply's Undo reverses.
+    var undoContact: UUID?
 }
 
 extension AideReply {
+    init(_ output: ContactOutput, startedFresh: Bool) {
+        self.init(text: output.text, startedFresh: startedFresh, spoken: output.spoken,
+                  contacts: output.cards, undoContact: output.undo)
+    }
+
     init(_ output: MedicineOutput, startedFresh: Bool) {
         self.init(
             text: output.text,

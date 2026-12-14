@@ -12,6 +12,7 @@ struct ChatView: View {
     @State private var typedBeforeListening = ""
     @State private var selfTest: SelfTestRunner?
     @State private var choosingExportFolder = false
+    @State private var editingContact: ContactEditTarget?
 
     private static let typingID = "typing"
 
@@ -76,6 +77,10 @@ struct ChatView: View {
             .sheet(item: $selfTest) { runner in
                 SelfTestView(runner: runner)
             }
+            .sheet(item: $editingContact) { target in
+                ContactEditor(contactID: target.id) { editingContact = nil }
+                    .ignoresSafeArea()
+            }
             .fileImporter(isPresented: $choosingExportFolder, allowedContentTypes: [.folder]) { result in
                 if case .success(let url) = result {
                     model.chooseExportFolder(url)
@@ -138,6 +143,10 @@ struct ChatView: View {
                             Task { await model.tap(action) }
                         }, onUndo: {
                             model.undo(messageID: message.id)
+                        }, onUndoContact: {
+                            model.undoContact(messageID: message.id)
+                        }, onEditContact: { id in
+                            editingContact = ContactEditTarget(id: id)
                         })
                         .id(message.id)
                     }
@@ -386,6 +395,8 @@ private struct MessageRow: View {
     let onAnswer: (Bool) -> Void
     let onAction: (ChatAction) -> Void
     let onUndo: () -> Void
+    let onUndoContact: () -> Void
+    let onEditContact: (String) -> Void
 
     var body: some View {
         switch message.role {
@@ -414,6 +425,10 @@ private struct MessageRow: View {
                 }
                 if !message.links.isEmpty {
                     WebLinks(links: message.links)
+                }
+                if !message.contacts.isEmpty || message.contactUndo != nil {
+                    ContactCards(cards: message.contacts, undo: message.contactUndo, enabled: canAnswer,
+                                 onUndo: onUndoContact, onEdit: onEditContact)
                 }
             }
         case .notice:
@@ -540,6 +555,87 @@ private struct ActionButtons: View {
                 .controlSize(.small)
                 .lineLimit(1)
         }
+    }
+}
+
+/// Contacts under a reply: every saved field, Call and Message for each number, Edit (the system
+/// contact card), and Undo under a contact just saved or changed.
+private struct ContactCards: View {
+    let cards: [ContactCard]
+    let undo: ContactUndoButton?
+    let enabled: Bool
+    let onUndo: () -> Void
+    let onEdit: (String) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(cards) { card in
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(Array(card.fields.enumerated()), id: \.offset) { _, field in
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Text(field.label)
+                                .font(.caption)
+                                .foregroundStyle(Theme.textSecondary)
+                                .frame(width: 96, alignment: .leading)
+                            Text(field.value)
+                                .font(.subheadline)
+                                .foregroundStyle(Theme.textPrimary)
+                                .textSelection(.enabled)
+                        }
+                    }
+                    ForEach(Array(card.phones.enumerated()), id: \.offset) { _, phone in
+                        HStack(spacing: 8) {
+                            if let call = Self.url("tel:", phone.number) {
+                                Link(destination: call) {
+                                    Label("Call", systemImage: "phone.fill")
+                                }
+                                .accessibilityLabel("Call \(card.name) on \(phone.number)")
+                            }
+                            if let text = Self.url("sms:", phone.number) {
+                                Link(destination: text) {
+                                    Label("Message", systemImage: "message.fill")
+                                }
+                                .accessibilityLabel("Message \(card.name) on \(phone.number)")
+                            }
+                        }
+                        .font(.footnote.weight(.medium))
+                        .buttonStyle(.bordered)
+                    }
+                    Button {
+                        onEdit(card.id)
+                    } label: {
+                        Label("Edit", systemImage: "pencil")
+                            .font(.footnote.weight(.medium))
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityLabel("Edit \(card.name) in Contacts")
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .background(Theme.panel, in: RoundedRectangle(cornerRadius: 14))
+            }
+            if let undo {
+                if undo.used {
+                    Text("You chose Undo")
+                        .font(.footnote)
+                        .foregroundStyle(Theme.textSecondary)
+                } else {
+                    Button("Undo", action: onUndo)
+                        .font(.footnote.weight(.medium))
+                        .buttonStyle(.bordered)
+                        .disabled(!enabled)
+                }
+            }
+        }
+        .padding(.trailing, 24)
+    }
+
+    /// tel: and sms: links take the number's digits and a leading +.
+    private static func url(_ scheme: String, _ number: String) -> URL? {
+        let stored = ContactNumber.stored(number)
+        guard !ContactNumber.digits(stored).isEmpty else { return nil }
+        return URL(string: scheme + stored)
     }
 }
 

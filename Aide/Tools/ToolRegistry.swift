@@ -37,6 +37,10 @@ enum ToolRegistry {
         var webSearch: any WebSearching = NoWebSearch()
         /// What may shorten a web answer; every word it writes is checked against the source.
         var webSummarizer: any WebSummarizing = NoWebSummary()
+        /// The owner's Contacts. In memory by default, so tests never touch the phone's contacts.
+        var contactStore: any ContactStore = MemoryContactStore()
+        /// The contact last talked about, the question waiting for an answer, and Undo.
+        var contactState = ContactConversationState()
 
         static func live() -> Dependencies {
             let notes = FileNoteStore.live()
@@ -51,12 +55,18 @@ enum ToolRegistry {
                 notesExporter: NotesExporter(store: notes),
                 newsDesk: NewsDesk.live(locale: .autoupdatingCurrent),
                 webSearch: CombinedWebSearch(),
-                webSummarizer: OnDeviceWebSummarizer()
+                webSummarizer: OnDeviceWebSummarizer(),
+                contactStore: SystemContactStore()
             )
         }
 
         var noteBook: NoteBook {
             NoteBook(store: noteStore, calendar: calendar, locale: locale, now: now)
+        }
+
+        /// Saving, finding and Undo for contacts.
+        var contacts: ContactDesk {
+            ContactDesk(store: contactStore, state: contactState)
         }
     }
 
@@ -75,7 +85,19 @@ enum ToolRegistry {
         if domains.contains(.news) {
             tools.append(newsTool(dependencies))
         }
+        if domains.contains(.contacts) {
+            tools += contactTools(dependencies)
+        }
         return tools
+    }
+
+    static func contactTools(_ dependencies: Dependencies) -> [any Tool] {
+        let desk = dependencies.contacts
+        return [
+            SaveContactTool(desk: desk, board: dependencies.replyBoard),
+            FindContactsTool(desk: desk, board: dependencies.replyBoard),
+            AddContactDetailTool(desk: desk, board: dependencies.replyBoard),
+        ]
     }
 
     static func noteTools(_ dependencies: Dependencies) -> [any Tool] {

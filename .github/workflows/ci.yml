@@ -114,6 +114,7 @@ jobs:
           /usr/libexec/PlistBuddy -c 'Print :NSRemindersFullAccessUsageDescription' "$app/Info.plist"
           /usr/libexec/PlistBuddy -c 'Print :NSMicrophoneUsageDescription' "$app/Info.plist"
           /usr/libexec/PlistBuddy -c 'Print :NSSpeechRecognitionUsageDescription' "$app/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print :NSContactsUsageDescription' "$app/Info.plist"
           ls -l pocket-aide.ipa
 
       - name: Keep the ipa for the release job

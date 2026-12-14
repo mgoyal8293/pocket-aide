@@ -6,9 +6,10 @@ enum ToolDomain: Hashable, Sendable {
     case notes
     case medicines
     case news
+    case contacts
 
-    /// What an unclear message is given. News joins only when the message names news or
-    /// headlines, so its tool never takes room in the model's small window otherwise.
+    /// What an unclear message is given. News and contacts join only when the message names
+    /// them, so their tools never take room in the model's small window otherwise.
     static let all: Set<ToolDomain> = [.reminders, .notes, .medicines]
 }
 
@@ -34,6 +35,15 @@ enum ToolRouter {
     /// News has its own path; a question about it never goes to the web search by itself.
     private static let newsCues = ["\\bnews\\b", "\\bheadlines?\\b"]
 
+    /// Words that ask about a person's contact details. Only these: "when was the first phone
+    /// call made?" or "the number of moons" stays a web question.
+    private static let contactsCues = [
+        "\\bcontacts?\\b",
+        "\\b(?!(?:what|that|it|there|who|where|how|here|he|she|let)'s\\b)[\\w.]+'s? (?:phone |mobile |cell |contact )?(?:number|phone|mobile|e-?mail)\\b",
+        "\\b(?:phone|mobile|contact) number (?:of|for)\\b", "\\bnumber for\\b",
+        "\\b(?:his|her|their) (?:number|phone|mobile|e-?mail)\\b",
+    ]
+
     static func domains(for message: String) -> Set<ToolDomain> {
         let text = normalized(message)
         let matched = [
@@ -41,13 +51,22 @@ enum ToolRouter {
             (ToolDomain.reminders, matches(remindersCues, text)),
             (ToolDomain.medicines, matches(medicinesCues, text)),
             (ToolDomain.news, matches(newsCues, text)),
+            (ToolDomain.contacts, matches(contactsCues, text)),
         ].filter { $0.1 }.map { $0.0 }
         // Exactly one area named narrows to it; none, or more than one, keeps every tool, with
-        // news added when it was named.
+        // news and contacts added when they were named.
         if matched.count == 1 {
             return [matched[0]]
         }
-        return matched.contains(.news) ? ToolDomain.all.union([.news]) : ToolDomain.all
+        return ToolDomain.all.union(matched.filter { $0 == .news || $0 == .contacts })
+    }
+
+    /// Whether the message names notes, reminders, medicines or news, so a contact question worded
+    /// like one of theirs ("what is the number of tablets left?") is left to them.
+    static func namesOtherArea(_ message: String) -> Bool {
+        let text = normalized(message)
+        return matches(notesCues, text) || matches(remindersCues, text)
+            || matches(medicinesCues, text) || matches(newsCues, text)
     }
 
     // MARK: The web
@@ -126,7 +145,8 @@ enum ToolRouter {
         }
         guard has(questionStart),
               !matches(notesCues, text), !matches(remindersCues, text),
-              !matches(medicinesCues, text), !matches(newsCues, text), !matches(ownPastCues, text), !matches(liveCues, text),
+              !matches(medicinesCues, text), !matches(newsCues, text), !matches(contactsCues, text),
+              !matches(ownPastCues, text), !matches(liveCues, text),
               !matches(calendarCues, text),
               !has(personalWords), !has(followUpWords), !has(followUpStarts), !has(clockQuestions),
               !WebQuery.keywords(text).isEmpty

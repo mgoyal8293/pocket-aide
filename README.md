@@ -86,8 +86,8 @@ over the old one).
     website (for example *"samplenews.com"*) and finds the feed from the feed link the site
     publishes in its own page.
 - **Quick commands.** *"Remind me to X at 6pm"* (also *tomorrow*, *tonight*, *on Friday*),
-  *"note: ..."*, *"show today's reminders"*, *"when did I last ..."*, *"export my notes"*, and the
-  news commands above are
+  *"note: ..."*, *"show today's reminders"*, *"when did I last ..."*, *"export my notes"*, the
+  news commands above and the contact requests below are
   read by the app's own code first, which is far quicker than the on-device model; anything the code
   cannot read completely goes to the model as before. These also work while Apple Intelligence is
   unavailable.
@@ -130,14 +130,41 @@ over the old one).
   question gets *"I couldn't find that"* too. Questions about reminders, notes, medicines, news,
   yourself, or a follow-up to what was just said stay with Friday's own tools. Web answers work while
   Apple Intelligence is unavailable.
+- **Contacts.** Say *"save Rahul 98765 43210, plumber"* (also *"save contact Rahul, rahul@example.com,
+  at Acme"*, *"save Rahul's number 98765 43210"* or *"save 98765 43210 as Rahul"*). Friday writes the
+  contact into your iPhone's Contacts at once - no Yes to tap - and the reply shows a card with every
+  field it saved: the name, each number exactly as you said it (stored without the spaces; no country
+  code is ever added), the email, the company and the note. **Undo** under it deletes that contact
+  (only one Friday itself saved, by its identifier); **Edit** opens the iPhone's own contact card
+  with its Edit button. Every saved field must appear in your own words - this is checked in code,
+  and anything that does not is left out and named in the reply. If the name or number is missing
+  Friday asks one short question (*"What name should I save 98765 43210 under?"*); *"cancel"*
+  drops it.
+  - **The note** ("plumber") is kept in the contact's **job title**, because the Contacts Note field
+    needs an entitlement Apple only grants to reviewed App Store apps, which a free Apple ID cannot
+    have.
+  - **Finding.** *"What's Rahul's number?"* answers with the number, read aloud digit by digit;
+    *"Rahul's email"* gives the email. *"Find the plumber"*, *"search contacts for Acme"* or *"who
+    is my dentist"* lists every contact whose name (or part of it), company or note matches, each
+    with **Call** and **Message** buttons. A bare *"find ..."* is a contact search only when a
+    contact matches, so *"find a pharmacy"* is left alone; *"find contact ..."* always searches.
+  - **Follow-ups.** After saving or finding one contact, *"add his email too: rahul@example.com"*,
+    *"her number is 98765 11111"* or *"add his company Acme"* adds it to that contact, with Undo
+    (which puts the contact back as it was). Contacts sometimes refuse a change to a contact that
+    has a note; Friday then says so and offers Edit.
+  - **Access.** The first time, iOS asks whether Friday may use Contacts, with one sentence why. If
+    you say no, Friday says so and where to allow it: **Settings > Privacy & Security > Contacts >
+    Friday**. With **Limited Access** (iOS 18 and later), Friday can see only the contacts you
+    shared, plus the ones it saves; finding says so, with how many it can see (and their names when
+    there are five or fewer), and how to share more.
 - **Ask from the Action Button.** Put **Ask Friday** on the iPhone's Action Button (steps below).
   Press it, say what you want, and Friday does it through the same path as the chat and answers in a
   small panel, without opening the app. Anything that needs **Yes** or **Cancel** (deleting or moving
   a reminder, deleting a note, removing a medicine) opens Friday on that question instead, and
   nothing changes until you tap **Yes**. Every exchange is added to the chat, so it is there when
   you next open Friday.
-- **Plain questions** get a plain, short answer. Anything Friday has no tool for yet (contacts,
-  mail and so on) gets "I can't do that yet" and a list of what it can do.
+- **Plain questions** get a plain, short answer. Anything Friday has no tool for yet (mail and so
+  on) gets "I can't do that yet" and a list of what it can do.
 - The first time you ask for or about a reminder, iOS asks whether the app may use Reminders. If you say no,
   it tells you so and where to turn it on: **Settings > Privacy & Security > Reminders > Friday**.
 - If Apple Intelligence is off, still downloading its model, or not supported on the phone, Aide
@@ -298,6 +325,7 @@ Code layout:
 | `Aide/Tools` | One file per tool, and `ToolRegistry.swift`, the one place tools are registered |
 | `Aide/Reminders` | Due-date checks and the EventKit reminder store |
 | `Aide/Medicines` | The medicine planner: its arithmetic (`MedicineMaths`), the store on the phone, the conversation and the refill notifications |
+| `Aide/Contacts` | Contacts: the store over the Contacts framework, the reader for "save Rahul ...", the check that every field is in the owner's words, finding, Undo, the system contact card for Edit, and `ContactLookup` - find contacts by name with their numbers, for features that reach someone |
 | `AideTests` | Unit tests (nothing in them needs the model or the network); `AideTests/Feeds` holds the sample RSS, Atom and HTML pages the news tests read |
 
 To add a capability: add a tool file under `Aide/Tools` and one line in `ToolRegistry.swift`.
