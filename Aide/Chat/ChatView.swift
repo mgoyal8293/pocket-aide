@@ -20,6 +20,8 @@ struct ChatView: View {
     @State private var pickedPhotos: [PhotosPickerItem] = []
     /// The message composer, open with a recipient and his words filled in.
     @State private var composing: MessageSend?
+    /// The voice picker, opened from the More menu.
+    @State private var choosingVoice = false
 
     private static let typingID = "typing"
 
@@ -94,6 +96,9 @@ struct ChatView: View {
                     model.noteSendOutcome(outcome.line(to: send.name))
                 }
                 .ignoresSafeArea()
+            }
+            .sheet(isPresented: $choosingVoice) {
+                VoicePicker(preferences: model.preferences) { choosingVoice = false }
             }
             .fileImporter(isPresented: $choosingExportFolder, allowedContentTypes: [.folder]) { result in
                 if case .success(let url) = result {
@@ -378,9 +383,15 @@ struct ChatView: View {
         .accessibilityLabel("New conversation")
     }
 
-    /// Self-test, and the notes copy to Files.
+    /// The voice picker, self-test, and the notes copy to Files.
     private var moreMenu: some View {
         Menu {
+            Button {
+                model.stopSpeaking()
+                choosingVoice = true
+            } label: {
+                Label("Voice", systemImage: "waveform.circle")
+            }
             Button {
                 selfTest = model.makeSelfTest()
             } label: {
@@ -401,7 +412,7 @@ struct ChatView: View {
                 .foregroundStyle(Theme.accent)
         }
         .disabled(model.isResponding)
-        .accessibilityLabel("More: self-test and notes copy")
+        .accessibilityLabel("More: voice, self-test and notes copy")
     }
 
     private func draftChanged(_ text: String) {
