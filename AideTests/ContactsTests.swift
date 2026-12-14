@@ -194,14 +194,29 @@ final class ContactConversationTests: XCTestCase {
         XCTAssertEqual(byCompany.contacts.map(\.name), ["Bina Shah"])
         let byFullName = await aide.reply(to: "find contact Asha Kapoor")
         XCTAssertEqual(byFullName.contacts.map(\.name), ["Asha Kapoor"])
-        let none = await aide.reply(to: "find the plumber")
+        let none = await aide.reply(to: "find contact plumber")
         XCTAssertEqual(none.text, "No contact matches \"plumber\".")
+        XCTAssertFalse(aide.answersWithoutModel("find a pharmacy"), "A bare find with no contact match is not taken")
+    }
+
+    func testGeneralQuestionsAndNotesAreNotTakenForContacts() async {
+        let store = MemoryContactStore(Self.people, access: .notDetermined, grants: .full)
+        let aide = session(store)
+        XCTAssertNil(ContactWords.command("what is the number of moons of Jupiter"))
+        XCTAssertNotNil(ToolRouter.webQuestion(in: "what is the number of moons of Jupiter"))
+        XCTAssertNotNil(ToolRouter.webQuestion(in: "when was the first phone call made"))
+        XCTAssertFalse(aide.answersWithoutModel("find my keys"))
+        XCTAssertEqual(store.accessRequests, 0, "No Contacts alert for a question that is not about contacts")
+
+        // A contact talked about, then a notes request worded with "the": it stays a note.
+        XCTAssertNil(ContactWords.command("save the note that the gate code is 4321"))
+        XCTAssertNil(ContactWords.command("the number is 98765 43210"))
     }
 
     func testLimitedAccessSaysWhichContactsItCanSee() async {
         let store = MemoryContactStore(Self.people, access: .limited, shared: ["a"])
         let aide = session(store)
-        let none = await aide.reply(to: "find Bina")
+        let none = await aide.reply(to: "find contact Bina")
         XCTAssertTrue(none.text.hasPrefix("No contact matches \"Bina\".\n\nFriday can see only the 1 contact you shared with it: Asha Kapoor. To share more, go to Settings > Privacy & Security > Contacts > Friday"), none.text)
 
         _ = await aide.reply(to: "save Rahul 98765 43210")

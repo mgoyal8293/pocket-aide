@@ -36,7 +36,10 @@ struct ContactDesk {
             return await save(parse, said: text)
         case .ask(let query, let field):
             return await ask(query, field: field)
-        case .find(let query, _):
+        case .find(let query, let explicit):
+            // A bare "find X" is answered here only when a contact matches; "find a pharmacy"
+            // goes on to the rest of Friday, and never raises the Contacts alert.
+            guard explicit || !looseMatches(query).isEmpty else { return nil }
             return await find(query)
         case .addDetail(let field, let value):
             guard let focus = state.focus else { return nil }
@@ -56,11 +59,21 @@ struct ContactDesk {
         switch command {
         case .save:
             return command
-        case .ask, .find:
+        case .ask:
             return ToolRouter.namesOtherArea(text) ? nil : command
+        case .find(let query, let explicit):
+            if ToolRouter.namesOtherArea(text) { return nil }
+            return explicit || !looseMatches(query).isEmpty ? command : nil
         case .addDetail:
             return state.focus == nil ? nil : command
         }
+    }
+
+    /// Contacts matching a bare "find X", read only when access was already given (never asked
+    /// for here).
+    private func looseMatches(_ query: String) -> [SavedContact] {
+        guard store.access().canRead, let all = try? store.all() else { return [] }
+        return ContactMatcher.matches(query, in: all)
     }
 
     private func answer(_ prompt: ContactPrompt, with text: String) async -> ContactOutput? {

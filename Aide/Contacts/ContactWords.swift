@@ -7,7 +7,7 @@ enum ContactCommand: Equatable {
     /// "what's Rahul's number?", "Rahul's email".
     case ask(query: String, field: ContactField)
     /// "find the plumber", "search contacts for Acme". `explicit` when the words name contacts;
-    /// a bare "find X" is only taken when a contact matches.
+    /// a bare "find X" is only taken when a contact matches (`ContactDesk` checks).
     case find(query: String, explicit: Bool)
     /// "add his email too: rahul@example.com" - about the contact last talked about. `value` is
     /// nil when he did not say it yet.
@@ -75,7 +75,8 @@ enum ContactWords {
         return find(text)
     }
 
-    private static let pronoun = "(?:his|her|their|the)"
+    /// Only "his", "her" or "their" point at the contact last talked about; "the note ..." is not.
+    private static let pronoun = "(?:his|her|their)"
     private static let fieldWords = "(e-?mail(?: address| id)?|mail id|(?:phone |mobile |cell |contact )?number|phone|mobile|cell|company|office|work|note|job)"
 
     /// "add his email too: x@y.com", "his number is 98765 43210", "also add her company Acme".
@@ -224,7 +225,10 @@ enum ContactWords {
 
     private static let askPatterns = [
         "^(?:what(?:'s| is) |whats |tell me |give me |send me |get me |show me |read me |i need |do you have |do i have )?(.+?)'s? (phone number|mobile number|cell number|contact number|number|phone|mobile|cell|e-?mail(?: address| id)?)$",
-        "^(?:what(?:'s| is) |whats |tell me |give me |get me |show me )?(?:the )?(phone number|mobile number|contact number|number|e-?mail(?: address| id)?) (?:of|for) (.+)$",
+        // "The number for the plumber", "the phone number of Rahul". A bare "number of" ("the
+        // number of moons of Jupiter") is a count, never a contact.
+        "^(?:what(?:'s| is) |whats |tell me |give me |get me |show me )?(?:the |his |her )?(phone number|mobile number|contact number|e-?mail(?: address| id)?) (?:of|for) (.+)$",
+        "^(?:what(?:'s| is) |whats |tell me |give me |get me |show me )?(?:the )?(number) for (.+)$",
     ]
 
     /// "what's Rahul's number?", "Rahul's email", "the number for the plumber".

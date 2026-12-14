@@ -118,12 +118,14 @@ struct AddContactDetailTool: Tool {
         return ContactToolReply.post(output, board: board, state: desk.state)
     }
 
-    /// The contact named, if exactly one matches; else the one last talked about.
+    /// The contact named, only if exactly one matches; with no name ("his", "her"), the one last
+    /// talked about. A name that matches none or several is asked about, never guessed.
     private func contact(named name: String?) async -> String? {
         let wanted = ContactWords.queryText(name ?? "")
-        if !wanted.isEmpty, ContactWords.isName(wanted) {
+        let pronouns: Set<String> = ["he", "she", "him", "her", "his", "they", "them", "their", "it"]
+        if !wanted.isEmpty, !pronouns.contains(wanted.lowercased()) {
             let matches = await ContactLookup(store: desk.store).contacts(named: wanted).matches
-            if matches.count == 1 { return matches[0].id }
+            return matches.count == 1 ? matches[0].id : nil
         }
         return desk.state.focus?.id
     }

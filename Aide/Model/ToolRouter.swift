@@ -35,10 +35,13 @@ enum ToolRouter {
     /// News has its own path; a question about it never goes to the web search by itself.
     private static let newsCues = ["\\bnews\\b", "\\bheadlines?\\b"]
 
-    /// Words that name a contact or a way to reach someone.
+    /// Words that ask about a person's contact details. Only these: "when was the first phone
+    /// call made?" or "the number of moons" stays a web question.
     private static let contactsCues = [
-        "\\bcontacts?\\b", "\\bphone\\b", "\\bmobile\\b", "'s number\\b", "\\bnumber (?:of|for)\\b",
-        "\\be-?mail\\b", "\\b(?:his|her|their) number\\b",
+        "\\bcontacts?\\b",
+        "\\b(?!(?:what|that|it|there|who|where|how|here|he|she|let)'s\\b)[\\w.]+'s? (?:phone |mobile |cell |contact )?(?:number|phone|mobile|e-?mail)\\b",
+        "\\b(?:phone|mobile|contact) number (?:of|for)\\b", "\\bnumber for\\b",
+        "\\b(?:his|her|their) (?:number|phone|mobile|e-?mail)\\b",
     ]
 
     static func domains(for message: String) -> Set<ToolDomain> {
