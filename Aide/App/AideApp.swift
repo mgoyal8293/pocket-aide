@@ -3,7 +3,7 @@ import UIKit
 
 @main
 struct AideApp: App {
-    @State private var chat = ChatViewModel()
+    @State private var chat = SharedChat.model
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
