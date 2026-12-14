@@ -153,7 +153,7 @@ enum ToolRouter {
     private static let liveCues = ["\\bweather\\b", "\\bforecast\\b"]
 
     /// The time and date are known on the phone.
-    private static let clockQuestions = "^what(?:'s| is)? (?:the )?(?:time|date|day)\\b|^what (?:time|day|date) is it\\b"
+    private static let clockQuestions = "^what(?:'s| is)? (?:the )?(?:time|date|day)(?: (?:now|today|it is|is it|right now))?\\??$|^what (?:time|day|date) is it\\b"
 
     /// The search words in "search the web for X", or nil.
     static func explicitWebRequest(_ message: String) -> String? {

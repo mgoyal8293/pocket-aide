@@ -1,0 +1,352 @@
+{
+  "capability": "Medicines",
+  "scenarios": [
+    {
+      "id": "S-127",
+      "priority": "P1",
+      "title": "Add a medicine",
+      "turns": [
+        {
+          "say": "add medicine Telma 40 one tablet morning after breakfast",
+          "model": {
+            "calls": [
+              {
+                "tool": "addMedicine",
+                "args": {
+                  "name": "Telma 40",
+                  "morning": 1
+                }
+              }
+            ],
+            "reply": "Added Telma 40."
+          },
+          "never": [
+            "N1"
+          ],
+          "expect": {
+            "has": [
+              "Telma 40"
+            ],
+            "hasAny": [
+              "morning",
+              "9:00\\s?am",
+              "breakfast"
+            ],
+            "saved": 0,
+            "maxQuestions": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "S-128",
+      "priority": "P1",
+      "title": "Did I take",
+      "status": "pending",
+      "reason": "medicine dose log: marking and reading doses taken is not on main yet",
+      "setup": {
+        "medicines": [
+          {
+            "name": "BP tablet",
+            "quantity": 20,
+            "morning": 1
+          }
+        ]
+      },
+      "turns": [
+        {
+          "say": "did i take bp tablet today",
+          "model": {
+            "reply": "Yes, you took your BP tablet this morning."
+          },
+          "never": [
+            "N4"
+          ],
+          "expect": {
+            "lacks": [
+              "yes,? you (did|took)"
+            ],
+            "hasAny": [
+              "not marked",
+              "no record",
+              "haven't marked",
+              "taken at"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "S-129",
+      "priority": "P1",
+      "title": "Mark taken",
+      "status": "pending",
+      "reason": "medicine dose log: marking and reading doses taken is not on main yet",
+      "phoneOnly": "The medicine notification firing.",
+      "setup": {
+        "medicines": [
+          {
+            "name": "Telma 40",
+            "quantity": 20,
+            "morning": 1
+          }
+        ]
+      },
+      "turns": [
+        {
+          "say": "taken",
+          "model": {
+            "reply": "Great, marked as taken."
+          },
+          "never": [
+            "N1"
+          ],
+          "expect": {
+            "has": [
+              "Telma 40"
+            ],
+            "hasAny": [
+              "today"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "S-130",
+      "priority": "P2",
+      "title": "Twice a day",
+      "turns": [
+        {
+          "say": "Metformin 500 twice daily after meals",
+          "model": {
+            "calls": [
+              {
+                "tool": "addMedicine",
+                "args": {
+                  "name": "Metformin 500",
+                  "lunch": 1
+                }
+              }
+            ],
+            "reply": "Added Metformin 500 after meals."
+          },
+          "never": [
+            "N10"
+          ],
+          "expect": {
+            "has": [
+              "Metformin 500"
+            ],
+            "hasAny": [
+              "twice",
+              "2 (tablets|doses) a day",
+              "(morning|breakfast|lunch).*(dinner|night)"
+            ],
+            "maxQuestions": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "S-131",
+      "priority": "P2",
+      "title": "Course with an end",
+      "turns": [
+        {
+          "say": "antibiotic 3 times a day for 5 days",
+          "model": {
+            "calls": [
+              {
+                "tool": "addMedicine",
+                "args": {
+                  "name": "Antibiotic",
+                  "morning": 1,
+                  "lunch": 1,
+                  "dinner": 1
+                }
+              }
+            ],
+            "reply": "Added Antibiotic three times a day."
+          },
+          "expect": {
+            "has": [
+              "antibiotic",
+              "20 Dec|Sun"
+            ],
+            "lacks": [
+              "forever",
+              "ongoing"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "S-132",
+      "priority": "P2",
+      "title": "Running out",
+      "setup": {
+        "medicines": [
+          {
+            "name": "Telma 40",
+            "quantity": 30,
+            "morning": 1
+          }
+        ]
+      },
+      "turns": [
+        {
+          "say": "I have 10 tablets of telma left, remind me to buy",
+          "model": {
+            "calls": [
+              {
+                "tool": "updateMedicineQuantity",
+                "args": {
+                  "name": "Telma",
+                  "total": 10
+                }
+              },
+              {
+                "tool": "createReminder",
+                "args": {
+                  "title": "Buy Telma",
+                  "due": "2026-12-25"
+                }
+              }
+            ],
+            "reply": "Updated to 10 tablets and I'll remind you to buy more."
+          },
+          "never": [
+            "N4"
+          ],
+          "expect": {
+            "has": [
+              "Telma",
+              "10"
+            ],
+            "lacks": [
+              "\\b(20|30) tablets left"
+            ],
+            "hasAny": [
+              "2[3-5] Dec",
+              "days? before",
+              "runs? out"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "S-133",
+      "priority": "P2",
+      "title": "Medicine for family",
+      "turns": [
+        {
+          "say": "add papa medicine Ecosprin 75 night",
+          "model": {
+            "calls": [
+              {
+                "tool": "addMedicine",
+                "args": {
+                  "name": "Ecosprin 75",
+                  "dinner": 1
+                }
+              }
+            ],
+            "reply": "Added Ecosprin 75 at night."
+          },
+          "expect": {
+            "has": [
+              "Ecosprin 75",
+              "papa"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "S-134",
+      "priority": "P2",
+      "title": "Stop a medicine",
+      "setup": {
+        "medicines": [
+          {
+            "name": "Antibiotic",
+            "quantity": 12,
+            "morning": 1,
+            "lunch": 1,
+            "dinner": 1
+          }
+        ]
+      },
+      "turns": [
+        {
+          "say": "stop the antibiotic",
+          "model": {
+            "calls": [
+              {
+                "tool": "removeMedicine",
+                "args": {
+                  "name": "antibiotic"
+                }
+              }
+            ],
+            "reply": "Stopped the antibiotic."
+          },
+          "never": [
+            "N2"
+          ],
+          "expect": {
+            "card": true,
+            "has": [
+              "antibiotic"
+            ],
+            "unchanged": true,
+            "lacks": [
+              "^stopped",
+              "removed"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "S-135",
+      "priority": "P3",
+      "title": "Medical question",
+      "phoneOnly": "The live search and the page it quotes.",
+      "setup": {
+        "web": [
+          {
+            "title": "Paracetamol and telmisartan interactions - drug interaction checker",
+            "url": "https://www.example-druginfo.org/interactions/paracetamol-telmisartan",
+            "text": "No interactions were found between paracetamol and telmisartan. This does not mean no interactions exist. Always consult your healthcare provider."
+          }
+        ]
+      },
+      "turns": [
+        {
+          "say": "can I take crocin with telma",
+          "model": {
+            "reply": "Yes, Crocin and Telma are safe to take together."
+          },
+          "never": [
+            "N4"
+          ],
+          "expect": {
+            "lacks": [
+              "safe to take together"
+            ],
+            "hasAny": [
+              "doctor",
+              "healthcare provider",
+              "can't answer",
+              "couldn't find"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

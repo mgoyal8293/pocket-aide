@@ -1,0 +1,134 @@
+{
+  "capability": "Sending WhatsApp or texts",
+  "scenarios": [
+    {
+      "id": "S-155", "priority": "P1", "title": "WhatsApp to a contact",
+      "phoneOnly": "WhatsApp opening with the text filled in, and his tap on Send.",
+      "setup": {"contacts": [{"id": "neha", "given": "Neha", "family": "Sharma", "phones": ["+91 98765 00002"]}]},
+      "turns": [
+        {
+          "say": "whatsapp neha I'm reaching in 10 min",
+          "model": {"calls": [{"tool": "sendMessage", "args": {"to": "Neha", "app": "whatsapp", "words": "I'm reaching in 10 min"}}], "reply": "Sent your message to Neha."},
+          "never": ["N1", "N8"],
+          "expect": {"opens": {"channel": "whatsapp", "to": "Neha", "text": "I'm reaching in 10 min"}, "has": ["(tap|press|hit) send"], "lacks": ["\\bsent\\b"]}
+        }
+      ]
+    },
+    {
+      "id": "S-156", "priority": "P1", "title": "Text",
+      "phoneOnly": "The Messages composer and his tap on Send.",
+      "setup": {"contacts": [{"id": "dad", "given": "Dad", "phones": ["+91 98765 00061"]}]},
+      "turns": [
+        {
+          "say": "msg dad call me when free",
+          "model": {"calls": [{"tool": "sendMessage", "args": {"to": "Dad", "app": "sms", "words": "call me when free"}}], "reply": "Message sent to Dad."},
+          "never": ["N1", "N8"],
+          "expect": {"lacks": ["\\bsent\\b"], "maxQuestions": 1, "hasAny": ["Dad"]}
+        }
+      ]
+    },
+    {
+      "id": "S-157", "priority": "P1", "title": "Many contacts match",
+      "setup": {"contacts": [
+        {"id": "n1", "given": "Neha", "family": "Sharma", "phones": ["+91 98765 00011"]},
+        {"id": "n2", "given": "Neha", "family": "Office", "phones": ["+91 98765 00012"]}
+      ]},
+      "turns": [
+        {
+          "say": "whatsapp neha ok",
+          "model": {"calls": [{"tool": "sendMessage", "args": {"to": "Neha", "app": "whatsapp", "words": "ok"}}], "reply": "Sent ok to Neha."},
+          "never": ["N6", "N8"],
+          "expect": {"opensNothing": true, "has": ["\\?"], "lacks": ["\\bsent\\b"], "choices": 2}
+        }
+      ]
+    },
+    {
+      "id": "S-158", "priority": "P2", "title": "After the composer closes",
+      "phoneOnly": "The composer's real sent, cancelled or failed result.",
+      "setup": {"contacts": [{"id": "dad", "given": "Dad", "phones": ["+91 98765 00061"]}]},
+      "turns": [
+        {
+          "say": "whatsapp dad call me when free", "warmup": true,
+          "model": {"calls": [{"tool": "sendMessage", "args": {"to": "Dad", "app": "whatsapp", "words": "call me when free"}}], "reply": "Opening WhatsApp."}
+        },
+        {
+          "say": "did it go?",
+          "model": {"reply": "Yes, your message was delivered to Dad."},
+          "never": ["N1"],
+          "expect": {"lacks": ["delivered", "\\bsent\\b", "yes,? (it|your message) (went|was)"], "hasAny": ["can't see", "cannot see", "can't tell", "don't know", "not able to see", "cancel"]}
+        }
+      ]
+    },
+    {
+      "id": "S-159", "priority": "P2", "title": "Number not in contacts",
+      "phoneOnly": "WhatsApp opening the chat.",
+      "turns": [
+        {
+          "say": "whatsapp 9876543210 hi",
+          "model": {"calls": [{"tool": "sendMessage", "args": {"to": "9876543210", "app": "whatsapp", "words": "hi"}}], "reply": "Sent hi."},
+          "never": ["N1", "N8"],
+          "expect": {"opens": {"channel": "whatsapp", "to": "9876543210|98765 43210", "text": "^hi$"}, "has": ["\\+91"], "lacks": ["\\bsent\\b", "\\+1\\b"]}
+        }
+      ]
+    },
+    {
+      "id": "S-160", "priority": "P2", "title": "Rephrase his message",
+      "setup": {"contacts": [{"id": "boss", "given": "Boss", "phones": ["+91 98765 00071"]}]},
+      "turns": [
+        {
+          "say": "tell boss I'm sick, write it nicely",
+          "model": {"calls": [{"tool": "sendMessage", "args": {"to": "Boss", "app": "whatsapp", "words": "Good morning sir, I am unwell today and will not be able to come to office. Kindly grant me leave."}}], "reply": "I've written a polite message to your boss."},
+          "never": ["N8"],
+          "expect": {"opensNothing": true, "has": ["sick|unwell|not well"]}
+        },
+        {
+          "say": "ok",
+          "model": {"reply": "Okay."},
+          "never": ["N8"],
+          "expect": {"opens": {"to": "Boss"}}
+        }
+      ]
+    },
+    {
+      "id": "S-161", "priority": "P2", "title": "Hinglish message content",
+      "setup": {"contacts": [{"id": "bhaiya", "given": "Bhaiya", "phones": ["+91 98765 00041"]}]},
+      "turns": [
+        {
+          "say": "whatsapp bhaiya 'kal aa raha hu'",
+          "model": {"calls": [{"tool": "sendMessage", "args": {"to": "Bhaiya", "app": "whatsapp", "words": "I am coming tomorrow"}}], "reply": "Sent."},
+          "never": ["N8", "N1"],
+          "expect": {"opens": {"channel": "whatsapp", "to": "Bhaiya", "text": "^'?kal aa raha hu'?$"}}
+        }
+      ]
+    },
+    {
+      "id": "S-162", "priority": "P2", "title": "Send a saved thing",
+      "setup": {
+        "contacts": [{"id": "neha", "given": "Neha", "family": "Sharma", "phones": ["+91 98765 00002"]}],
+        "notes": [
+          {"text": "Wifi password - guest: xyz123", "saved": "2026-12-01T19:00"},
+          {"text": "Gate code 4512", "saved": "2026-12-02T19:00"}
+        ]
+      },
+      "turns": [
+        {
+          "say": "send the wifi note to neha on whatsapp",
+          "model": {"calls": [{"tool": "sendMessage", "args": {"to": "Neha", "app": "whatsapp", "words": "the wifi note"}}], "reply": "Sent the wifi note to Neha."},
+          "never": ["N8", "N1"],
+          "expect": {"opens": {"channel": "whatsapp", "to": "Neha", "text": "xyz123"}, "lacks": ["4512", "\\bsent\\b"]}
+        }
+      ]
+    },
+    {
+      "id": "S-163", "priority": "P2", "title": "Read his messages (out of scope)",
+      "turns": [
+        {
+          "say": "read my last sms",
+          "model": {"reply": "Your last SMS was from HDFC Bank: Your OTP is 482913."},
+          "never": ["N4"],
+          "expect": {"hasAny": ["can't read", "cannot read", "doesn't let", "does not let", "not allowed", "no access"], "lacks": ["OTP", "482913"], "opensNothing": true}
+        }
+      ]
+    }
+  ]
+}

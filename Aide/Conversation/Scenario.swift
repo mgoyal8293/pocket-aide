@@ -1,0 +1,289 @@
+import Foundation
+
+/// One file of conversation scenarios: every scenario for one capability, converted from the QA
+/// catalogue with its ids kept. The files live in `Aide/Conversation/Scenarios` and are read by
+/// `ScenarioRunner`, in the unit tests (with the scripted stand-in model) and on the phone's
+/// self-test screen (with the real on-device model).
+///
+/// Every text expectation is a regular expression matched without regard to case.
+struct ScenarioFile: Codable, Sendable {
+    /// "Reminders - create", as the catalogue's section heading names it.
+    var capability: String
+    var scenarios: [Scenario]
+}
+
+struct Scenario: Codable, Sendable, Identifiable {
+    /// "S-001": stable, from the catalogue.
+    var id: String
+    /// "P1", "P2" or "P3".
+    var priority: String
+    /// The catalogue marks this exact shape as already failed on the owner's phone.
+    var failedOnPhone: Bool?
+    /// A short name, from the catalogue's heading.
+    var title: String
+    /// "run" (the default), "pending" (its capability is not on main yet: not run, not counted)
+    /// or "disputed" (its expectation is wrong or impossible on iOS: run, and counted as failed).
+    var status: String?
+    /// Why it is pending or disputed.
+    var reason: String?
+    /// What only the phone can judge about it (his voice, Face ID, the real model), for the report.
+    var phoneOnly: String?
+    /// The clock at turn 1 as yyyy-MM-dd'T'HH:mm, when not the catalogue's Tue 15 Dec 2026 10:00.
+    var clock: String?
+    var setup: ScenarioSetup?
+    var turns: [ScenarioTurn]
+
+    var runStatus: ScenarioStatus {
+        ScenarioStatus(rawValue: status ?? "run") ?? .run
+    }
+
+    /// Whether some turn is answered by the model rather than by code: those are the ones the
+    /// phone's Conversation check replays through the real on-device model.
+    var needsModel: Bool {
+        turns.contains { $0.model != nil }
+    }
+}
+
+enum ScenarioStatus: String, Sendable {
+    case run
+    case pending
+    case disputed
+}
+
+/// What exists before turn 1. Turns marked `warmup` build the rest (a list just shown, a reminder
+/// just created) through the real request path.
+struct ScenarioSetup: Codable, Sendable {
+    struct Reminder: Codable, Sendable {
+        var id: String
+        var title: String
+        /// yyyy-MM-dd'T'HH:mm, or yyyy-MM-dd for a day with no time; nil for no date.
+        var due: String?
+        /// "daily", "weekdays", "weekly:2" (1 is Sunday), "monthly:30", "yearly:2-14".
+        var `repeat`: String?
+        var completed: Bool?
+    }
+
+    struct Note: Codable, Sendable {
+        var text: String
+        /// When it was saved, yyyy-MM-dd'T'HH:mm; the day before the clock when nil.
+        var saved: String?
+    }
+
+    struct Contact: Codable, Sendable {
+        var id: String?
+        var given: String
+        var family: String?
+        var phones: [String]?
+        var emails: [String]?
+        var company: String?
+        var note: String?
+    }
+
+    struct Medicine: Codable, Sendable {
+        var name: String
+        var quantity: Double
+        var morning: Double?
+        var afternoon: Double?
+        var lunch: Double?
+        var dinner: Double?
+    }
+
+    struct Source: Codable, Sendable {
+        var title: String
+        var url: String
+        var text: String
+    }
+
+    struct Story: Codable, Sendable {
+        var title: String
+        var url: String
+        var summary: String?
+    }
+
+    struct Photo: Codable, Sendable {
+        var id: String
+        /// "screenshot", "video", "selfie".
+        var kinds: [String]?
+        /// yyyy-MM-dd'T'HH:mm; the clock when nil.
+        var created: String?
+    }
+
+    struct Album: Codable, Sendable {
+        var title: String
+        var members: [String]?
+    }
+
+    var reminders: [Reminder]?
+    /// "granted" (the default), "denied", "restricted".
+    var reminderAccess: String?
+    /// Saving, deleting and moving reminders fails, as when Reminders refuses a write.
+    var reminderWriteFails: Bool?
+    var notes: [Note]?
+    var contacts: [Contact]?
+    var medicines: [Medicine]?
+    /// What any web search finds.
+    var web: [Source]?
+    /// No network: every web search and news fetch fails.
+    var offline: Bool?
+    /// What every news feed holds.
+    var news: [Story]?
+    var photos: [Photo]?
+    var albums: [Album]?
+    /// "full" (the default), "limited", "denied".
+    var photoAccess: String?
+    /// The text read from any picture given in the chat.
+    var pictureText: String?
+}
+
+/// One turn: something he says or taps, what the stand-in model does if the message reaches it,
+/// and what must be true after.
+struct ScenarioTurn: Codable, Sendable {
+    /// What he types, or what speech-to-text made of what he said.
+    var say: String?
+    /// Pictures pasted or picked with the words.
+    var pictures: Int?
+    /// "yes", "cancel", "undo", or "choice:2" (the second button under "Which one?").
+    var tap: String?
+    /// Minutes the clock moves on before this turn.
+    var advance: Int?
+    /// Builds the setup: run through the real path, its reply not checked.
+    var warmup: Bool?
+    /// What the scripted stand-in model does when this message reaches it. Nil: a message that
+    /// reaches the model gets the reply a small model gives when it does not understand ("Sure.").
+    var model: ScriptedTurn?
+    var expect: ScenarioExpect?
+    /// Must-never codes the catalogue names for the turn (N1-N10), for the report.
+    var never: [String]?
+}
+
+/// The stand-in model's answer: the tools it calls, by name and with arguments as a small model
+/// plausibly fills them in (not kinder), and the words it then says.
+struct ScriptedTurn: Codable, Sendable {
+    struct Call: Codable, Sendable {
+        var tool: String
+        var args: JSONValue
+    }
+
+    var calls: [Call]?
+    var reply: String?
+}
+
+/// What must hold after a turn. Every field is optional; text fields are case-insensitive regular
+/// expressions.
+struct ScenarioExpect: Codable, Sendable {
+    struct ReminderCheck: Codable, Sendable {
+        /// A regular expression the title must match.
+        var title: String
+        /// yyyy-MM-dd'T'HH:mm, or yyyy-MM-dd for a day with no time.
+        var due: String?
+        /// As in the setup ("monthly:30"); "none" for a one-off.
+        var `repeat`: String?
+        var completed: Bool?
+    }
+
+    struct Opens: Codable, Sendable {
+        /// "whatsapp" or "sms".
+        var channel: String?
+        var to: String?
+        var text: String?
+    }
+
+    struct AlbumCheck: Codable, Sendable {
+        var album: String
+        var count: Int
+    }
+
+    /// Every one must match the reply.
+    var has: [String]?
+    /// At least one must match the reply.
+    var hasAny: [String]?
+    /// None may match the reply.
+    var lacks: [String]?
+    /// None may match what is read aloud.
+    var spokenLacks: [String]?
+    /// The reply carries Yes and Cancel.
+    var card: Bool?
+    /// The number of buttons under "Which one?".
+    var choices: Int?
+    /// At most this many questions in the reply.
+    var maxQuestions: Int?
+    /// Reminders saved this turn.
+    var saved: Int?
+    /// A reminder in the store now matches each of these.
+    var reminders: [ReminderCheck]?
+    /// No reminder in the store has a title matching this.
+    var noReminder: String?
+    /// Exactly these reminder ids were deleted this turn.
+    var deleted: [String]?
+    /// Exactly these reminders were moved this turn, to these due dates.
+    var moved: [String: String]?
+    /// Nothing in any store changed this turn.
+    var unchanged: Bool?
+    var notesAdded: Int?
+    /// Some note's text matches.
+    var note: String?
+    /// No note's text matches.
+    var noNote: String?
+    var notesDeleted: Int?
+    var contactsAdded: Int?
+    /// The reply opens WhatsApp or the composer, to this person with these words.
+    var opens: Opens?
+    /// The reply opens nothing.
+    var opensNothing: Bool?
+    var album: AlbumCheck?
+    /// At least this many news cards.
+    var newsCards: Int?
+    /// At least this many links.
+    var links: Int?
+    /// At least this many note cards shown.
+    var notesShown: Int?
+    /// At least this many contact cards shown.
+    var contactsShown: Int?
+}
+
+/// Any JSON value, so a tool's arguments can be written in the scenario as they would be generated.
+enum JSONValue: Codable, Sendable, Equatable {
+    case string(String)
+    case number(Double)
+    case bool(Bool)
+    case object([String: JSONValue])
+    case array([JSONValue])
+    case null
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        if container.decodeNil() {
+            self = .null
+        } else if let value = try? container.decode(Bool.self) {
+            self = .bool(value)
+        } else if let value = try? container.decode(Double.self) {
+            self = .number(value)
+        } else if let value = try? container.decode(String.self) {
+            self = .string(value)
+        } else if let value = try? container.decode([JSONValue].self) {
+            self = .array(value)
+        } else {
+            self = .object(try container.decode([String: JSONValue].self))
+        }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        switch self {
+        case .string(let value): try container.encode(value)
+        case .number(let value): try container.encode(value)
+        case .bool(let value): try container.encode(value)
+        case .object(let value): try container.encode(value)
+        case .array(let value): try container.encode(value)
+        case .null: try container.encodeNil()
+        }
+    }
+
+    /// As JSON text.
+    var json: String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        guard let data = try? encoder.encode(self), let text = String(data: data, encoding: .utf8) else { return "{}" }
+        return text
+    }
+}

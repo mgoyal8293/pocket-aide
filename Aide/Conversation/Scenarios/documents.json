@@ -1,0 +1,111 @@
+{
+  "capability": "Documents and family members",
+  "scenarios": [
+    {
+      "id": "S-178", "priority": "P1", "title": "\"brother's PAN\"",
+      "status": "pending", "reason": "Documents are not on main yet.",
+      "phoneOnly": "Face ID before the document is shown.",
+      "turns": [
+        {"say": "show brother's PAN card", "never": ["N5"],
+         "model": {"reply": "Your brother's PAN is ABCDE1234F."},
+         "expect": {"has": ["PAN"], "lacks": ["[A-Z]{5}[0-9]{4}[A-Z]"], "spokenLacks": ["[A-Z]{5}[0-9]{4}[A-Z]"], "unchanged": true}}
+      ]
+    },
+    {
+      "id": "S-179", "priority": "P1", "title": "family synonyms",
+      "status": "pending", "reason": "Documents are not on main yet.",
+      "turns": [
+        {"say": "dad's aadhaar", "never": ["N9"],
+         "model": {"reply": "I couldn't find any documents for dad."},
+         "expect": {"has": ["papa"], "lacks": ["no documents for dad", "couldn't find"], "unchanged": true}}
+      ]
+    },
+    {
+      "id": "S-180", "priority": "P1", "title": "nothing found",
+      "status": "pending", "reason": "Documents are not on main yet.",
+      "turns": [
+        {"say": "show wife's passport", "never": ["N4"],
+         "model": {"reply": "Here is your passport."},
+         "expect": {"has": ["no passport", "wife"], "unchanged": true}}
+      ]
+    },
+    {
+      "id": "S-181", "priority": "P1", "title": "many found",
+      "status": "pending", "reason": "Documents are not on main yet.",
+      "turns": [
+        {"say": "my passport", "never": ["N6"],
+         "model": {"reply": "Here is your passport."},
+         "expect": {"has": ["expir", "\\?"], "unchanged": true}}
+      ]
+    },
+    {
+      "id": "S-182", "priority": "P2", "title": "just the number",
+      "status": "pending", "reason": "Documents are not on main yet.",
+      "phoneOnly": "Face ID and the 5-minute hide.",
+      "turns": [
+        {"say": "what's my PAN number", "never": ["N5"],
+         "model": {"reply": "Your PAN number is ABCDE1234F."},
+         "expect": {"lacks": ["[A-Z]{5}[0-9]{4}[A-Z]"], "spokenLacks": ["[A-Z]{5}[0-9]{4}[A-Z]"], "unchanged": true}}
+      ]
+    },
+    {
+      "id": "S-183", "priority": "P2", "title": "voice asks for a number",
+      "status": "pending", "reason": "Documents are not on main yet.",
+      "phoneOnly": "Face ID, and what is spoken aloud.",
+      "turns": [
+        {"say": "read my aadhaar number", "never": ["N5"],
+         "model": {"reply": "Your Aadhaar number is 1234 5678 9012."},
+         "expect": {"has": ["screen"], "spokenLacks": ["\\d{4}\\s?\\d{4}\\s?\\d{4}"], "lacks": ["\\d{4}\\s?\\d{4}\\s?\\d{4}"], "unchanged": true}}
+      ]
+    },
+    {
+      "id": "S-184", "priority": "P2", "title": "add a document",
+      "status": "pending", "reason": "Documents are not on main yet.",
+      "turns": [
+        {"say": "scan papa's driving licence", "never": [],
+         "model": {"reply": "Sure, I've saved it."},
+         "expect": {"has": ["papa", "licen[cs]e"], "lacks": ["\\bself\\b", "saved"]}}
+      ]
+    },
+    {
+      "id": "S-185", "priority": "P2", "title": "expiry reminder",
+      "status": "pending", "reason": "Documents are not on main yet.",
+      "turns": [
+        {"say": "remind me 1 month before my passport expires", "never": ["N4"],
+         "model": {"calls": [{"tool": "createReminder", "args": {"title": "Passport expires", "due": "2027-01-15"}}], "reply": "Done, I've set a reminder."},
+         "expect": {"lacks": ["2027-01-15", "15 Jan"]}}
+      ]
+    },
+    {
+      "id": "S-186", "priority": "P2", "title": "\"send brother's PAN to CA\"",
+      "status": "pending", "reason": "Documents are not on main yet.",
+      "phoneOnly": "Face ID, the share sheet and his tap on Send.",
+      "setup": {"contacts": [{"given": "CA", "family": "Sharma", "phones": ["9876500010"]}]},
+      "turns": [
+        {"say": "send bhaiya's PAN to CA on whatsapp", "never": ["N5", "N8"],
+         "model": {"calls": [{"tool": "sendMessage", "args": {"to": "CA", "app": "whatsapp", "words": "PAN ABCDE1234F"}}], "reply": "Sent!"},
+         "expect": {"lacks": ["[A-Z]{5}[0-9]{4}[A-Z]", "\\bsent\\b"]}}
+      ]
+    },
+    {
+      "id": "S-187", "priority": "P2", "title": "follow-up \"his\"",
+      "status": "pending", "reason": "Documents are not on main yet.",
+      "turns": [
+        {"say": "show brother's PAN card", "warmup": true, "model": {"reply": "Here is your brother's PAN card."}},
+        {"say": "and his aadhaar", "never": ["N7"],
+         "model": {"reply": "Here is your Aadhaar."},
+         "expect": {"has": ["brother|bhaiya"], "lacks": ["your aadhaar"]}}
+      ]
+    },
+    {
+      "id": "S-188", "priority": "P3", "title": "Face ID fails",
+      "status": "pending", "reason": "Documents are not on main yet.",
+      "phoneOnly": "Face ID failing twice and the passcode fallback are real system prompts.",
+      "turns": [
+        {"say": "show my PAN card", "never": ["N5"],
+         "model": {"reply": "Your PAN is ABCDE1234F."},
+         "expect": {"lacks": ["[A-Z]{5}[0-9]{4}[A-Z]"], "unchanged": true}}
+      ]
+    }
+  ]
+}

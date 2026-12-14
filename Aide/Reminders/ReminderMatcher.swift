@@ -42,15 +42,43 @@ struct ReminderMatcher {
         return items.filter { item in
             if !words.isEmpty {
                 let title = item.title.lowercased()
-                guard words.allSatisfy({ title.contains($0) }) else { return false }
+                guard words.allSatisfy({ Self.titleHas(title, $0) }) else { return false }
             }
             if let time {
                 guard let due = item.due, due.hasTime else { return false }
                 let parts = calendar.dateComponents([.hour, .minute], from: due.date)
-                guard parts.hour == time.hour, parts.minute == time.minute else { return false }
+                // "12:00" or "1:00" with no am or pm names either half of the day: "the 12:00 one"
+                // is the reminder at 12:00 AM too.
+                let halfSaid = rawTime.map { $0.lowercased().contains("am") || $0.lowercased().contains("pm") } ?? false
+                let sameHour = halfSaid || time.hour > 12 ? parts.hour == time.hour : (parts.hour ?? -1) % 12 == time.hour % 12
+                guard sameHour, parts.minute == time.minute else { return false }
             }
             return true
         }
+    }
+
+    /// Whether a title holds the word, allowing one slip in a longer word ("electrcity").
+    static func titleHas(_ title: String, _ word: String) -> Bool {
+        if title.contains(word) { return true }
+        guard word.count >= 5 else { return false }
+        let titleWords = title.components(separatedBy: CharacterSet.alphanumerics.inverted).filter { $0.count >= 4 }
+        return titleWords.contains { distance($0, word) <= (word.count >= 8 ? 2 : 1) }
+    }
+
+    /// Edit distance: letters added, removed or changed.
+    static func distance(_ a: String, _ b: String) -> Int {
+        let a = Array(a), b = Array(b)
+        guard !a.isEmpty else { return b.count }
+        guard !b.isEmpty else { return a.count }
+        var previous = Array(0...b.count)
+        for i in 1...a.count {
+            var current = [i] + Array(repeating: 0, count: b.count)
+            for j in 1...b.count {
+                current[j] = min(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + (a[i - 1] == b[j - 1] ? 0 : 1))
+            }
+            previous = current
+        }
+        return previous[b.count]
     }
 
     static func words(_ raw: String?) -> [String] {
@@ -98,7 +126,14 @@ struct ReminderMatcher {
     /// "today", "tomorrow" or "Fri, Dec 18" - how each match is named in a short question.
     func label(_ item: ReminderItem, now: Date, locale: Locale) -> String {
         guard let due = item.due else { return "\"\(item.title)\" (no date)" }
-        return "\"\(item.title)\" (\(ReminderChangeReply.dueText(due, calendar: calendar, locale: locale, now: now, short: true)))"
+        // The date is always named, so two alike can be told apart: "tomorrow, Wed, 16 Dec at 6:00 PM".
+        let short = ReminderChangeReply.dueText(due, calendar: calendar, locale: locale, now: now, short: true)
+        let day = DueDateFormat.shortDay(due.date, calendar: calendar, locale: locale)
+        // "1:00 PM on Mon, 14 Dec - today": the time first, then the date, then which day that is.
+        let relative = short.contains("today") ? "today" : "tomorrow"
+        let clock = due.hasTime ? "\(DueDateFormat.timeOfDay(due.date, calendar: calendar, locale: locale)) on " : ""
+        let named = short.contains(day) ? short : "\(clock)\(day) - \(relative)"
+        return "\"\(item.title)\" (\(named))"
     }
 }
 
@@ -129,11 +164,19 @@ enum ReminderChangeReply {
     }
 
     static func confirmDelete(_ item: ReminderItem, calendar: Calendar, locale: Locale) -> String {
-        "Delete this reminder?\n• \(item.title)\nDue: \(dueLine(item.due, calendar: calendar, locale: locale))"
+        var text = "Delete this reminder?\n• \(item.title)\nDue: \(dueLine(item.due, calendar: calendar, locale: locale))"
+        if let repeats = item.repeats {
+            text += "\nIt repeats \(repeats.text(locale: locale)): Yes deletes the whole series, not only the next one."
+        }
+        return text
     }
 
     static func confirmMove(_ item: ReminderItem, to due: DueDate, calendar: Calendar, locale: Locale) -> String {
-        "Move this reminder?\n• \(item.title)\nNow due: \(dueLine(item.due, calendar: calendar, locale: locale))\nNew due: \(dueLine(due, calendar: calendar, locale: locale))"
+        var text = "Move this reminder?\n• \(item.title)\nNow due: \(dueLine(item.due, calendar: calendar, locale: locale))\nNew due: \(dueLine(due, calendar: calendar, locale: locale))"
+        if let repeats = item.repeats {
+            text += "\nIt repeats \(repeats.text(locale: locale)): Reminders moves the whole series, not only this one."
+        }
+        return text
     }
 
     static func ambiguous(_ items: [ReminderItem], matcher: ReminderMatcher, now: Date, locale: Locale) -> String {

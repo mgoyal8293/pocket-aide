@@ -60,7 +60,7 @@ enum FastPath {
     private static let notePrefixes = [
         "note to self:", "note to self -", "note to self",
         "notes:", "note:", "note -", "note down", "note that", "note",
-        "please remember that", "remember that",
+        "please remember that", "remember that", "please remember", "remember",
     ]
 
     /// What follows "note:", "note", "note down", "note that" or "remember that" at the start of
@@ -75,6 +75,10 @@ enum FastPath {
             let rest = text.dropFirst(prefix.count)
             if !prefix.hasSuffix(":") && !prefix.hasSuffix("-"), let next = rest.first, !next.isWhitespace && next != ":" {
                 continue // "notebook", "noted", "notes"
+            }
+            // "remember to call mom" is a reminder; "remember my car number is ..." is a note.
+            if prefix.hasSuffix("remember"), rest.lowercased().trimmingCharacters(in: .whitespaces).hasPrefix("to ") {
+                continue
             }
             let body = rest.drop { $0.isWhitespace || $0 == ":" || $0 == "-" }
             let trimmed = String(body).trimmingCharacters(in: .whitespacesAndNewlines)

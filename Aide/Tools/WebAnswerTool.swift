@@ -63,7 +63,15 @@ struct WebAnswerTool {
         } catch {
             return WebAnswer(text: WaitError.isStop(error) ? WebAnswer.tookTooLong : WebAnswer.unreachable, links: [])
         }
-        guard let pick = WebAnswerPicker.pick(question: question, from: sources) else {
+        var found = WebAnswerPicker.pick(question: question, from: sources)
+        // The headlines had nothing on it: the web search is asked too.
+        if found == nil, WebQuery.isAboutRecentEvents(question) {
+            let search = self.search
+            if let more = try? await Wait.run(within: limits.other, { try await search.search(query) }) {
+                found = WebAnswerPicker.pick(question: question, from: more)
+            }
+        }
+        guard let pick = found else {
             return WebAnswer(text: WebAnswer.notFound, links: [])
         }
         var text = pick.passage

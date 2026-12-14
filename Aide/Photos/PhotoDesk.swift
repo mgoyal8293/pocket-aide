@@ -322,7 +322,7 @@ struct PhotoDesk {
         }
         var notes: [String] = []
         if target == nil {
-            notes.append("\(title) is a new album; Yes makes it.")
+            notes.append("There is no album called \(title) yet; Yes creates it.")
         }
         if !isMove && newly.count < pick.ids.count {
             notes.append("\(pick.ids.count - newly.count) of them \(pick.ids.count - newly.count == 1 ? "is" : "are") already there.")
@@ -391,7 +391,7 @@ struct PhotoDesk {
         let question = "Save \(these) to \(targetTitle)?"
         var notes: [String] = []
         if target == nil {
-            notes.append("\(title) is a new album; Yes makes it.")
+            notes.append("There is no album called \(title) yet; Yes creates it.")
         }
         if !newImages.isEmpty {
             let count = newImages.count

@@ -49,6 +49,12 @@ struct ReminderFinder {
             }
         }
 
+        // "the other one": the one left of the last list, when exactly one is.
+        if words == ["other"] {
+            let left = state.lastListed.filter { !$0.isCompleted && $0.id != state.focus?.id }
+            if left.count == 1 { return .found(left[0]) }
+        }
+
         // "delete it", "move it to 5pm": the reminder last created, picked out or moved.
         if words.isEmpty && !hasTime, let focus = state.focus {
             return .found(focus)
@@ -184,6 +190,37 @@ struct ReminderChanges {
         }
         let reminderID = change.reminder.id
 
+        if case .create(let draft) = change.kind {
+            do {
+                let saved = try await store.save(draft)
+                state.setFocus(saved)
+                state.noteCreated(saved)
+                state.noteSpoken(CreateReminderTool.spoken(saved, now: now(), calendar: calendar, locale: locale))
+                return ReminderDesk.createdLine(saved, notes: [], calendar: calendar, locale: locale)
+            } catch {
+                return "Reminders could not save \"\(draft.title)\" (\(error.localizedDescription)). Nothing was set."
+            }
+        }
+
+        if case .deleteMany(let items) = change.kind {
+            var deleted: [String] = []
+            var failed: [String] = []
+            for item in items {
+                do {
+                    try await store.delete(id: item.id)
+                    state.replaceListed(id: item.id, with: nil)
+                    deleted.append(item.title)
+                } catch {
+                    failed.append(item.title)
+                }
+            }
+            var text = "Deleted \(deleted.count) reminder\(deleted.count == 1 ? "" : "s")."
+            if !failed.isEmpty {
+                text += " Reminders could not delete: \(failed.joined(separator: ", "))."
+            }
+            return text
+        }
+
         do {
             guard let current = try await store.reminder(id: reminderID) else {
                 state.replaceListed(id: reminderID, with: nil)
@@ -199,11 +236,39 @@ struct ReminderChanges {
                 state.noteSpoken("\(SpokenReminder.line(current, now: now(), calendar: calendar, locale: locale)). Deleted.")
                 return "Deleted \"\(current.title)\" (it was due \(ReminderChangeReply.dueLine(current.due, calendar: calendar, locale: locale)))."
 
+            case .create, .deleteMany:
+                return Self.notWaiting
+
+            case .setRepeat(let repeats):
+                try await store.setRepeat(id: reminderID, to: repeats)
+                guard let saved = try await store.reminder(id: reminderID) else {
+                    return "I asked Reminders to change how \"\(current.title)\" repeats but could not read it back to check. Please look in the Reminders app."
+                }
+                state.replaceListed(id: reminderID, with: saved)
+                return "\"\(saved.title)\" now repeats \(repeats.text(locale: locale))."
+
+            case .rename(let title):
+                try await store.rename(id: reminderID, to: title)
+                guard let saved = try await store.reminder(id: reminderID), saved.title == title else {
+                    return "I asked Reminders to rename \"\(current.title)\" but could not read it back to check. Please look in the Reminders app."
+                }
+                state.replaceListed(id: reminderID, with: saved)
+                return "Renamed \"\(current.title)\" to \"\(saved.title)\"."
+
+            case .complete:
+                try await store.complete(id: reminderID)
+                guard let saved = try await store.reminder(id: reminderID), saved.isCompleted else {
+                    return "I asked Reminders to mark \"\(current.title)\" done but could not read it back to check. Please look in the Reminders app."
+                }
+                state.replaceListed(id: reminderID, with: saved)
+                return "Marked \"\(saved.title)\" done. It stays in Reminders as completed."
+
             case .move(let due):
                 if ReminderWindow.isOverdue(due, now: now(), calendar: calendar) {
                     return "\(DueDateFormat.spelledOut(due, calendar: calendar, locale: locale)) has passed since you asked, so nothing was moved. When should it move to?"
                 }
                 try await store.reschedule(id: reminderID, to: due)
+                state.noteMoved(from: current)
                 guard let saved = try await store.reminder(id: reminderID) else {
                     return "I asked Reminders to move \"\(current.title)\" but could not read it back to check. Please look in the Reminders app."
                 }
@@ -214,12 +279,22 @@ struct ReminderChanges {
                 return "Moved \"\(saved.title)\". It is now due \(ReminderChangeReply.dueLine(saved.due, calendar: calendar, locale: locale))."
             }
         } catch {
-            return "Reminders could not make that change (\(error.localizedDescription)). Nothing else was changed."
+            let was = ReminderChangeReply.dueLine(change.reminder.due, calendar: calendar, locale: locale)
+            return "I couldn't make that change - Reminders said: \(error.localizedDescription). \"\(change.reminder.title)\" is unchanged, still due \(was)."
         }
     }
 
     func cancel(_ id: UUID) -> String {
-        _ = state.takePending(id)
-        return "Cancelled. Nothing was changed."
+        guard let change = state.takePending(id) else {
+            return "Okay, nothing was changed."
+        }
+        switch change.kind {
+        case .create(let draft):
+            return "Okay, I didn't add another \"\(draft.title)\"."
+        case .deleteMany(let items):
+            return "Okay, nothing was deleted - all \(items.count) reminders are kept."
+        default:
+            return "Cancelled. Nothing was changed - \"\(change.reminder.title)\" is kept as it was."
+        }
     }
 }

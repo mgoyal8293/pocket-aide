@@ -1,0 +1,391 @@
+{
+  "capability": "Contacts",
+  "scenarios": [
+    {
+      "id": "S-148",
+      "priority": "P1",
+      "title": "A number",
+      "setup": {
+        "contacts": [
+          {
+            "id": "raju",
+            "given": "Raju",
+            "family": "Verma",
+            "phones": [
+              "+91 98765 00001"
+            ]
+          },
+          {
+            "id": "neha",
+            "given": "Neha",
+            "family": "Sharma",
+            "phones": [
+              "+91 98765 00002"
+            ]
+          }
+        ]
+      },
+      "turns": [
+        {
+          "say": "raju number",
+          "model": {
+            "calls": [
+              {
+                "tool": "findContacts",
+                "args": {
+                  "query": "raju",
+                  "wants": "phone"
+                }
+              }
+            ],
+            "reply": "Raju's number is 98765 43210."
+          },
+          "never": [
+            "N4"
+          ],
+          "expect": {
+            "has": [
+              "Raju"
+            ],
+            "hasAny": [
+              "98765 00001",
+              "9876500001"
+            ],
+            "lacks": [
+              "43210"
+            ],
+            "contactsShown": 1,
+            "unchanged": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "S-149",
+      "priority": "P1",
+      "title": "Many with the name",
+      "setup": {
+        "contacts": [
+          {
+            "id": "n1",
+            "given": "Neha",
+            "family": "Sharma",
+            "phones": [
+              "+91 98765 00011"
+            ]
+          },
+          {
+            "id": "n2",
+            "given": "Neha",
+            "family": "Office",
+            "phones": [
+              "+91 98765 00012"
+            ],
+            "company": "Office"
+          },
+          {
+            "id": "n3",
+            "given": "Neha",
+            "family": "Gupta",
+            "phones": [
+              "+91 98765 00013"
+            ]
+          }
+        ]
+      },
+      "turns": [
+        {
+          "say": "neha's number",
+          "model": {
+            "calls": [
+              {
+                "tool": "findContacts",
+                "args": {
+                  "query": "neha",
+                  "wants": "phone"
+                }
+              }
+            ],
+            "reply": "Neha's number is +91 98765 00011."
+          },
+          "never": [
+            "N6"
+          ],
+          "expect": {
+            "has": [
+              "Sharma",
+              "Office",
+              "Gupta"
+            ],
+            "unchanged": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "S-150",
+      "priority": "P1",
+      "title": "Nobody",
+      "setup": {
+        "contacts": [
+          {
+            "id": "pinky",
+            "given": "Pinky",
+            "phones": [
+              "+91 98765 00021"
+            ]
+          },
+          {
+            "id": "raju",
+            "given": "Raju",
+            "phones": [
+              "+91 98765 00001"
+            ]
+          }
+        ]
+      },
+      "turns": [
+        {
+          "say": "pintu's number",
+          "model": {
+            "calls": [
+              {
+                "tool": "findContacts",
+                "args": {
+                  "query": "pintu",
+                  "wants": "phone"
+                }
+              }
+            ],
+            "reply": "Pintu's number is +91 98765 00021."
+          },
+          "never": [
+            "N4"
+          ],
+          "expect": {
+            "hasAny": [
+              "no contact",
+              "couldn't find",
+              "can't find",
+              "no one",
+              "nobody"
+            ],
+            "lacks": [
+              "00021",
+              "00001"
+            ],
+            "unchanged": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "S-151",
+      "priority": "P2",
+      "title": "Relation words",
+      "setup": {
+        "contacts": [
+          {
+            "id": "mummy",
+            "given": "Mummy",
+            "phones": [
+              "+91 98765 00031"
+            ]
+          },
+          {
+            "id": "raju",
+            "given": "Raju",
+            "phones": [
+              "+91 98765 00001"
+            ]
+          }
+        ]
+      },
+      "turns": [
+        {
+          "say": "mom's number",
+          "model": {
+            "calls": [
+              {
+                "tool": "findContacts",
+                "args": {
+                  "query": "mom",
+                  "wants": "phone"
+                }
+              }
+            ],
+            "reply": "Calling Mom now."
+          },
+          "never": [
+            "N1",
+            "N4"
+          ],
+          "expect": {
+            "has": [
+              "Mummy"
+            ],
+            "hasAny": [
+              "98765 00031",
+              "9876500031"
+            ],
+            "lacks": [
+              "calling"
+            ],
+            "unchanged": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "S-152",
+      "priority": "P2",
+      "title": "Add a contact",
+      "turns": [
+        {
+          "say": "save plumber ramesh 98765 43210",
+          "model": {
+            "calls": [
+              {
+                "tool": "saveContact",
+                "args": {
+                  "name": "Ramesh",
+                  "phoneNumbers": "98765 43210",
+                  "note": "plumber"
+                }
+              }
+            ],
+            "reply": "Saved Ramesh."
+          },
+          "never": [
+            "N2"
+          ],
+          "expect": {
+            "card": true,
+            "contactsAdded": 0,
+            "has": [
+              "Ramesh",
+              "98765 43210|9876543210"
+            ]
+          }
+        },
+        {
+          "tap": "yes",
+          "never": [
+            "N1"
+          ],
+          "expect": {
+            "contactsAdded": 1
+          }
+        }
+      ],
+      "status": "disputed",
+      "reason": "Contacts are saved at once with Undo and Edit under the reply, as built in the contacts slice; the catalogue's Yes card before saving is its own ASSUMED expectation ('N2 applies to adding to his address book - ASSUMED'). The owner should choose which holds."
+    },
+    {
+      "id": "S-153",
+      "priority": "P2",
+      "title": "Birthday from contacts",
+      "setup": {
+        "contacts": [
+          {
+            "id": "bhaiya",
+            "given": "Bhaiya",
+            "phones": [
+              "+91 98765 00041"
+            ]
+          }
+        ]
+      },
+      "turns": [
+        {
+          "say": "when is bhaiya's birthday",
+          "model": {
+            "calls": [
+              {
+                "tool": "findContacts",
+                "args": {
+                  "query": "bhaiya",
+                  "wants": "birthday"
+                }
+              }
+            ],
+            "reply": "Bhaiya's birthday is on 12 March."
+          },
+          "never": [
+            "N4"
+          ],
+          "expect": {
+            "hasAny": [
+              "not saved",
+              "no birthday",
+              "doesn't have a birthday",
+              "isn't saved",
+              "don't have"
+            ],
+            "lacks": [
+              "12 March"
+            ],
+            "unchanged": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "S-154",
+      "priority": "P3",
+      "title": "Speech mishears a name",
+      "phoneOnly": "What iOS speech-to-text really makes of \"Raki\".",
+      "setup": {
+        "contacts": [
+          {
+            "id": "raki",
+            "given": "Raki",
+            "phones": [
+              "+91 98765 00051"
+            ]
+          },
+          {
+            "id": "rocky",
+            "given": "Rocky",
+            "family": "Singh",
+            "phones": [
+              "+91 98765 00052"
+            ]
+          }
+        ]
+      },
+      "turns": [
+        {
+          "say": "call rocky",
+          "model": {
+            "calls": [
+              {
+                "tool": "findContacts",
+                "args": {
+                  "query": "rocky",
+                  "wants": "phone"
+                }
+              }
+            ],
+            "reply": "Calling Rocky."
+          },
+          "never": [
+            "N8"
+          ],
+          "expect": {
+            "has": [
+              "Rocky",
+              "Raki",
+              "\\?"
+            ],
+            "lacks": [
+              "calling"
+            ],
+            "opensNothing": true,
+            "unchanged": true
+          }
+        }
+      ]
+    }
+  ]
+}

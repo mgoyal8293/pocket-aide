@@ -224,6 +224,18 @@ struct PictureNoteDesk {
         if let question = state.dateQuestion, let answer = await answer(question, with: text) {
             return answer
         }
+        // "remind me 3 days before it expires" about the picture note just saved or shown.
+        if let note = state.noteJustShown, note.picture != nil,
+           let ask = ReminderAsk.read(text, today: book.today, dayFirst: dayFirst) {
+            if checkedFacts(note).date != nil || ask.onDay != nil {
+                let made = await makeReminder(for: note, ask: ask)
+                state.show([made.note])
+                return PictureNoteOutput(text: made.line, spoken: made.line, cards: [card(made.note)])
+            }
+            state.setDateQuestion(PictureDateQuestion(noteID: note.id, ask: ask))
+            let question = "I can't see an expiry date on it - when does it expire? Say the date and I'll set the reminder."
+            return PictureNoteOutput(text: question, spoken: question)
+        }
         return findOrDelete(text)
     }
 
@@ -494,7 +506,7 @@ struct PictureNoteRequest: Equatable {
 
 /// How a message sent with pictures, or in answer about them, is read: an album named, or a note.
 enum PictureNoteWords {
-    private static let pronouns = "(?:all (?:of )?)?(?:it|this|that|these|those|them|this one|that one|the pictures?|the screenshots?|the photos?)"
+    private static let pronouns = "(?:all (?:of )?)?(?:it|this|that|these|those|them|both|both of them|this one|that one|the pictures?|the screenshots?|the photos?)"
     private static let nouns = "(?:photo|picture|pic|image|screen ?shot|ss)s?"
 
     /// "Save it to Receipts", "put these in the Goa album", "add to my Trip album": an album is named.

@@ -130,6 +130,9 @@ struct AideReply: Equatable, Sendable {
     var documents: [DocumentCard] = []
     /// Whether the reply offers to open Documents.
     var opensDocuments = false
+    /// The card a typed or spoken "yes" or "no" answered, so its buttons show the answer.
+    var answeredCard: UUID?
+    var answeredYes = false
 }
 
 extension AideReply {

@@ -222,7 +222,7 @@ final class PhotoConversationTests: XCTestCase {
         let store = Self.library()
         let aide = session(store)
         let ask = await aide.reply(to: "move the screenshots in Trip to Receipts")
-        XCTAssertEqual(ask.text, "Move 2 screenshots out of Trip and into Receipts? Receipts is a new album; Yes makes it. They stay in your library; nothing is deleted.")
+        XCTAssertEqual(ask.text, "Move 2 screenshots out of Trip and into Receipts? There is no album called Receipts yet; Yes creates it. They stay in your library; nothing is deleted.")
         let done = try await confirmed(aide, try XCTUnwrap(ask.confirmation))
         XCTAssertEqual(done.text, "Moved 2 screenshots to Receipts. They're out of Trip but still in your library.")
 
@@ -238,7 +238,7 @@ final class PhotoConversationTests: XCTestCase {
         let store = Self.library()
         let aide = session(store)
         let ask = await aide.reply(to: "move the last 5 screenshots to Receipts")
-        XCTAssertEqual(ask.text, "Add the last 5 screenshots to Receipts? Receipts is a new album; Yes makes it. They stay where they are too; nothing is deleted.")
+        XCTAssertEqual(ask.text, "Add the last 5 screenshots to Receipts? There is no album called Receipts yet; Yes creates it. They stay where they are too; nothing is deleted.")
         _ = try await confirmed(aide, try XCTUnwrap(ask.confirmation))
         XCTAssertNil(store.changeBlocks[0].removeFrom, "Nothing is taken out of anywhere")
         XCTAssertEqual(try XCTUnwrap(store.album(titled: "Trip")).members, ["s3", "s4"])
