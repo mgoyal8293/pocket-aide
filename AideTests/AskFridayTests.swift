@@ -25,7 +25,9 @@ final class AskFridayTests: XCTestCase {
         UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite)
     }
 
-    private func chat(inbox: MemoryChatInbox = MemoryChatInbox(), speaker: RecordingSpeaker = RecordingSpeaker()) -> ChatViewModel {
+    private func chat(inbox: MemoryChatInbox? = nil, speaker: RecordingSpeaker? = nil) -> ChatViewModel {
+        let inbox = inbox ?? MemoryChatInbox()
+        let speaker = speaker ?? RecordingSpeaker()
         let session = AideSession(dependencies: ToolRegistry.Dependencies(
             reminderStore: reminders,
             calendar: TestClock.calendar,
