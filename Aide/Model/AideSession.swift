@@ -31,6 +31,8 @@ final class AideSession {
     private var contacts: ContactDesk { dependencies.contacts }
     private var messageState: MessageConversationState { dependencies.messageState }
     private var messages: MessageDesk { dependencies.messages }
+    private var photoState: PhotoConversationState { dependencies.photoState }
+    private var photos: PhotoDesk { dependencies.photos }
 
     /// The reply shown to the owner. When a tool built its reply in code (a reminder listing, or a
     /// delete or move waiting for Yes), that text is shown as it is and the model's own words are
@@ -44,6 +46,7 @@ final class AideSession {
             news.reset()
             contactState.reset()
             messageState.reset()
+            photoState.reset()
         }
         var message = text
         if let rest = FreshStart.request(in: text) {
@@ -53,6 +56,7 @@ final class AideSession {
             news.reset()
             contactState.reset()
             messageState.reset()
+            photoState.reset()
             startedFresh = true
             guard !rest.isEmpty else {
                 return AideReply(text: FreshStart.reply, confirmation: nil, startedFresh: true)
@@ -79,15 +83,29 @@ final class AideSession {
             notes.moveOn()
             medicineState.setPrompt(nil)
             contactState.setPrompt(nil)
+            photoState.moveOn()
             state.setTopic("messages")
             state.recordTurn(owner: message, reply: sent.text)
             return AideReply(sent, startedFresh: startedFresh)
+        }
+        // Photos picked, sorted into albums or listed ("move the last 5 screenshots to Receipts",
+        // "show my albums", "add those to Family too") are handled in code; an add or move waits
+        // for Yes.
+        if !isFastCommand, let direct = await photos.direct(message) {
+            notes.moveOn()
+            medicineState.setPrompt(nil)
+            contactState.setPrompt(nil)
+            messageState.setPrompt(nil)
+            state.setTopic("photos")
+            state.recordTurn(owner: message, reply: direct.text)
+            return AideReply(direct, startedFresh: startedFresh)
         }
         // A contact saved, found or added to ("save Rahul 98765 43210", "what's Rahul's number?",
         // "add his email too") is handled in code, before a question can go to the web.
         if !isFastCommand, let direct = await contacts.direct(message) {
             notes.moveOn()
             medicineState.setPrompt(nil)
+            photoState.moveOn()
             state.setTopic("contacts")
             state.recordTurn(owner: message, reply: direct.text)
             return AideReply(direct, startedFresh: startedFresh)
@@ -95,6 +113,7 @@ final class AideSession {
         if !isFastCommand, let direct = await medicines.direct(message) {
             notes.moveOn()
             contactState.setPrompt(nil)
+            photoState.moveOn()
             state.setTopic("medicines")
             state.recordTurn(owner: message, reply: direct.text)
             return AideReply(direct, startedFresh: startedFresh)
@@ -112,6 +131,7 @@ final class AideSession {
         notes.beginTurn(message: message)
         contactState.beginTurn(message: message)
         messageState.beginTurn(message: message)
+        photoState.beginTurn(message: message)
 
         let shown: String
         var built: [String] = []
@@ -148,6 +168,17 @@ final class AideSession {
         if messageTurn != nil {
             state.setTopic("messages")
         }
+        let photoTurn = photoState.takeTurn()
+        if photoTurn != nil {
+            state.setTopic("photos")
+        } else {
+            // Another area answered: "those" no longer means the photos.
+            photoState.moveOn()
+        }
+        let photoShown = built.isEmpty ? nil : photoTurn
+        if waiting == nil, let photoWaiting = photoShown?.confirmation, photoState.pending?.id == photoWaiting {
+            waiting = photoWaiting
+        }
         state.recordTurn(owner: message, reply: shown)
         let shownAt = dependencies.now()
         let contactShown = built.isEmpty ? nil : contactTurn
@@ -161,12 +192,49 @@ final class AideSession {
             actions: built.isEmpty ? [] : medicineTurn?.actions ?? [],
             asksNotificationPermission: medicineTurn?.asksNotificationPermission ?? false,
             news: newsTurn.stories.map { NewsCard($0, now: shownAt) },
-            spoken: newsTurn.spoken ?? contactShown?.spoken ?? messageShown?.spoken,
+            spoken: newsTurn.spoken ?? contactShown?.spoken ?? messageShown?.spoken ?? photoShown?.spoken,
             contacts: contactShown?.cards ?? [],
             undoContact: contactShown?.undo,
             messageChoices: messageShown?.choices ?? [],
-            messageSend: messageShown?.send
+            messageSend: messageShown?.send,
+            photos: photoShown?.strip,
+            undoPhotos: photoShown?.undo
         )
+    }
+
+    /// Pictures the owner gave in the chat through the photo picker: Friday asks which album
+    /// they go to, and saves them there after Yes.
+    func receive(_ pictures: [DroppedPicture]) -> AideReply {
+        state.noteTap(at: dependencies.now())
+        notes.moveOn()
+        medicineState.setPrompt(nil)
+        contactState.setPrompt(nil)
+        messageState.setPrompt(nil)
+        let output = photos.received(pictures)
+        state.setTopic("photos")
+        state.recordTurn(owner: "(gave \(pictures.count) picture\(pictures.count == 1 ? "" : "s"))", reply: output.text)
+        return AideReply(output, startedFresh: false)
+    }
+
+    /// The owner tapped Yes under a photo add or move: the whole change is made in one change
+    /// block, and the reply carries the photos and Undo. Nil when the id is not a photo change.
+    func confirmPhotos(_ id: UUID) async -> AideReply? {
+        guard let output = await photos.confirm(id) else { return nil }
+        state.noteTap(at: dependencies.now())
+        notes.moveOn()
+        state.setTopic("photos")
+        state.recordTurn(owner: "(tapped Yes)", reply: output.text)
+        return AideReply(output, startedFresh: false)
+    }
+
+    /// The owner tapped Undo under a photo add or move: it is reversed by album and photo
+    /// identifiers. No model involved, and no photo is deleted.
+    func undoPhotos(_ token: UUID) async -> String {
+        state.noteTap(at: dependencies.now())
+        let text = await photos.undo(token)
+        notes.moveOn()
+        state.recordTurn(owner: "(tapped Undo)", reply: text)
+        return text
     }
 
     /// The owner tapped a button under a reply (a medicine, Refill, Change dosage, Update
@@ -200,7 +268,7 @@ final class AideSession {
             return true
         }
         guard let command = FastPath.parse(text, now: dependencies.now(), calendar: dependencies.calendar) else {
-            return messages.answersInCode(text) || contacts.answersInCode(text) || medicines.answersInCode(text) || webQuestion(in: text) != nil
+            return messages.answersInCode(text) || photos.answersInCode(text) || contacts.answersInCode(text) || medicines.answersInCode(text) || webQuestion(in: text) != nil
         }
         if command == .whenWasThat {
             return notes.noteJustShown != nil
@@ -283,6 +351,7 @@ final class AideSession {
     /// reminders, medicines or the conversation is added to it.
     private func webReply(to message: String, question: String, startedFresh: Bool) async -> AideReply {
         notes.moveOn()
+        photoState.moveOn()
         news.awaitSite(for: nil)
         let tool = WebAnswerTool(search: dependencies.webSearch,
                                  recent: NewsHeadlineSearch(desk: dependencies.newsDesk),
@@ -342,7 +411,8 @@ final class AideSession {
     /// The owner tapped Cancel: nothing changes.
     func cancel(_ id: UUID) -> String {
         state.noteTap(at: dependencies.now())
-        let text = medicines.cancelRemoval(id)
+        let text = photos.cancel(id)
+            ?? medicines.cancelRemoval(id)
             ?? ToolRegistry.noteChanges(dependencies).cancel(id)
             ?? ToolRegistry.changes(dependencies).cancel(id)
         notes.moveOn()
@@ -358,6 +428,7 @@ final class AideSession {
         news.reset()
         contactState.reset()
         messageState.reset()
+        photoState.reset()
     }
 
     private func modelReply(to text: String) async -> String {
@@ -396,7 +467,7 @@ final class AideSession {
             notes.noteJustShown,
             to: ConversationSummary.text(state, now: now, calendar: dependencies.calendar, locale: dependencies.locale,
                                          medicines: medicineState, contacts: contactState,
-                                         messages: messageState),
+                                         messages: messageState, photos: photoState),
             locale: dependencies.locale)
         let instructions = SessionInstructions.text(
             now: now,

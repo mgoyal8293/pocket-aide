@@ -8,9 +8,10 @@ enum ToolDomain: Hashable, Sendable {
     case news
     case contacts
     case messages
+    case photos
 
-    /// What an unclear message is given. News, contacts and messages join only when the message names
-    /// them, so their tools never take room in the model's small window otherwise.
+    /// What an unclear message is given. News, contacts, messages and photos join only when the
+    /// message names them, so their tools never take room in the model's small window otherwise.
     static let all: Set<ToolDomain> = [.reminders, .notes, .medicines]
 }
 
@@ -51,22 +52,34 @@ enum ToolRouter {
         "\\bsend (?:a |an )?(?:text|message)\\b", "\\bsend (?:it|that|this|the same(?: message)?|the message) to\\b",
     ]
 
+    /// Words that name photos or albums.
+    private static let photosCues = [
+        "\\bphotos?\\b", "\\bpictures?\\b", "\\bpics?\\b", "\\bimages?\\b", "\\bscreen ?shots?\\b",
+        "\\bvideos?\\b", "\\bselfies?\\b", "\\balbums?\\b",
+    ]
+
     static func domains(for message: String) -> Set<ToolDomain> {
         let text = normalized(message)
-        let matched = [
+        var matched = [
             (ToolDomain.notes, matches(notesCues, text)),
             (ToolDomain.reminders, matches(remindersCues, text)),
             (ToolDomain.medicines, matches(medicinesCues, text)),
             (ToolDomain.news, matches(newsCues, text)),
             (ToolDomain.contacts, matches(contactsCues, text)),
             (ToolDomain.messages, matches(messagesCues, text)),
+            (ToolDomain.photos, matches(photosCues, text)),
         ].filter { $0.1 }.map { $0.0 }
+        // "Move the screenshots to Receipts" names photos; "move" there is not a reminder.
+        if matched.contains(.photos), matched.contains(.reminders), !matches(["\\breminders?\\b", "\\bremind"], text) {
+            matched.removeAll { $0 == .reminders }
+        }
         // Exactly one area named narrows to it; none, or more than one, keeps every tool, with
-        // news, contacts and messages added when they were named.
+        // news, contacts, messages and photos added when they were named.
         if matched.count == 1 {
             return [matched[0]]
         }
-        return ToolDomain.all.union(matched.filter { $0 == .news || $0 == .contacts || $0 == .messages })
+        let named: Set<ToolDomain> = [.news, .contacts, .messages, .photos]
+        return ToolDomain.all.union(matched.filter { named.contains($0) })
     }
 
     /// Whether the message names notes, reminders, medicines or news, so a contact question worded
@@ -154,7 +167,7 @@ enum ToolRouter {
         guard has(questionStart),
               !matches(notesCues, text), !matches(remindersCues, text),
               !matches(medicinesCues, text), !matches(newsCues, text), !matches(contactsCues, text),
-              !matches(messagesCues, text),
+              !matches(messagesCues, text), !matches(photosCues, text),
               !matches(ownPastCues, text), !matches(liveCues, text),
               !matches(calendarCues, text),
               !has(personalWords), !has(followUpWords), !has(followUpStarts), !has(clockQuestions),

@@ -117,6 +117,7 @@ jobs:
           /usr/libexec/PlistBuddy -c 'Print :NSContactsUsageDescription' "$app/Info.plist"
           # Seeing whether WhatsApp is installed needs its scheme listed.
           test "$(/usr/libexec/PlistBuddy -c 'Print :LSApplicationQueriesSchemes:0' "$app/Info.plist")" = whatsapp
+          /usr/libexec/PlistBuddy -c 'Print :NSPhotoLibraryUsageDescription' "$app/Info.plist"
           ls -l pocket-aide.ipa
 
       - name: Keep the ipa for the release job

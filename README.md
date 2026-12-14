@@ -182,10 +182,37 @@ over the old one).
   - **Nothing reads your messages** - iOS gives apps no way to - and nothing is sent without your own
     tap in WhatsApp or the composer. **Open WhatsApp again** / **Open Messages again** under the
     reply reopens it.
+- **Photos.** Friday sorts photos into your albums and saves pictures you give it. It **never
+  deletes a photo** from your library - ask it to and it says *"deleting photos is not something I
+  do"*.
+  - **Picking photos.** By date (*"yesterday"*, *"last week"*, *"in November"*, *"3 days ago"*), by
+    kind (*screenshots*, *videos*, *selfies*), *"the last 5"*, and by album (*"the photos in Goa"*).
+    *"Show the screenshots from yesterday"* shows a strip of thumbnails and the count.
+  - **Albums.** *"Show my albums"* lists them with how many items each holds. *"Make an album
+    called Trip"* makes an empty one at once, with Undo. *"Put the photos from yesterday into an
+    album called Goa"* or *"move the last 5 screenshots to Receipts"* shows the photos, their count
+    and what will happen, with **Yes** and **Cancel**; nothing changes until **Yes**, and then the
+    whole command is one change to the library, so iOS asks at most once. An album that does not
+    exist yet is made on **Yes**. **Move** takes the photos out of the album you picked them from
+    (*"move the screenshots in Trip to Receipts"*) - only one of your own albums - and they stay in
+    your library; photos not picked from an album are only added. **Undo** reverses it by photo and
+    album identifiers: it takes out only the photos Friday added, puts moved ones back, and removes
+    an album Friday made for them.
+  - **Follow-ups.** *"Add those to Family too"* means the photos just shown or sorted.
+  - **Pictures you give it.** Tap the photo button left of the message box to pick pictures with
+    the iPhone's own photo picker. Friday asks which album they go to; say its name (or a new one)
+    and tap **Yes**. A picture already in your library is added to the album as it is, not copied.
+    Saving from the share sheet of other apps would need a share extension, which a free Apple ID
+    cannot sign, so it is not offered.
+  - **Access.** The first time, iOS asks for access to Photos with one sentence why: albums need
+    **Full Access**. With **Limited Access** or none, Friday says what it cannot do and where to
+    change it: **Settings > Privacy & Security > Photos > Friday**. From the Action Button, a photo
+    request opens Friday for iOS's question the first time, and any add or move opens Friday on its
+    Yes and Cancel.
 - **Ask from the Action Button.** Put **Ask Friday** on the iPhone's Action Button (steps below).
   Press it, say what you want, and Friday does it through the same path as the chat and answers in a
   small panel, without opening the app. Anything that needs **Yes** or **Cancel** (deleting or moving
-  a reminder, deleting a note, removing a medicine) opens Friday on that question instead, and
+  a reminder, deleting a note, removing a medicine, adding or moving photos) opens Friday on that question instead, and
   nothing changes until you tap **Yes**. A WhatsApp or a text opens Friday, which then opens WhatsApp
   or the message composer with your words filled in (and *"Which Rahul?"* opens Friday on its
   buttons). Every exchange is added to the chat, so it is there when you next open Friday.
@@ -354,6 +381,7 @@ Code layout:
 | `Aide/Medicines` | The medicine planner: its arithmetic (`MedicineMaths`), the store on the phone, the conversation and the refill notifications |
 | `Aide/Contacts` | Contacts: the store over the Contacts framework, the reader for "save Rahul ...", the check that every field is in the owner's words, finding, Undo, the system contact card for Edit, and `ContactLookup` - find contacts by name with their numbers, for features that reach someone |
 | `Aide/Messages` | Sending a WhatsApp or a text: the reader for "WhatsApp Rahul ..." and "text mom ...", the wa.me link and the international number for it, the several-matches question, and the system message composer |
+| `Aide/Photos` | Photos: the store over PhotoKit (one change block per command, no way to delete a photo), the reader for "move the last 5 screenshots to Receipts", picking by date, kind, album or count, the Yes card, Undo, and reading pictures from the photo picker |
 | `AideTests` | Unit tests (nothing in them needs the model or the network); `AideTests/Feeds` holds the sample RSS, Atom and HTML pages the news tests read |
 
 To add a capability: add a tool file under `Aide/Tools` and one line in `ToolRegistry.swift`.

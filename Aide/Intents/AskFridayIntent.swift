@@ -1,5 +1,6 @@
 import AppIntents
 import EventKit
+import Photos
 import SwiftUI
 
 /// "Ask Friday": the action put on the Action Button. It asks for the request by voice, runs it
@@ -49,7 +50,8 @@ struct AskFridayIntent: AppIntent {
         }
 
         let remindersUndecided = EKEventStore.authorizationStatus(for: .reminder) == .notDetermined
-        if AskFridayPlan.needsAppFirst(text, remindersUndecided: remindersUndecided) {
+        let photosUndecided = PHPhotoLibrary.authorizationStatus(for: .readWrite) == .notDetermined
+        if AskFridayPlan.needsAppFirst(text, remindersUndecided: remindersUndecided, photosUndecided: photosUndecided) {
             // If Friday cannot come forward, the request still runs; the reply then says how to
             // allow Reminders, as it does in the chat.
             try? await continueInForeground(nil, alwaysConfirm: false)

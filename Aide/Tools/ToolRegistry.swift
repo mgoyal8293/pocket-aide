@@ -45,6 +45,10 @@ enum ToolRegistry {
         var messageState = MessageConversationState()
         /// Whether WhatsApp is installed and texts can be sent. Both yes by default, for tests.
         var messageApps: any MessageApps = EveryMessageApp()
+        /// The owner's photo library. In memory by default, so tests never touch the phone's photos.
+        var photoStore: any PhotoStore = MemoryPhotoStore()
+        /// The photos last talked about, the change waiting for Yes, and Undo.
+        var photoState = PhotoConversationState()
 
         static func live() -> Dependencies {
             let notes = FileNoteStore.live()
@@ -61,7 +65,8 @@ enum ToolRegistry {
                 webSearch: CombinedWebSearch(),
                 webSummarizer: OnDeviceWebSummarizer(),
                 contactStore: SystemContactStore(),
-                messageApps: SystemMessageApps()
+                messageApps: SystemMessageApps(),
+                photoStore: PhotoKitStore()
             )
         }
 
@@ -78,6 +83,11 @@ enum ToolRegistry {
         /// Saving, finding and Undo for contacts.
         var contacts: ContactDesk {
             ContactDesk(store: contactStore, state: contactState)
+        }
+
+        /// Picking, sorting into albums, saving pictures given in the chat, and Undo for photos.
+        var photos: PhotoDesk {
+            PhotoDesk(store: photoStore, state: photoState, calendar: calendar, now: now)
         }
     }
 
@@ -101,6 +111,9 @@ enum ToolRegistry {
         }
         if domains.contains(.messages) {
             tools.append(SendMessageTool(desk: dependencies.messages, board: dependencies.replyBoard))
+        }
+        if domains.contains(.photos) {
+            tools.append(SortPhotosTool(desk: dependencies.photos, board: dependencies.replyBoard))
         }
         return tools
     }

@@ -205,6 +205,40 @@ final class ChatViewModel {
         speakIfOn(text)
     }
 
+    /// The owner tapped Undo under photos added or moved to an album.
+    func undoPhotos(messageID: UUID) async {
+        guard !isResponding,
+              let index = messages.firstIndex(where: { $0.id == messageID }),
+              let undo = messages[index].photoUndo, !undo.used
+        else { return }
+        messages[index].photoUndo?.used = true
+        isResponding = true
+        defer { isResponding = false }
+        let text = await session.undoPhotos(undo.token)
+        messages.append(ChatMessage(role: .aide, text: text))
+        speakIfOn(text)
+    }
+
+    /// Pictures the owner picked with the photo button: they show as his message, and Friday asks
+    /// which album they go to.
+    func give(_ pictures: [DroppedPicture]) {
+        guard !pictures.isEmpty, !isResponding else { return }
+        speaker.stop()
+        let label = pictures.count == 1 ? "1 picture" : "\(pictures.count) pictures"
+        messages.append(ChatMessage(role: .owner, text: label, photos: PhotoStrip(pictures: pictures)))
+        let reply = session.receive(pictures)
+        messages.append(ChatMessage(role: .aide, text: reply.text, spoken: reply.spoken, photos: reply.photos))
+        speakIfOn(reply.spoken ?? reply.text)
+    }
+
+    /// A thumbnail for the strip under a message: the picture's own small copy, or one read from
+    /// the photo library.
+    func thumbnail(_ thumb: PhotoThumb) async -> Data? {
+        if let data = thumb.data { return data }
+        guard let id = thumb.assetID else { return nil }
+        return await session.dependencies.photoStore.thumbnail(id: id, side: 216)
+    }
+
     /// Listening stopped: what was heard is sent as the owner's message. Nothing heard, nothing sent.
     func sendSpoken(_ transcript: String) async {
         guard let text = SpeechSend.message(from: transcript) else {
@@ -274,7 +308,9 @@ final class ChatViewModel {
             contacts: reply.contacts,
             contactUndo: reply.undoContact.map { ContactUndoButton(token: $0) },
             messageChoices: reply.messageChoices,
-            messageSend: reply.messageSend
+            messageSend: reply.messageSend,
+            photos: reply.photos,
+            photoUndo: reply.undoPhotos.map { PhotoUndoButton(token: $0) }
         ))
         if let send = reply.messageSend {
             pendingSend = send
@@ -315,6 +351,11 @@ final class ChatViewModel {
         messages[index].confirmation?.state = yes ? .confirmed : .cancelled
         isResponding = true
         defer { isResponding = false }
+        // A photo add or move: its reply shows the photos and Undo.
+        if yes, let sorted = await session.confirmPhotos(confirmation.changeID) {
+            await show(sorted)
+            return
+        }
         let text: String
         if yes {
             text = await session.confirm(confirmation.changeID)
