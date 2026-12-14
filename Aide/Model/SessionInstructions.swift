@@ -95,7 +95,7 @@ enum SessionInstructions {
         """
 
     /// What Aide can do today, named when it is asked for something it cannot do yet.
-    static let capabilities = "create a reminder; list your reminders for today, tomorrow, a date, overdue ones, or the next few days; delete or move a reminder once you tap Yes; save notes and answer questions from them, such as when you last bought oil; keep your medicines: list them, refill, update quantity, change dosage, add and remove; and show the latest news, or news about a topic"
+    static let capabilities = "create a reminder; list your reminders for today, tomorrow, a date, overdue ones, or the next few days; delete or move a reminder once you tap Yes; save notes and answer questions from them, such as when you last bought oil; keep your medicines: list them, refill, update quantity, change dosage, add and remove; show the latest news, or news about a topic; and answer a quick factual question from the web - say \"search the web for\" and what you want to know"
 
     /// The rule that stops the model answering from nothing.
     static let neverClaimRule = """

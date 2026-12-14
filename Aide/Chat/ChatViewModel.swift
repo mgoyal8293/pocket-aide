@@ -222,8 +222,10 @@ final class ChatViewModel {
             sharedNotes: reply.sharedNotes,
             undo: reply.undoNote.map { ChatMessage.Undo(noteID: $0) },
             news: reply.news,
-            spoken: reply.spoken
+            spoken: reply.spoken,
+            links: reply.links
         ))
+        // News speaks only its count; a web answer speaks its one or two lines, never its links.
         speakIfOn(reply.spoken ?? reply.text)
         refreshLowStock()
         // From the Action Button, iOS's question waits until Friday is next opened (`becameActive`).

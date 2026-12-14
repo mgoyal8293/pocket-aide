@@ -412,6 +412,9 @@ private struct MessageRow: View {
                 if !message.news.isEmpty {
                     NewsCards(cards: message.news)
                 }
+                if !message.links.isEmpty {
+                    WebLinks(links: message.links)
+                }
             }
         case .notice:
             Text(message.text)
@@ -537,6 +540,25 @@ private struct ActionButtons: View {
                 .controlSize(.small)
                 .lineLimit(1)
         }
+    }
+}
+
+/// Under a web answer: the pages it came from, each opening in Safari.
+private struct WebLinks: View {
+    let links: [WebLink]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ForEach(links) { link in
+                Link(destination: link.url) {
+                    Label(link.title, systemImage: "safari")
+                        .font(.footnote.weight(.medium))
+                        .lineLimit(1)
+                }
+                .accessibilityHint(link.url.host() ?? "")
+            }
+        }
+        .padding(.leading, 8)
     }
 }
 

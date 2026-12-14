@@ -52,16 +52,27 @@ final class AideSession {
             message = rest
         }
 
+        // "Search the web for X" always goes to the web.
+        if let words = ToolRouter.explicitWebRequest(message) {
+            return await webReply(to: message, question: words, startedFresh: startedFresh)
+        }
+
         // A medicine question's answer, "medicines", or "refill it with 30" is handled in code.
         // The fast path's commands ("note: ...", a reminder at a time) go first.
         // A website given for a news source just named is the news answer, not a medicine one.
         let givesNewsSite = news.awaitingSite != nil && FeedDiscovery.site(from: message) != nil
-        if !givesNewsSite, FastPath.parse(message, now: dependencies.now(), calendar: dependencies.calendar) == nil,
-           let direct = await medicines.direct(message) {
+        let isFastCommand = givesNewsSite
+            || FastPath.parse(message, now: dependencies.now(), calendar: dependencies.calendar) != nil
+        if !isFastCommand, let direct = await medicines.direct(message) {
             notes.moveOn()
             state.setTopic("medicines")
             state.recordTurn(owner: message, reply: direct.text)
             return AideReply(direct, startedFresh: startedFresh)
+        }
+
+        // A plain factual question none of Friday's own tools covers is answered from the web.
+        if !isFastCommand, let question = webQuestion(in: message) {
+            return await webReply(to: message, question: question, startedFresh: startedFresh)
         }
 
         dependencies.replyBoard.clear()
@@ -133,14 +144,17 @@ final class AideSession {
         await medicines.requestNotificationPermission()
     }
 
-    /// Whether `text` can be answered with the model unavailable: a fast-path command, or a
-    /// medicine request handled in code.
+    /// Whether `text` can be answered with the model unavailable: a fast-path command, a
+    /// medicine request handled in code, or a web question (its answer is picked in code).
     func answersWithoutModel(_ text: String) -> Bool {
         if news.awaitingSite != nil, FeedDiscovery.site(from: text) != nil {
             return true
         }
+        if ToolRouter.explicitWebRequest(text) != nil {
+            return true
+        }
         guard let command = FastPath.parse(text, now: dependencies.now(), calendar: dependencies.calendar) else {
-            return medicines.answersInCode(text)
+            return medicines.answersInCode(text) || webQuestion(in: text) != nil
         }
         if command == .whenWasThat {
             return notes.noteJustShown != nil
@@ -208,6 +222,29 @@ final class AideSession {
             news.awaitSite(for: unknown)
         }
         return NewsReply.added(outcome)
+    }
+
+    /// The router's web question, unless it matches one of his notes - then the notes answer it.
+    /// The notes are checked on the phone; nothing of them goes into the search.
+    private func webQuestion(in message: String) -> String? {
+        guard let question = ToolRouter.webQuestion(in: message) else { return nil }
+        let matchingNotes = (try? dependencies.noteBook.matching(WebQuery.searchText(question))) ?? []
+        return matchingNotes.isEmpty ? question : nil
+    }
+
+    /// A web question's reply: one or two lines from the search results and the links they came
+    /// from. Only `question` - the owner's own words - is searched for; nothing from notes,
+    /// reminders, medicines or the conversation is added to it.
+    private func webReply(to message: String, question: String, startedFresh: Bool) async -> AideReply {
+        notes.moveOn()
+        news.awaitSite(for: nil)
+        let tool = WebAnswerTool(search: dependencies.webSearch,
+                                 recent: NewsHeadlineSearch(desk: dependencies.newsDesk),
+                                 summarizer: dependencies.webSummarizer)
+        let answer = await tool.answer(question)
+        state.setTopic("a question answered from the web")
+        state.recordTurn(owner: message, reply: answer.text)
+        return AideReply(text: answer.text, startedFresh: startedFresh, links: answer.links)
     }
 
     /// The owner tapped Undo under a saved note: it is deleted by its id, no model involved.

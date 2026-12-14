@@ -31,18 +31,16 @@ enum ToolRouter {
         "\\bdosage\\b", "\\bdoses?\\b", "\\bquantity\\b",
     ]
 
+    /// News has its own path; a question about it never goes to the web search by itself.
     private static let newsCues = ["\\bnews\\b", "\\bheadlines?\\b"]
 
     static func domains(for message: String) -> Set<ToolDomain> {
-        let text = message.lowercased().replacingOccurrences(of: "\u{2019}", with: "'")
-        func matches(_ cues: [String]) -> Bool {
-            cues.contains { text.range(of: $0, options: .regularExpression) != nil }
-        }
+        let text = normalized(message)
         let matched = [
-            (ToolDomain.notes, matches(notesCues)),
-            (ToolDomain.reminders, matches(remindersCues)),
-            (ToolDomain.medicines, matches(medicinesCues)),
-            (ToolDomain.news, matches(newsCues)),
+            (ToolDomain.notes, matches(notesCues, text)),
+            (ToolDomain.reminders, matches(remindersCues, text)),
+            (ToolDomain.medicines, matches(medicinesCues, text)),
+            (ToolDomain.news, matches(newsCues, text)),
         ].filter { $0.1 }.map { $0.0 }
         // Exactly one area named narrows to it; none, or more than one, keeps every tool, with
         // news added when it was named.
@@ -50,5 +48,97 @@ enum ToolRouter {
             return [matched[0]]
         }
         return matched.contains(.news) ? ToolDomain.all.union([.news]) : ToolDomain.all
+    }
+
+    // MARK: The web
+
+    /// "search the web for X", "google X", "look up X online": always the web, whatever X is.
+    private static let explicitWebPatterns = [
+        "^(?:can you |could you )?(?:please )?(?:search|check)(?: on)? (?:the )?(?:web|internet|online|google) (?:for|about) (.+)$",
+        "^(?:can you |could you )?(?:please )?(?:search|look up|look for|check) (.+?) (?:on|in) (?:the )?(?:web|internet|google|wikipedia)$",
+        "^(?:can you |could you )?(?:please )?(?:search|look up|look for|check) (.+?) online$",
+        "^(?:can you |could you )?(?:please )?(?:search online for|look up online|web search(?: for)?|google|search the web) (.+)$",
+        "^web: ?(.+)$",
+    ]
+
+    /// How a plain factual question starts.
+    private static let questionStart =
+        "^(?:what|whats|what's|who|whos|who's|whom|whose|where|wheres|where's|when|which|how|why|define|is|are|was|were|does|do|did) "
+
+    /// A question about the owner or about Friday: never searched for.
+    private static let personalWords = "\\b(?:i|i'm|i've|i'd|i'll|me|my|mine|myself|we|we're|our|ours|you|your|yours)\\b"
+
+    /// A question leaning on what was just said ("who wrote that?", "how old is she?"): Friday's
+    /// conversation answers it, not the web.
+    private static let followUpWords = "\\b(?:it|that|this|those|these|them|they|he|she|him|her|his|hers|its|one|ones)\\b"
+    private static let followUpStarts = "^(?:and|so|then|also|ok|okay|but)\\b|^(?:what|how) about\\b"
+
+    /// A period of the owner's own past ("last month", "on the 3rd"): a question about his notes.
+    private static let ownPastCues = [
+        "\\blast (?:week|month|year)\\b", "\\bthis (?:week|month|year)\\b", "\\bago\\b",
+        "\\bin (?:january|february|march|april|may|june|july|august|september|october|november|december)\\b",
+        "\\bon the \\d+(?:st|nd|rd|th)?\\b",
+    ]
+
+    /// Days, dates and plans: a question about what is on his calendar or in his reminders
+    /// ("what's on Friday?", "what's coming up?", "when is the dentist appointment?").
+    private static let calendarCues = [
+        "\\b(?:mon|tues|wednes|thurs|fri|satur|sun)day\\b", "\\bnext (?:week|weekend|month|year)\\b",
+        "\\bcoming up\\b", "\\bupcoming\\b", "\\bpending\\b", "\\bappointments?\\b", "\\bagenda\\b",
+        "\\bcalendar\\b", "\\bplans?\\b", "\\bplanned\\b", "\\bwhat(?:'s|s| is) on\\b", "\\bbusy\\b", "\\bfree\\b",
+        "\\bmeetings?\\b", "\\bbirthdays?\\b", "\\bleft to do\\b",
+        "\\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.? \\d{1,2}(?:st|nd|rd|th)?\\b",
+        "\\b\\d{1,2}(?:st|nd|rd|th)? (?:of )?(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\b",
+        "\\b\\d{1,2}(?::\\d{2})? ?(?:am|pm)\\b",
+    ]
+
+    /// Live conditions an encyclopedia cannot give; Friday says it can't do that yet.
+    private static let liveCues = ["\\bweather\\b", "\\bforecast\\b"]
+
+    /// The time and date are known on the phone.
+    private static let clockQuestions = "^what(?:'s| is)? (?:the )?(?:time|date|day)\\b|^what (?:time|day|date) is it\\b"
+
+    /// The search words in "search the web for X", or nil.
+    static func explicitWebRequest(_ message: String) -> String? {
+        let text = normalized(message).trimmingCharacters(in: CharacterSet(charactersIn: ".!?").union(.whitespaces))
+        for pattern in explicitWebPatterns {
+            guard let regex = try? NSRegularExpression(pattern: pattern),
+                  let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
+                  let range = Range(match.range(at: 1), in: text)
+            else { continue }
+            let rest = String(text[range]).trimmingCharacters(in: .whitespaces)
+            if !rest.isEmpty { return rest }
+        }
+        return nil
+    }
+
+    /// The question to answer from the web, or nil when the message belongs to Friday's own
+    /// tools or conversation. Only a plain factual question that names no reminder, note,
+    /// medicine or news cue, asks nothing about the owner and leans on nothing said before goes
+    /// to the web by itself; "search the web for X" always does.
+    static func webQuestion(in message: String) -> String? {
+        if let explicit = explicitWebRequest(message) {
+            return explicit
+        }
+        let text = normalized(message).trimmingCharacters(in: .whitespacesAndNewlines)
+        func has(_ pattern: String) -> Bool {
+            text.range(of: pattern, options: .regularExpression) != nil
+        }
+        guard has(questionStart),
+              !matches(notesCues, text), !matches(remindersCues, text),
+              !matches(medicinesCues, text), !matches(newsCues, text), !matches(ownPastCues, text), !matches(liveCues, text),
+              !matches(calendarCues, text),
+              !has(personalWords), !has(followUpWords), !has(followUpStarts), !has(clockQuestions),
+              !WebQuery.keywords(text).isEmpty
+        else { return nil }
+        return message.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private static func normalized(_ message: String) -> String {
+        message.lowercased().replacingOccurrences(of: "\u{2019}", with: "'")
+    }
+
+    private static func matches(_ cues: [String], _ text: String) -> Bool {
+        cues.contains { text.range(of: $0, options: .regularExpression) != nil }
     }
 }

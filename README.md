@@ -1,7 +1,9 @@
 # Aide (pocket-aide)
 
 Aide is one chat box on the iPhone. You type what you want and Apple's on-device model, through
-the Foundation Models framework, works it out on the phone. Nothing goes to a cloud service.
+the Foundation Models framework, works it out on the phone. Nothing goes to a cloud AI service;
+the only thing that leaves the phone is the words of a question you ask the web (see *Quick web
+answers* below).
 
 ## What it does today
 
@@ -115,6 +117,19 @@ over the old one).
   change the dosage. The first time you add a medicine, Friday says why and iOS asks whether it may
   send notifications; if you say no, the line at the top of the screen still tells you when you open
   Friday, for example *"Metformin runs out in 8 days."*
+- **Quick web answers.** Ask a plain factual question none of Friday's own tools covers -
+  *"what is the capital of Peru?"*, *"how many grams in an ounce?"* - or say *"search the web for
+  ..."*, *"google ..."* or *"look up ... online"*. Friday searches Wikipedia and DuckDuckGo's Instant
+  Answer API (both free and keyless) for the subject words of your question, and nothing else: none
+  of your notes, reminders or medicines is ever added. The answer is one or two lines picked in code
+  from the text that came back; if the on-device model shortens it, every number, name and date it
+  writes is checked against that text and any sentence that fails is dropped. Up to three links
+  under the answer open the pages in Safari. The answer is read aloud; the links are not. When
+  nothing relevant comes back Friday says *"I couldn't find that"* - it never answers from the
+  model's memory. These sources are an encyclopedia, so they cannot say who won last night; such a
+  question gets *"I couldn't find that"* too. Questions about reminders, notes, medicines, news,
+  yourself, or a follow-up to what was just said stay with Friday's own tools. Web answers work while
+  Apple Intelligence is unavailable.
 - **Ask from the Action Button.** Put **Ask Friday** on the iPhone's Action Button (steps below).
   Press it, say what you want, and Friday does it through the same path as the chat and answers in a
   small panel, without opening the app. Anything that needs **Yes** or **Cancel** (deleting or moving
