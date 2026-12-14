@@ -2,8 +2,9 @@
 
 Aide is one chat box on the iPhone. You type what you want and Apple's on-device model, through
 the Foundation Models framework, works it out on the phone. Nothing goes to a cloud AI service;
-the only thing that leaves the phone is the words of a question you ask the web (see *Quick web
-answers* below).
+what leaves the phone is the words of a question you ask the web (see *Quick web answers* below)
+and, once you set it up, the passphrase-encrypted backup in your own iCloud Drive (see *Encrypted
+backup to iCloud Drive* below).
 
 ## What it does today
 
@@ -322,7 +323,65 @@ over the old one).
   on you reading it). When a limit runs out the spinner stops and the reply says what did not
   finish. A change to Photos cannot be stopped once begun, so if Photos has not answered in time
   Friday says so, and when Photos does answer, the chat says whether the change was made. Anything
-  else that finishes after you stopped waiting shows its reply too.
+  else that finishes after you stopped waiting shows its reply too. Reading a scan or PDF has 30
+  seconds, and a whole backup or restore 5 minutes.
+- **Documents.** Tap **...** then **Documents** to keep IDs (Aadhaar, PAN, passport, driving
+  licence, voter ID), bank accounts, cards, health and term insurance, and bill receipts (water
+  monthly, property tax yearly, others) for you and your family. Add one by scanning it with the
+  camera, picking pictures or PDFs (many at once - your Adobe Scan files too), picking from Photos,
+  or pasting. The text is read on the phone; code finds the numbers (Aadhaar with its check digit,
+  PAN, card numbers with the Luhn check, IFSC, account and policy numbers, dates, amounts), and
+  every detail kept must appear in what was read or what you typed. You confirm the kind and whose
+  it is with one tap; anything code is not sure of is one short Yes/No question. The **Family list**
+  holds the people documents can belong to.
+- **Asking for a document.** Say *"give me my aadhar details"*, *"brother's PAN"*, *"water bill for
+  November"* or *"which cards expire next month"* - typos are fine. Naming nobody means yours. The
+  reply shows the details with numbers masked to the last 4 and the scan; tap it, then **Reveal**:
+  Face ID every time, and the full numbers and CVV show for 5 minutes, then hide. **Share** sends
+  the details as text, the file, or both; the text has full numbers only while revealed. **Copy**
+  keeps a number on this iPhone only and clears it from the clipboard after 60 seconds.
+  Family words work in English and Hindi: *"dad's aadhaar"* finds Papa's, *"brother's PAN"* finds
+  Bhaiya's, and someone not on the Family list is still that person (*"wife's passport"* is never
+  yours). *"and his aadhaar"* follows the person just shown. When several match (an old and a new
+  passport, two HDFC cards) each is listed with its expiry or last 4 and Friday asks which.
+  *"Remind me 1 month before my passport expires"* sets the reminder from the saved expiry date.
+  *"Send bhaiya's PAN to CA"* points you to **Share** on the document, after Face ID - Friday never
+  types a number into a message. Adding a document or card (*"add new card"*, *"scan papa's driving
+  licence"*) always goes to the Documents form, never the chat.
+- **Cards.** Number, name, bank, expiry, CVV, statement day and payment due day - never the PIN:
+  *"save my card pin 4321"* is refused, nothing is kept, and the PIN is masked in the chat.
+  Each card gets a reminder in Reminders 3 days before its due day (*"HDFC card payment due in 3 days"*), one
+  per card per month, with no number in it. *"Which card is due this week"* lists the cards by name
+  and last 4 from their due days.
+- **What never leaves its box.** ID, account and card numbers and CVVs are sealed on the phone with
+  a Secure Enclave key that only Face ID (or your passcode) opens, in files with complete
+  protection. Once a backup passphrase is set there is a second sealed copy on the phone for the
+  weekly backup to carry; it is sealed to a key made from your passphrase, and nothing on the
+  phone can open it - only typing the passphrase during a restore does. They are never sent to the on-device model, never spoken, never kept in the
+  conversation's memory or a notification, and never in the notes copy. A number you type in the
+  chat is masked there and not passed to the model or the web. Email passwords are not kept - those
+  belong in Apple's **Passwords** app.
+- **Import from your sheet.** In Excel, save the sheet as CSV (File > Save As > CSV), then
+  **Documents > + > Import rows from a CSV**. Each column is matched to a field (change any you
+  like); every row is confirmed like a scan. Rows that look like email passwords are skipped with a
+  line saying so, and PIN or password columns are never read.
+- **Encrypted backup to iCloud Drive.** **...** > **Backup**: pick a folder in iCloud Drive once and
+  set a passphrase. Friday says it plainly there and here: **a forgotten passphrase cannot be
+  recovered - not by Friday, not by Apple.** Keep it in your password manager or on paper. Every
+  week when Friday opens, and whenever you tap **Back up now** or say *"back up now"*, Friday writes
+  your documents, notes (with their pictures), medicines and settings to a *Friday backup* folder
+  there - only what changed. Each file is sealed with AES-256-GCM under a key made from your
+  passphrase with PBKDF2-HMAC-SHA256 (600,000 iterations, a random salt). `index.txt` beside them
+  lists what is in it (titles, whose, counts - no numbers). The last backup time shows in Backup and
+  Documents. Numbers saved before you set the passphrase join the backup after one Face ID.
+- **Restore on a new iPhone.** On first launch with nothing saved, Friday asks **Restore from
+  backup?**: pick the backup folder in iCloud Drive, type the passphrase, and everything comes back.
+  The self-test screen restores the backup into a scratch store - never your own - and compares the
+  counts.
+- **Devices.** Each iPhone with Friday writes its name and last backup into the backup folder, so
+  Backup lists them. **Mark removed** on an old one: the next time Friday opens there with iCloud
+  Drive reachable, it erases all of its own data. See [If an iPhone is lost or
+  replaced](#if-an-iphone-is-lost-or-replaced) for one that never comes back.
 
 Needs iOS 26 or later on an iPhone that supports Apple Intelligence (an iPhone 15 Pro or newer),
 with Apple Intelligence turned on.
@@ -366,6 +425,22 @@ reversed client ID as the return address
 **Sign out** next to an account signs that one out; **Sign out everywhere** signs out every account
 and deletes every token and every mail line on the iPhone. You can also remove Friday's access from
 your Google account's security page.
+
+### If an iPhone is lost or replaced
+
+1. On the iPhone you use now, open Friday, **...** > **Backup**, and tap **Mark removed** next to
+   the old one. If the old iPhone ever opens Friday again with iCloud Drive reachable, Friday
+   erases all of its data there.
+2. If the old iPhone never comes back online, erase it with **Find My**: on another Apple device
+   open the Find My app, or sign in at [icloud.com/find](https://www.icloud.com/find), pick the
+   iPhone and choose **Erase This Device** (Apple's steps:
+   [Erase a device in Find Devices on iCloud.com](https://support.apple.com/guide/icloud/erase-a-device-mmfc0ef36f/icloud)).
+   The erase happens the next time it is online.
+3. Remove its access to your Google account: open [myaccount.google.com](https://myaccount.google.com),
+   **Security & sign-in** > **Your devices** > **Manage all devices**, pick the old iPhone and **Sign out**
+   ([Google's steps](https://support.google.com/accounts/answer/3067630)).
+4. Your documents are safe in the encrypted backup in iCloud Drive; restore them on the new iPhone
+   with your passphrase.
 
 ## Installing it on your iPhone (from a Windows PC)
 
@@ -529,6 +604,8 @@ Code layout:
 | `Aide/Contacts` | Contacts: the store over the Contacts framework, the reader for "save Rahul ...", the check that every field is in the owner's words, finding, Undo, the system contact card for Edit, and `ContactLookup` - find contacts by name with their numbers, for features that reach someone |
 | `Aide/Messages` | Sending a WhatsApp or a text: the reader for "WhatsApp Rahul ..." and "text mom ...", the wa.me link and the international number for it, the several-matches question, and the system message composer |
 | `Aide/Photos` | Photos: the store over PhotoKit (one change block per command, no way to delete a photo), the reader for "move the last 5 screenshots to Receipts", picking by date, kind, album or count, the Yes card, Undo, and reading pictures from the photo picker |
+| `Aide/Documents` | Documents: the kinds and fields, the vault (Secure Enclave-sealed numbers, files with complete protection), the number, date and amount finders and the never-invent check, reading scans and PDFs, the typo-tolerant request reader, the chat replies with masked numbers, Reveal, Share and Copy, card due reminders, the CSV import, and the Documents screens |
+| `Aide/Backup` | The encrypted backup: PBKDF2 and AES-GCM, the picked iCloud Drive folder, the incremental backup, restore, the device list and the wipe of a removed install, and the Backup screen |
 | `AideTests` | Unit tests (nothing in them needs the model or the network); `AideTests/Feeds` holds the sample RSS, Atom and HTML pages the news tests read |
 
 To add a capability: add a tool file under `Aide/Tools` and one line in `ToolRegistry.swift`.

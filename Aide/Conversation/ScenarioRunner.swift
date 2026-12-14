@@ -82,7 +82,7 @@ enum ScenarioRunner {
         let world = ScenarioWorld(scenario.setup, clock: scenario.clock)
         let session = AideSession(dependencies: world.dependencies)
         var screen = Screen()
-        var problems: [String] = []
+        var problems: [String] = world.setupProblems.map { "setup: \($0)" }
 
         for (index, turn) in scenario.turns.enumerated() {
             let label = "turn \(index + 1)" + (turn.say.map { " \"\($0)\"" } ?? turn.tap.map { " (tap \($0))" } ?? "")

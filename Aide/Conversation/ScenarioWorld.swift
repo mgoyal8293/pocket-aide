@@ -26,6 +26,10 @@ final class ScenarioWorld {
     let medicines: InMemoryMedicineStore
     /// A made-up Gmail; nothing real.
     let mail: MemoryMailService
+    /// The documents vault: a new temporary folder with an in-memory box, never the phone's own.
+    let documents: DocumentVault
+    /// What the setup could not build; any of it fails the scenario.
+    let setupProblems: [String]
     /// What the model does this turn; the runner swaps it before every message.
     let model: ScenarioModelBox
     let dependencies: ToolRegistry.Dependencies
@@ -73,6 +77,39 @@ final class ScenarioWorld {
                      quantitySetOn: today)
         })
 
+        // A document the setup cannot save fails the scenario: a "nothing found" reply must never
+        // pass because the setup was broken.
+        var problems: [String] = []
+        let vault = DocumentVault.temporary()
+        for document in setup.documents ?? [] {
+            guard let kind = DocumentKind(rawValue: document.kind) else {
+                problems.append("document \"\(document.title)\" has an unknown kind \"\(document.kind)\"")
+                continue
+            }
+            if let text = document.expiry, Self.date(text) == nil {
+                problems.append("document \"\(document.title)\" has an unreadable expiry \"\(text)\"")
+            }
+            let person = document.person ?? DocumentPeople.me
+            if person != DocumentPeople.me, !(setup.people ?? []).contains(person) {
+                problems.append("document \"\(document.title)\" is for \"\(person)\", who is not in the family list")
+            }
+            let stored = StoredDocument(kind: kind, person: person, title: document.title,
+                                        fields: document.fields ?? [:], expiry: document.expiry.flatMap(Self.date),
+                                        addedAt: dayBefore)
+            do {
+                try vault.save(stored, secrets: document.secrets)
+            } catch {
+                problems.append("document \"\(document.title)\" was not saved: \(error.localizedDescription)")
+            }
+        }
+        let savedCount = ((try? vault.all()) ?? []).count
+        let expectedCount = (setup.documents ?? []).filter { DocumentKind(rawValue: $0.kind) != nil }.count
+        if savedCount != expectedCount {
+            problems.append("\(savedCount) documents in the vault, the setup has \(expectedCount)")
+        }
+        documents = vault
+        setupProblems = problems
+
         let offline = setup.offline ?? false
         let mailAccounts = (setup.mail?.accounts ?? []).map {
             MailAccount(address: $0.address, needsSignIn: $0.signedOut ?? false)
@@ -112,6 +149,8 @@ final class ScenarioWorld {
         }
         dependencies.pictureReader = ScenarioPictureReader(text: setup.pictureText)
         dependencies.mailService = mail
+        dependencies.documentVault = vault
+        dependencies.documentPeople = DocumentPeople.temporary(setup.people ?? [])
         self.dependencies = dependencies
     }
 

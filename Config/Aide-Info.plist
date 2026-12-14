@@ -26,6 +26,10 @@
 	<array>
 		<string>io.github.mgoyal8293.pocketaide.mail-refresh</string>
 	</array>
+	<key>NSCameraUsageDescription</key>
+	<string>Friday uses the camera only when you tap Scan in Documents, to scan an ID card, a policy or a bill. The scan stays on this iPhone and in your encrypted backup.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Friday asks for Face ID every time you reveal a full ID, account or card number or a CVV, and to add your documents' numbers to the encrypted backup.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>Friday turns what you say into text on this iPhone, without sending your voice anywhere, and sends it as your message.</string>
 </dict>

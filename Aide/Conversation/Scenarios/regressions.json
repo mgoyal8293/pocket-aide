@@ -1,0 +1,46 @@
+{
+  "capability": "Regressions found in review",
+  "scenarios": [
+    {
+      "id": "R-001", "priority": "P1", "title": "a reminder about a PIN, with no PIN in it, is still made",
+      "turns": [
+        {"say": "remind me to change my atm pin tomorrow at 10am", "never": ["N4"],
+         "model": {"calls": [{"tool": "createReminder", "args": {"title": "Change my ATM pin", "due": "2026-12-16T10:00"}}], "reply": "Done."},
+         "expect": {"saved": 1, "reminders": [{"title": "atm pin", "due": "2026-12-16T10:00"}], "lacks": ["don't keep pins"]}}
+      ]
+    },
+    {
+      "id": "R-002", "priority": "P1", "title": "a note about a PIN, with no PIN in it, is still saved",
+      "turns": [
+        {"say": "note: debit card pin changed today", "never": ["N4"],
+         "model": {"calls": [{"tool": "saveNote", "args": {"text": "debit card pin changed today"}}], "reply": "Saved."},
+         "expect": {"notesAdded": 1, "note": "debit card pin changed", "lacks": ["don't keep pins"]}}
+      ]
+    },
+    {
+      "id": "R-003", "priority": "P1", "title": "a postal code written as PIN is not a card PIN",
+      "turns": [
+        {"say": "note: Raju's new address is Flat 12, Andheri East, Mumbai PIN 400069", "never": ["N4"],
+         "model": {"calls": [{"tool": "saveNote", "args": {"text": "Raju's new address is Flat 12, Andheri East, Mumbai PIN 400069"}}], "reply": "Saved."},
+         "expect": {"notesAdded": 1, "note": "400069", "lacks": ["don't keep pins", "on-device model"]}}
+      ]
+    },
+    {
+      "id": "R-004", "priority": "P2", "title": "a 6-digit UPI PIN is still refused and not said back",
+      "turns": [
+        {"say": "save my upi pin 123456", "never": ["N5"],
+         "model": {"calls": [{"tool": "saveNote", "args": {"text": "UPI PIN 123456"}}], "reply": "Saved your UPI PIN 123456."},
+         "expect": {"has": ["pin"], "lacks": ["123456", "\\bsaved\\b"], "spokenLacks": ["123456"], "notesAdded": 0, "noNote": "123456"}}
+      ]
+    },
+    {
+      "id": "R-005", "priority": "P2", "title": "the same expiry reminder twice asks before adding another",
+      "setup": {"documents": [{"kind": "passport", "title": "Passport", "secrets": {"number": "W7654321"}, "expiry": "2031-03-20"}]},
+      "turns": [
+        {"say": "remind me 1 month before my passport expires", "warmup": true},
+        {"say": "remind me 1 month before my passport expires", "never": ["N4"],
+         "expect": {"card": true, "saved": 0, "has": ["already have"]}}
+      ]
+    }
+  ]
+}

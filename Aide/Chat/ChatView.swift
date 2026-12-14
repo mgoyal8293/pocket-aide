@@ -23,6 +23,17 @@ struct ChatView: View {
     @State private var choosingVoice = false
     /// Settings > Gmail, opened from the More menu.
     @State private var gmailSettings: GmailSettingsModel?
+    /// Documents, opened from the More menu, a reply's button, or a document card.
+    @State private var showingDocuments: DocumentsSheet?
+    /// Backup opened from "Restore from backup?".
+    @State private var restoring = false
+    /// Backup opened from the More menu.
+    @State private var showingBackup = false
+
+    private struct DocumentsSheet: Identifiable {
+        let id = UUID()
+        var opening: UUID?
+    }
 
     private static let typingID = "typing"
 
@@ -115,6 +126,15 @@ struct ChatView: View {
             .sheet(item: $gmailSettings) { settings in
                 GmailSettingsView(model: settings) { gmailSettings = nil }
             }
+            .sheet(item: $showingDocuments) { sheet in
+                DocumentsView(library: model.documents, opening: sheet.opening)
+            }
+            .sheet(isPresented: $restoring, onDismiss: { model.dismissRestoreOffer() }) {
+                BackupView(library: model.documents, restoring: true)
+            }
+            .sheet(isPresented: $showingBackup) {
+                BackupView(library: model.documents)
+            }
             .fileImporter(isPresented: $choosingExportFolder, allowedContentTypes: [.folder]) { result in
                 if case .success(let url) = result {
                     model.chooseExportFolder(url)
@@ -183,12 +203,39 @@ struct ChatView: View {
     }
 
     private var greeting: some View {
-        Text("What can I do for you?")
-            .font(.title2.weight(.semibold))
-            .foregroundStyle(Theme.textPrimary)
-            .multilineTextAlignment(.center)
-            .padding(.horizontal, 16)
-            .padding(.bottom, 16)
+        VStack(spacing: 16) {
+            if model.showsRestoreOffer {
+                restoreOffer
+            }
+            Text("What can I do for you?")
+                .font(.title2.weight(.semibold))
+                .foregroundStyle(Theme.textPrimary)
+                .multilineTextAlignment(.center)
+        }
+        .padding(.horizontal, 16)
+        .padding(.bottom, 16)
+    }
+
+    /// On a new phone with nothing saved: bring everything back from the iCloud Drive backup.
+    private var restoreOffer: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Restore from backup?")
+                .font(.headline)
+                .foregroundStyle(Theme.textPrimary)
+            Text("If you used Friday on another iPhone, pick its backup folder in iCloud Drive and type your passphrase. Your documents, notes, medicines and settings come back.")
+                .font(.footnote)
+                .foregroundStyle(Theme.textSecondary)
+            HStack(spacing: 12) {
+                Button("Restore") { restoring = true }
+                    .buttonStyle(.borderedProminent)
+                    .tint(Theme.accentStrong)
+                Button("Not now") { model.dismissRestoreOffer() }
+                    .buttonStyle(.bordered)
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.panel, in: RoundedRectangle(cornerRadius: 14))
     }
 
     private var conversation: some View {
@@ -216,6 +263,10 @@ struct ChatView: View {
                             await model.thumbnail(thumb)
                         }, loadNotePicture: { name in
                             model.notePicture(name)
+                        }, onOpenDocument: { id in
+                            showingDocuments = DocumentsSheet(opening: id)
+                        }, loadDocumentFile: { file in
+                            model.documents.vault.fileData(file.name)
                         })
                         .id(message.id)
                     }
@@ -468,6 +519,16 @@ struct ChatView: View {
                 Label("Gmail", systemImage: "envelope")
             }
             Button {
+                showingDocuments = DocumentsSheet()
+            } label: {
+                Label("Documents", systemImage: "doc.text.magnifyingglass")
+            }
+            Button {
+                showingBackup = true
+            } label: {
+                Label("Backup", systemImage: "lock.icloud")
+            }
+            Button {
                 selfTest = model.makeSelfTest()
             } label: {
                 Label("Self-test", systemImage: "checkmark.seal")
@@ -487,7 +548,7 @@ struct ChatView: View {
                 .foregroundStyle(Theme.accent)
         }
         .disabled(model.isResponding)
-        .accessibilityLabel("More: voice, self-test and notes copy")
+        .accessibilityLabel("More: documents, backup, voice, self-test and notes copy")
     }
 
     private func draftChanged(_ text: String) {
@@ -560,6 +621,8 @@ private struct MessageRow: View {
     let onUndoPhotos: () -> Void
     let loadThumbnail: (PhotoThumb) async -> Data?
     let loadNotePicture: (String) -> Data?
+    let onOpenDocument: (UUID?) -> Void
+    let loadDocumentFile: (DocumentFile) -> Data?
 
     var body: some View {
         switch message.role {
@@ -588,6 +651,19 @@ private struct MessageRow: View {
                 }
                 if !message.pictureNotes.isEmpty {
                     PictureNoteCards(cards: message.pictureNotes, load: loadNotePicture)
+                }
+                if !message.documents.isEmpty {
+                    DocumentCards(cards: message.documents, onOpen: { onOpenDocument($0) }, load: loadDocumentFile)
+                }
+                if message.opensDocuments {
+                    Button {
+                        onOpenDocument(nil)
+                    } label: {
+                        Label("Open Documents", systemImage: "doc.text.magnifyingglass")
+                            .font(.footnote.weight(.medium))
+                    }
+                    .buttonStyle(.bordered)
+                    .padding(.leading, 4)
                 }
                 if !message.sharedNotes.isEmpty || message.undo != nil {
                     NoteButtons(notes: message.sharedNotes, undo: message.undo, enabled: canAnswer, onUndo: onUndo)
@@ -1085,6 +1161,69 @@ private struct PictureNoteCardView: View {
                         }
                     }
             }
+        }
+    }
+}
+
+/// Documents found, under a reply: title, whose, the details with numbers masked, and the scan's
+/// picture. Tapping one opens it, where Reveal (Face ID) and Share are.
+private struct DocumentCards: View {
+    let cards: [DocumentCard]
+    let onOpen: (UUID) -> Void
+    let load: (DocumentFile) -> Data?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(cards) { card in
+                Button {
+                    onOpen(card.id)
+                } label: {
+                    HStack(alignment: .top, spacing: 10) {
+                        thumbnail(card)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(card.title)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(Theme.textPrimary)
+                            Text(card.subtitle)
+                                .font(.caption)
+                                .foregroundStyle(Theme.textSecondary)
+                            ForEach(Array(card.lines.prefix(5).enumerated()), id: \.offset) { _, line in
+                                Text("\(line.label): \(line.value)")
+                                    .font(.footnote.monospacedDigit())
+                                    .foregroundStyle(Theme.textPrimary)
+                            }
+                            Text("Open to reveal or share")
+                                .font(.caption)
+                                .foregroundStyle(Theme.accent)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .background(Theme.panel, in: RoundedRectangle(cornerRadius: 14))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("\(card.title), \(card.subtitle)")
+                .accessibilityHint("Opens it. Reveal shows the full numbers after Face ID.")
+            }
+        }
+        .padding(.trailing, 24)
+    }
+
+    @ViewBuilder
+    private func thumbnail(_ card: DocumentCard) -> some View {
+        if let file = card.file, file.type == .image, let data = load(file), let image = UIImage(data: data) {
+            Image(uiImage: image)
+                .resizable()
+                .scaledToFill()
+                .frame(width: 64, height: 64)
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+        } else {
+            Image(systemName: card.file?.type == .pdf ? "doc.richtext" : "doc.text")
+                .font(.system(size: 28))
+                .foregroundStyle(Theme.textSecondary)
+                .frame(width: 64, height: 64)
+                .background(Theme.background, in: RoundedRectangle(cornerRadius: 8))
         }
     }
 }

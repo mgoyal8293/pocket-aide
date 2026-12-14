@@ -140,7 +140,23 @@ struct ScenarioSetup: Codable, Sendable {
         var messages: [Message]?
     }
 
+    /// A saved document: its kind (a `DocumentKind` raw value: "pan", "passport", "card"), whose
+    /// ("me" when nil, or a name from `people`), its title, its plain fields and the numbers kept
+    /// sealed (both by `FieldKey` raw value: "bank", "dueDay", "number", "cardNumber"), and when it
+    /// expires, yyyy-MM-dd.
+    struct Document: Codable, Sendable {
+        var kind: String
+        var person: String?
+        var title: String
+        var fields: [String: String]?
+        var secrets: [String: String]?
+        var expiry: String?
+    }
+
     var reminders: [Reminder]?
+    /// His family list for documents ("Papa", "Bhaiya"); "me" is always on it.
+    var people: [String]?
+    var documents: [Document]?
     /// "granted" (the default), "denied", "restricted".
     var reminderAccess: String?
     /// Saving, deleting and moving reminders fails, as when Reminders refuses a write.
