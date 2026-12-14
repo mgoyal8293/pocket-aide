@@ -96,6 +96,25 @@ over the old one).
   exists because the model cannot run in the GitHub build.
 - **Refresh reminder.** From day 5 after installing or refreshing in AltStore, a thin line at the top
   says how many days are left before Friday needs a refresh.
+- **Medicines.** Say *"medicines"*, *"medicine list"* or *"refill"* and Friday lists your
+  medicines with the days each has left, soonest to run out first. Tap one (or name it) to see its
+  quantity, daily dosage and days left, with three buttons:
+  - **Refill** asks how many tablets you are adding and **adds** them to what is left.
+  - **Update quantity** asks for the actual total you have and **replaces** the stock with it (for
+    when some expired, or the medicine changed).
+  - **Change dosage** asks for the tablets at morning, afternoon, lunch and dinner, one at a time
+    (0 for none, 0.5 for half), and leaves the stock alone.
+
+  After opening one, *"refill it with 30"* or *"update quantity to 50"* means that one. Say
+  *"add a medicine"* (or *"add Metformin, 60 tablets, 1 morning 1 dinner"*) to add one, and
+  *"remove Metformin"* to remove one - nothing is removed until you tap **Yes**. Every reply about
+  medicines is built from what is stored on the phone, not written by the model. The medicines are
+  kept only on this iPhone, in Friday's own storage.
+- **Running low.** Ten days before a medicine runs out, Friday sends a notification at 9am (a local
+  notification on the phone; no server). It is moved whenever you refill, update the quantity or
+  change the dosage. The first time you add a medicine, Friday says why and iOS asks whether it may
+  send notifications; if you say no, the line at the top of the screen still tells you when you open
+  Friday, for example *"Metformin runs out in 8 days."*
 - **Plain questions** get a plain, short answer. Anything Friday has no tool for yet (contacts,
   mail and so on) gets "I can't do that yet" and a list of what it can do.
 - The first time you ask for or about a reminder, iOS asks whether the app may use Reminders. If you say no,
@@ -185,7 +204,8 @@ still downloading.
    **Sideload .ipa...** menu item, shown by holding **Shift** while clicking its icon.)*
    AltServer must be running on the PC, on the same Wi-Fi, when you do this.
 3. **Aide** appears on the Home Screen. The first time you ask for a reminder, allow Reminders
-   access with **Full Access**.
+   access with **Full Access**. The first time you add a medicine, allow notifications so Friday
+   can tell you when one is about to run out.
 
 A free Apple ID can have only 3 sideloaded apps active at a time
 ([AltStore: activating apps](https://faq.altstore.io/altstore-classic/activating-apps)).
@@ -230,6 +250,7 @@ Code layout:
 | `Aide/SelfTest` | The on-phone self-test screen |
 | `Aide/Tools` | One file per tool, and `ToolRegistry.swift`, the one place tools are registered |
 | `Aide/Reminders` | Due-date checks and the EventKit reminder store |
+| `Aide/Medicines` | The medicine planner: its arithmetic (`MedicineMaths`), the store on the phone, the conversation and the refill notifications |
 | `AideTests` | Unit tests (nothing in them needs the model or the network); `AideTests/Feeds` holds the sample RSS, Atom and HTML pages the news tests read |
 
 To add a capability: add a tool file under `Aide/Tools` and one line in `ToolRegistry.swift`.

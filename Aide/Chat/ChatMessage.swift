@@ -32,6 +32,8 @@ struct ChatMessage: Identifiable, Equatable {
     let role: Role
     let text: String
     var confirmation: Confirmation?
+    /// Buttons under the reply: a medicine to open, or Refill, Change dosage, Update quantity.
+    var actions: [ChatAction] = []
     /// Notes shown in the reply, each with a Share button.
     var sharedNotes: [SharedNote] = []
     var undo: Undo?
@@ -62,9 +64,26 @@ struct AideReply: Equatable, Sendable {
     var sharedNotes: [SharedNote] = []
     /// The note the reply saved, for its Undo button.
     var undoNote: UUID?
+    /// Buttons to show under the reply.
+    var actions: [ChatAction] = []
+    /// Set on the first medicine added: iOS is asked for notifications once the reply, which
+    /// says why, has been shown.
+    var asksNotificationPermission = false
     /// News stories the reply shows as cards.
     var news: [NewsCard] = []
     /// What is read aloud instead of the text, when the text is not meant to be read: for news,
     /// only "Here are 6 stories."
     var spoken: String?
+}
+
+extension AideReply {
+    init(_ output: MedicineOutput, startedFresh: Bool) {
+        self.init(
+            text: output.text,
+            confirmation: output.confirmation,
+            startedFresh: startedFresh,
+            actions: output.actions,
+            asksNotificationPermission: output.asksNotificationPermission
+        )
+    }
 }

@@ -23,6 +23,8 @@ final class AideSession {
     }
 
     private var state: ReminderConversationState { dependencies.reminderState }
+    private var medicineState: MedicineConversationState { dependencies.medicineState }
+    private var medicines: MedicineDesk { ToolRegistry.medicines(dependencies) }
     private var notes: NoteConversationState { dependencies.noteState }
     private var news: NewsConversationState { dependencies.newsState }
 
@@ -33,12 +35,14 @@ final class AideSession {
     func reply(to text: String) async -> AideReply {
         var startedFresh = state.noteMessage(at: dependencies.now())
         if startedFresh {
+            medicineState.reset()
             notes.reset()
             news.reset()
         }
         var message = text
         if let rest = FreshStart.request(in: text) {
             state.reset()
+            medicineState.reset()
             notes.reset()
             news.reset()
             startedFresh = true
@@ -48,28 +52,49 @@ final class AideSession {
             message = rest
         }
 
+        // A medicine question's answer, "medicines", or "refill it with 30" is handled in code.
+        // The fast path's commands ("note: ...", a reminder at a time) go first.
+        // A website given for a news source just named is the news answer, not a medicine one.
+        let givesNewsSite = news.awaitingSite != nil && FeedDiscovery.site(from: message) != nil
+        if !givesNewsSite, FastPath.parse(message, now: dependencies.now(), calendar: dependencies.calendar) == nil,
+           let direct = await medicines.direct(message) {
+            notes.moveOn()
+            state.setTopic("medicines")
+            state.recordTurn(owner: message, reply: direct.text)
+            return AideReply(direct, startedFresh: startedFresh)
+        }
+
         dependencies.replyBoard.clear()
         _ = state.takeOffered()
+        _ = medicineState.takeTurn()
         _ = news.takeTurn()
         notes.beginTurn(message: message)
 
         let shown: String
+        var built: [String] = []
         if let fast = await fastReply(to: message) {
             shown = fast
         } else {
             let modelReply = await modelReply(to: message)
-            let built = dependencies.replyBoard.take()
+            built = dependencies.replyBoard.take()
             let asides = dependencies.replyBoard.takeAsides()
             shown = built.isEmpty ? modelReply : (asides + built).joined(separator: "\n\n")
         }
 
         let offered = state.takeOffered()
         let noteTurn = notes.takeTurn()
+        let medicineTurn = medicineState.takeTurn()
+        if medicineTurn != nil {
+            state.setTopic("medicines")
+        }
         var waiting = offered.flatMap { offered in
             state.pending?.id == offered.id ? offered.id : nil
         }
         if waiting == nil, let noteOffer = noteTurn.offered, notes.pending?.id == noteOffer.id {
             waiting = noteOffer.id
+        }
+        if waiting == nil {
+            waiting = medicineTurn?.confirmation
         }
         let newsTurn = news.takeTurn()
         state.recordTurn(owner: message, reply: shown)
@@ -80,18 +105,42 @@ final class AideSession {
             startedFresh: startedFresh,
             sharedNotes: noteTurn.shown.map { SharedNote($0, locale: dependencies.locale) },
             undoNote: noteTurn.saved?.id,
+            actions: built.isEmpty ? [] : medicineTurn?.actions ?? [],
+            asksNotificationPermission: medicineTurn?.asksNotificationPermission ?? false,
             news: newsTurn.stories.map { NewsCard($0, now: shownAt) },
             spoken: newsTurn.spoken
         )
     }
 
-    /// Whether `text` can be answered with the model unavailable: a fast-path command.
+    /// The owner tapped a button under a reply (a medicine, Refill, Change dosage, Update
+    /// quantity). The reply is built in code.
+    func tap(_ action: ChatAction) async -> AideReply {
+        state.noteTap(at: dependencies.now())
+        let output = await medicines.tap(action.kind)
+        notes.moveOn()
+        state.setTopic("medicines")
+        state.recordTurn(owner: "(tapped \(action.title))", reply: output.text)
+        return AideReply(output, startedFresh: false)
+    }
+
+    /// The line shown on opening Friday: medicines at their refill lead, or nil.
+    func lowStockLine() -> String? {
+        medicines.lowStockLine()
+    }
+
+    /// Asks iOS for notifications, after the reply explaining why has been shown.
+    func requestNotificationPermission() async {
+        await medicines.requestNotificationPermission()
+    }
+
+    /// Whether `text` can be answered with the model unavailable: a fast-path command, or a
+    /// medicine request handled in code.
     func answersWithoutModel(_ text: String) -> Bool {
         if news.awaitingSite != nil, FeedDiscovery.site(from: text) != nil {
             return true
         }
         guard let command = FastPath.parse(text, now: dependencies.now(), calendar: dependencies.calendar) else {
-            return false
+            return medicines.answersInCode(text)
         }
         if command == .whenWasThat {
             return notes.noteJustShown != nil
@@ -174,7 +223,9 @@ final class AideSession {
     func confirm(_ id: UUID) async -> String {
         state.noteTap(at: dependencies.now())
         let text: String
-        if let noteText = ToolRegistry.noteChanges(dependencies).confirm(id) {
+        if let removed = await medicines.confirmRemoval(id) {
+            text = removed
+        } else if let noteText = ToolRegistry.noteChanges(dependencies).confirm(id) {
             text = noteText
         } else {
             text = await ToolRegistry.changes(dependencies).confirm(id)
@@ -187,7 +238,9 @@ final class AideSession {
     /// The owner tapped Cancel: nothing changes.
     func cancel(_ id: UUID) -> String {
         state.noteTap(at: dependencies.now())
-        let text = ToolRegistry.noteChanges(dependencies).cancel(id) ?? ToolRegistry.changes(dependencies).cancel(id)
+        let text = medicines.cancelRemoval(id)
+            ?? ToolRegistry.noteChanges(dependencies).cancel(id)
+            ?? ToolRegistry.changes(dependencies).cancel(id)
         notes.moveOn()
         state.recordTurn(owner: "(tapped Cancel)", reply: text)
         return text
@@ -196,6 +249,7 @@ final class AideSession {
     /// The owner started a new conversation from the top bar: everything remembered is dropped.
     func startOver() {
         state.reset()
+        medicineState.reset()
         notes.reset()
         news.reset()
     }
@@ -234,7 +288,8 @@ final class AideSession {
     private func freshSession(now: Date, message: String) -> LanguageModelSession {
         let summary = NoteSummary.adding(
             notes.noteJustShown,
-            to: ConversationSummary.text(state, now: now, calendar: dependencies.calendar, locale: dependencies.locale),
+            to: ConversationSummary.text(state, now: now, calendar: dependencies.calendar, locale: dependencies.locale,
+                                         medicines: medicineState),
             locale: dependencies.locale)
         let instructions = SessionInstructions.text(
             now: now,

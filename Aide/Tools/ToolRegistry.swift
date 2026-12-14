@@ -13,6 +13,13 @@ enum ToolRegistry {
         var replyBoard = ToolReplyBoard()
         /// The running summary of the conversation, and the change waiting for Yes or Cancel.
         var reminderState = ReminderConversationState()
+        /// The owner's medicines, kept on the phone.
+        var medicineStore: any MedicineStore = InMemoryMedicineStore()
+        /// Local notifications for medicines about to run out.
+        var medicineNotifier: any MedicineNotifier = SilentMedicineNotifier()
+        /// The medicine last talked about, the question waiting for an answer, the removal
+        /// waiting for Yes.
+        var medicineState = MedicineConversationState()
         /// Where notes are kept on the phone.
         var noteStore: any NoteStore = MemoryNoteStore()
         /// The note last shown, the notes shown this turn and the note delete waiting for Yes.
@@ -34,6 +41,8 @@ enum ToolRegistry {
                 calendar: .autoupdatingCurrent,
                 locale: .autoupdatingCurrent,
                 now: { Date() },
+                medicineStore: FileMedicineStore(),
+                medicineNotifier: LocalMedicineNotifier(),
                 noteStore: notes,
                 notesExporter: NotesExporter(store: notes),
                 newsDesk: NewsDesk.live(locale: .autoupdatingCurrent)
@@ -53,6 +62,9 @@ enum ToolRegistry {
         }
         if domains.contains(.notes) {
             tools += noteTools(dependencies)
+        }
+        if domains.contains(.medicines) {
+            tools += medicineTools(dependencies)
         }
         if domains.contains(.news) {
             tools.append(newsTool(dependencies))
@@ -108,6 +120,29 @@ enum ToolRegistry {
                 board: dependencies.replyBoard
             ),
         ]
+    }
+
+    static func medicineTools(_ dependencies: Dependencies) -> [any Tool] {
+        [
+            ShowMedicinesTool(desk: medicines(dependencies), board: dependencies.replyBoard),
+            RefillMedicineTool(desk: medicines(dependencies), board: dependencies.replyBoard),
+            UpdateMedicineQuantityTool(desk: medicines(dependencies), board: dependencies.replyBoard),
+            ChangeMedicineDosageTool(desk: medicines(dependencies), board: dependencies.replyBoard),
+            AddMedicineTool(desk: medicines(dependencies), board: dependencies.replyBoard),
+            RemoveMedicineTool(desk: medicines(dependencies), board: dependencies.replyBoard),
+        ]
+    }
+
+    /// The medicine planner, over the phone's store and notifications.
+    static func medicines(_ dependencies: Dependencies) -> MedicineDesk {
+        MedicineDesk(
+            store: dependencies.medicineStore,
+            notifier: dependencies.medicineNotifier,
+            state: dependencies.medicineState,
+            calendar: dependencies.calendar,
+            locale: dependencies.locale,
+            now: dependencies.now
+        )
     }
 
     /// Carries out a note delete the owner confirmed with Yes, and Undo on a saved note.

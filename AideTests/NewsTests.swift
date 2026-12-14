@@ -523,7 +523,7 @@ final class NewsCommandTests: XCTestCase {
 
     func testRouting() {
         XCTAssertEqual(ToolRouter.domains(for: "anything in the news about the floods?"), [.news])
-        XCTAssertEqual(ToolRouter.domains(for: "remind me to read the news tomorrow"), [.reminders, .notes, .news])
+        XCTAssertEqual(ToolRouter.domains(for: "remind me to read the news tomorrow"), ToolDomain.all.union([.news]))
         XCTAssertEqual(ToolRouter.domains(for: "delete it"), ToolDomain.all)
         XCTAssertFalse(ToolDomain.all.contains(.news), "News takes room only when asked for")
     }

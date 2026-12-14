@@ -10,6 +10,8 @@ final class ChatViewModel {
     var draft = ""
     private(set) var isResponding = false
     private(set) var availabilityNotice: String?
+    /// "Metformin runs out in 8 days": medicines at their refill lead, shown at the top.
+    private(set) var lowStockNotice: String?
     /// From day 5 of AltStore's 7 days: how many are left before a refresh is needed.
     private(set) var expiryBanner: String?
 
@@ -24,6 +26,25 @@ final class ChatViewModel {
         self.preferences = preferences ?? Preferences()
         self.speaker = speaker ?? ReplySpeaker()
         refreshAvailability()
+        refreshLowStock()
+    }
+
+    /// Reads which medicines are at their refill lead, for the line at the top. It works whether
+    /// or not notifications are allowed.
+    func refreshLowStock() {
+        lowStockNotice = session.lowStockLine()
+    }
+
+    /// The owner tapped a button under a reply. What was tapped shows as their message, and the
+    /// reply is built in code.
+    func tap(_ action: ChatAction) async {
+        guard !isResponding else { return }
+        speaker.stop()
+        messages.append(ChatMessage(role: .owner, text: action.title))
+        isResponding = true
+        defer { isResponding = false }
+        let reply = await session.tap(action)
+        await show(reply)
     }
 
     /// Centred box while nothing has been said; the conversation once something has.
@@ -40,10 +61,12 @@ final class ChatViewModel {
         availabilityNotice = ModelStatus(SystemLanguageModel.default.availability).notice
     }
 
-    /// The app came to the front: the notices are read again and, once a week, the notes are
-    /// copied to Files.
+    /// The app came to the front: the notices are read again (the low-stock line too) and, once a
+    /// week, the notes are copied to Files. Refill notifications are not touched here; they move
+    /// only when the stock or dose changes, so opening the app never sends another one.
     func becameActive() {
         refreshAvailability()
+        refreshLowStock()
         let dependencies = session.dependencies
         let now = dependencies.now()
         expiryBanner = RefreshExpiry.banner(RefreshExpiry.current(), now: now)
@@ -135,6 +158,10 @@ final class ChatViewModel {
                 messages.insert(ChatMessage(role: .notice, text: FreshStart.notice), at: ownerIndex)
             }
         }
+        await show(reply)
+    }
+
+    private func show(_ reply: AideReply) async {
         if reply.confirmation != nil {
             expireWaitingConfirmations()
         }
@@ -142,11 +169,17 @@ final class ChatViewModel {
             role: .aide,
             text: reply.text,
             confirmation: reply.confirmation.map { ChatMessage.Confirmation(changeID: $0) },
+            actions: reply.actions,
             sharedNotes: reply.sharedNotes,
             undo: reply.undoNote.map { ChatMessage.Undo(noteID: $0) },
             news: reply.news
         ))
         speakIfOn(reply.spoken ?? reply.text)
+        refreshLowStock()
+        if reply.asksNotificationPermission {
+            // Asked only after the reply saying why is on screen.
+            await session.requestNotificationPermission()
+        }
     }
 
     /// Whether the top bar's new-conversation button can be used now.
@@ -182,6 +215,7 @@ final class ChatViewModel {
         }
         messages.append(ChatMessage(role: .aide, text: text))
         speakIfOn(text)
+        refreshLowStock()
     }
 
     private func speakIfOn(_ reply: String) {
