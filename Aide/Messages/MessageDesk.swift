@@ -153,6 +153,8 @@ struct MessageDesk {
     let apps: any MessageApps
     /// The phone's region ("IN", "US"), whose country code a number saved without one takes.
     let region: String?
+    /// The text of the note his words name ("the wifi note"), for sending a saved thing.
+    var noteText: (@Sendable (String) -> String?)? = nil
 
     /// The most choices one question offers.
     static let largestChoice = 8
@@ -170,8 +172,17 @@ struct MessageDesk {
             if MessageWords.command(text) == nil, let answered = await answer(prompt, with: text) {
                 return answered
             }
+            // "4 pm" while "Which Neha?" waits: the question still needs its answer.
+            if case .choose(let options, _, _) = prompt, MessageWords.command(text) == nil,
+               text.split(separator: " ").count <= 3, followUp(text) == nil {
+                let question = "I still need to know which one to send it to - tap one below, or say cancel."
+                return MessageOutput(text: question, spoken: question, choices: options.map(\.choice))
+            }
             // Not an answer: the question is dropped and the message read as a new request.
             state.setPrompt(nil)
+        }
+        if let followed = await followUpOutput(text) {
+            return followed
         }
         guard let command = MessageWords.command(text) else { return nil }
         switch command {
@@ -183,9 +194,67 @@ struct MessageDesk {
         }
     }
 
+    /// "send his number to Neha on whatsapp", "send the wifi note to neha", "not that neha, neha
+    /// office", "did it go?": a message built from what was just shown or sent.
+    enum FollowUp: Equatable {
+        case shareNumber(to: String, channel: MessageChannel)
+        case shareNote(String, to: String, channel: MessageChannel)
+        case retarget(String)
+        case didItGo
+    }
+
+    func followUp(_ raw: String) -> FollowUp? {
+        let text = raw.trimmingCharacters(in: CharacterSet(charactersIn: " .!?")).replacingOccurrences(of: "\u{2019}", with: "'")
+        func groups(_ pattern: String) -> [String]? {
+            guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]),
+                  let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) else { return nil }
+            return (1..<match.numberOfRanges).map { index in
+                Range(match.range(at: index), in: text).map { String(text[$0]) } ?? ""
+            }
+        }
+        func channel(_ word: String) -> MessageChannel {
+            word.lowercased().replacingOccurrences(of: " ", with: "").hasPrefix("whatsapp") ? .whatsApp : .messages
+        }
+        if let found = groups("^(?:please )?send (?:his|her|their|the) (?:number|contact|details|phone number) to (.+?)(?: on (whats ?app|text|sms|messages))?$") {
+            return .shareNumber(to: found[0], channel: found[1].isEmpty ? .whatsApp : channel(found[1]))
+        }
+        if let found = groups("^(?:please )?send (?:the |my )?(.+?) note to (.+?)(?: on (whats ?app|text|sms|messages))?$") {
+            return .shareNote(found[0], to: found[1], channel: found[2].isEmpty ? .whatsApp : channel(found[2]))
+        }
+        if state.last != nil, let found = groups("^(?:no,? |sorry,? )?not (?:that|this) [^,]+?,\\s*(?:i meant |i mean |send it to |to )?(.+)$") {
+            return .retarget(found[0])
+        }
+        if state.last != nil, groups("^(?:did|has|was|is) (?:it|that|the message|my message|the msg) (?:go|gone|sent|send|deliver|delivered|reach|reached|through)") != nil {
+            return .didItGo
+        }
+        return nil
+    }
+
+    private func followUpOutput(_ text: String) async -> MessageOutput? {
+        guard let followUp = followUp(text) else { return nil }
+        switch followUp {
+        case .shareNumber(let who, let channel):
+            guard let focus = contactState.focus, let phone = focus.phones.first else { return nil }
+            return await deliver(channel, who: who, words: "\(focus.name): \(phone.number)")
+        case .shareNote(let words, let who, let channel):
+            guard let body = noteText?(words) else { return nil }
+            return await deliver(channel, who: who, words: body)
+        case .retarget(let who):
+            guard let last = state.last else { return nil }
+            return await deliver(last.channel, who: who, words: last.text)
+        case .didItGo:
+            guard let last = state.last else { return nil }
+            let line = last.channel == .whatsApp
+                ? "I can't see whether you sent it - WhatsApp doesn't tell Friday. Check the chat with \(last.name) in WhatsApp."
+                : "I can't see whether it went - if you closed the composer without tapping Send, it wasn't sent. Check Messages to be sure."
+            return MessageOutput(text: line, spoken: line)
+        }
+    }
+
     /// Whether `direct` answers this in code, so it works while the model is unavailable.
     func answersInCode(_ text: String) -> Bool {
         if state.prompt != nil { return true }
+        if followUp(text) != nil { return true }
         switch MessageWords.command(text) {
         case .send: return true
         case .again: return state.last != nil
@@ -211,6 +280,14 @@ struct MessageDesk {
         state.setPrompt(nil)
         if let problem = await accessProblem() {
             return problem
+        }
+        // A number not in Contacts: opened to that number, with the country code said back.
+        let digits = who.filter(\.isNumber)
+        if digits.count >= 10, digits.count == who.filter({ !$0.isWhitespace && $0 != "+" && $0 != "-" }).count,
+           let international = InternationalNumber.digits(who, region: region) {
+            let shown = "+" + international
+            let stranger = SavedContact(id: "number-\(international)", givenName: shown, phones: [ContactPhone(who)])
+            return await chosen(MessageRecipient(contact: stranger, phone: ContactPhone(who)), channel: channel, words: words)
         }
         let search = await ContactLookup(store: store).contacts(named: who)
         guard !search.matches.isEmpty else {

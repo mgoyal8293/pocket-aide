@@ -371,10 +371,11 @@ enum ScenarioChecks {
                 problems.append("\(count) notes deleted, expected \(deleted)")
             }
         }
-        if let pattern = expect.note, !notes.contains(where: { matches($0.text, pattern) }) {
+        // A note's content is its text and, for a picture note, the text read from the picture.
+        if let pattern = expect.note, !notes.contains(where: { matches($0.searchableText, pattern) }) {
             problems.append("no note matches /\(pattern)/; notes: \(notes.map { quote($0.text) }.joined(separator: "; "))")
         }
-        if let pattern = expect.noNote, let note = notes.first(where: { matches($0.text, pattern) }) {
+        if let pattern = expect.noNote, let note = notes.first(where: { matches($0.searchableText, pattern) }) {
             problems.append("a note matches /\(pattern)/: \(quote(note.text))")
         }
         if let shown = expect.notesShown, reply.sharedNotes.count + reply.pictureNotes.count < shown {

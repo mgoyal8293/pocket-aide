@@ -96,8 +96,10 @@ enum ToolRegistry {
 
         /// WhatsApp and text messages to a contact, found with the contacts lookup.
         var messages: MessageDesk {
-            MessageDesk(store: contactStore, contactState: contactState, state: messageState,
-                        apps: messageApps, region: InternationalNumber.region(of: locale))
+            let book = noteBook
+            return MessageDesk(store: contactStore, contactState: contactState, state: messageState,
+                               apps: messageApps, region: InternationalNumber.region(of: locale),
+                               noteText: { words in ((try? book.matching(words)) ?? []).first?.text })
         }
 
         var noteBook: NoteBook {

@@ -492,7 +492,7 @@ struct PictureNoteRequest: Equatable {
 
 /// How a message sent with pictures, or in answer about them, is read: an album named, or a note.
 enum PictureNoteWords {
-    private static let pronouns = "(?:all (?:of )?)?(?:it|this|that|these|those|them|this one|that one|the pictures?|the screenshots?|the photos?)"
+    private static let pronouns = "(?:all (?:of )?)?(?:it|this|that|these|those|them|both|both of them|this one|that one|the pictures?|the screenshots?|the photos?)"
     private static let nouns = "(?:photo|picture|pic|image|screen ?shot|ss)s?"
 
     /// "Save it to Receipts", "put these in the Goa album", "add to my Trip album": an album is named.

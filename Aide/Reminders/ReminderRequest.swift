@@ -11,7 +11,7 @@ struct ReminderPlan: Equatable, Sendable {
 }
 
 /// What a reminder request asks for.
-enum ReminderAsk: Equatable, Sendable {
+enum ReminderRequestOutcome: Equatable, Sendable {
     /// Everything is known: create these (more than one when he named several).
     case create([ReminderPlan])
     /// The title is known; when is not. The draft waits for the answer.
@@ -107,9 +107,14 @@ struct ReminderRequestReader {
     }
 
     /// A new reminder request, or nil when the message is not one.
-    func read(_ text: String) -> ReminderAsk? {
+    func read(_ text: String) -> ReminderRequestOutcome? {
         let all = Self.words(text)
         guard !all.keys.isEmpty, !text.contains("?") || all.keys.contains("remind") else { return nil }
+        // "remind me 3 days before it expires": the date is on a saved picture, which the picture
+        // notes read; not a reminder this reader can date.
+        if all.keys.contains(where: { $0.hasPrefix("expir") || $0 == "validity" }) {
+            return nil
+        }
 
         // Where the request starts and which words open it.
         var triggerAt: (start: Int, length: Int)?
@@ -168,7 +173,7 @@ struct ReminderRequestReader {
     }
 
     /// The request after its opening words: one reminder, or several named in one breath.
-    private func readRequest(_ all: Words, skipping trigger: Set<Int>) -> ReminderAsk? {
+    private func readRequest(_ all: Words, skipping trigger: Set<Int>) -> ReminderRequestOutcome? {
         let keys = all.keys
         // "remind me 8am walk, 1pm lunch with Neha, 6pm call dad"; "remind me 7 gym and 9 office call".
         let segments = split(all, skipping: trigger)
@@ -188,7 +193,7 @@ struct ReminderRequestReader {
         return single(all, skipping: trigger)
     }
 
-    private func single(_ all: Words, skipping trigger: Set<Int>) -> ReminderAsk? {
+    private func single(_ all: Words, skipping trigger: Set<Int>) -> ReminderRequestOutcome? {
         let (reading, used) = WhenReader(now: now, calendar: calendar).read(all.keys)
         var title = titleWords(all, skipping: used.union(trigger))
         if title.isEmpty, let before = reading.before, !before.event.isEmpty {
@@ -257,7 +262,7 @@ struct ReminderRequestReader {
     // MARK: Deciding
 
     /// What the title and when-words come to: a reminder, or the one question still to ask.
-    func decide(title: String, reading: WhenReading) -> ReminderAsk {
+    func decide(title: String, reading: WhenReading) -> ReminderRequestOutcome {
         // "remind me to call": who first, and when, in one question.
         let verbOnly: Set<String> = ["call", "text", "message", "email", "meet", "visit", "ring", "phone", "pay", "wish"]
         if verbOnly.contains(title.lowercased()) {
@@ -309,7 +314,7 @@ struct ReminderRequestReader {
     }
 
     /// A draft with everything it needs becomes a reminder; otherwise the one thing missing is asked.
-    func complete(_ draft: ReminderDraftState, defaultedFrom: String? = nil, guessedHalf: Bool = false) -> ReminderAsk {
+    func complete(_ draft: ReminderDraftState, defaultedFrom: String? = nil, guessedHalf: Bool = false) -> ReminderRequestOutcome {
         let title = draft.title
         let lower = Self.lowerFirst(title)
         if draft.repeatNeedsDay {
@@ -393,7 +398,7 @@ struct ReminderRequestReader {
 
     /// The draft's question answered: "Each month", "30th", "afternoon", "5pm", "tomorrow".
     /// Nil when the message is not an answer to it.
-    func answer(_ text: String, to draft: ReminderDraftState) -> ReminderAsk? {
+    func answer(_ text: String, to draft: ReminderDraftState) -> ReminderRequestOutcome? {
         let all = Self.words(text)
         guard !all.keys.isEmpty else { return nil }
         let (reading, used) = WhenReader(now: now, calendar: calendar).read(all.keys)

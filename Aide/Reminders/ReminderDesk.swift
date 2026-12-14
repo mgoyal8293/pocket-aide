@@ -41,7 +41,7 @@ struct ReminderDesk {
         return await act(ask)
     }
 
-    private func act(_ ask: ReminderAsk) async -> ReminderFollowUpOutput {
+    private func act(_ ask: ReminderRequestOutcome) async -> ReminderFollowUpOutput {
         switch ask {
         case .cannot(let line):
             state.setDraft(nil)

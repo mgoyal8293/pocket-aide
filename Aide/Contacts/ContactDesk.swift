@@ -30,6 +30,12 @@ struct ContactDesk {
             // Not an answer: the question is dropped and the message read as a new request.
             state.setPrompt(nil)
         }
+        if let birthday = await birthday(text) {
+            return birthday
+        }
+        if let calling = callRequest(text) {
+            return calling
+        }
         guard let request = command(text) else { return nil }
         switch request {
         case .save(let parse):
@@ -45,6 +51,50 @@ struct ContactDesk {
             guard let focus = state.focus else { return nil }
             return await addDetail(field, value: value, to: focus.id, said: text)
         }
+    }
+
+    /// "when is bhaiya's birthday": Friday keeps no birthdays, so it says so plainly - never a
+    /// date from nowhere.
+    private func birthday(_ raw: String) async -> ContactOutput? {
+        let text = raw.trimmingCharacters(in: CharacterSet(charactersIn: " ?.!")).replacingOccurrences(of: "\u{2019}", with: "'")
+        guard let regex = try? NSRegularExpression(pattern: "^(?:when(?:'s| is) |what(?:'s| is) |tell me )?(?:my )?([\\p{L} ]+?)(?:'s|s')? (?:birthday|bday|b'day|date of birth)$", options: [.caseInsensitive]),
+              let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
+              let range = Range(match.range(at: 1), in: text)
+        else { return nil }
+        let who = String(text[range]).trimmingCharacters(in: .whitespaces)
+        guard !who.isEmpty, !["my", "your", "the", "his", "her", "whose", "whos"].contains(who.lowercased()) else { return nil }
+        let found = ContactMatcher.matches(who, in: (try? store.all()) ?? [])
+        let line = found.first.map { "\($0.name)'s birthday isn't saved, so I don't know it. Tell me the date and I can set a yearly reminder." }
+            ?? "No contact named \(who), and no birthday saved for them, so I don't know it."
+        return ContactOutput(text: line, spoken: line)
+    }
+
+    /// "call rocky": Friday cannot place a call, so it shows the closest contacts - names that sound
+    /// alike too, since speech mishears them - and asks which, with the number to tap.
+    private func callRequest(_ raw: String) -> ContactOutput? {
+        let text = raw.trimmingCharacters(in: CharacterSet(charactersIn: " ?.!"))
+        guard let regex = try? NSRegularExpression(pattern: "^(?:please )?(?:call|ring|phone|dial) ([\\p{L}]+(?: [\\p{L}]+)?)$", options: [.caseInsensitive]),
+              let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
+              let range = Range(match.range(at: 1), in: text)
+        else { return nil }
+        let who = String(text[range])
+        let all = (try? store.all()) ?? []
+        var found = ContactMatcher.matches(who, in: all)
+        let spoken = who.lowercased()
+        let alike = all.filter { contact in
+            !found.contains(where: { $0.id == contact.id })
+                && ReminderMatcher.distance(contact.givenName.lowercased(), spoken) <= 2 && contact.givenName.count >= 3
+        }
+        found += alike
+        guard !found.isEmpty, found.contains(where: { !$0.phones.isEmpty }) else { return nil }
+        if found.count == 1 {
+            state.setFocus(found[0])
+            let line = "I can't place calls, so tap the number below to call \(found[0].name)."
+            return ContactOutput(text: line, spoken: line, cards: [Self.card(found[0], said: nil)])
+        }
+        let names = found.prefix(Self.largestList).map(\.name)
+        let line = "I can't place calls. Did you mean " + names.dropLast().joined(separator: ", ") + " or " + (names.last ?? "") + "? Tap the right number below."
+        return ContactOutput(text: line, spoken: line, cards: found.prefix(Self.largestList).map { Self.card($0, said: nil) })
     }
 
     /// Whether `direct` answers this in code, so it works while the model is unavailable.

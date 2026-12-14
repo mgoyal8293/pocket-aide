@@ -143,6 +143,11 @@ final class AideSession {
         if let line = QuickReplies.outOfReach(message) ?? QuickReplies.capabilities(message) {
             return plainReply(line, to: message, startedFresh: startedFresh)
         }
+        // "save this in bills" with no picture given: which picture is asked, never guessed.
+        if photoState.prompt == nil, notes.noteJustShown == nil, lastWebAnswer == nil,
+           YesWords.normalized(message).range(of: "^(?:please )?(?:save|put|add|move) (?:this|it|that)(?: photo| picture| pic| image| screenshot)? (?:in|to|into) ", options: .regularExpression) != nil {
+            return plainReply("Which picture? Paste it or pick it with the photo button, then tell me the album.", to: message, startedFresh: startedFresh)
+        }
         // "open the second one", "tell me more about the 2nd" after headlines.
         let stories = news.lastShown
         if !stories.isEmpty, let position = Self.storyPosition(message), position <= stories.count {
@@ -645,6 +650,11 @@ final class AideSession {
             state.recordTurn(owner: given, reply: question)
             return AideReply(text: question, startedFresh: startedFresh, spoken: question)
         }
+        // "what's the order number in this": read from the picture and answered, nothing saved.
+        if let answer = await readFromPicture(words, pictures: pictures) {
+            state.recordTurn(owner: "\(given) \(words)", reply: answer)
+            return AideReply(text: answer, startedFresh: startedFresh, spoken: answer)
+        }
         if PictureNoteWords.namesAlbum(words) {
             notes.moveOn()
             photoState.setPrompt(.album(pictures))
@@ -656,6 +666,33 @@ final class AideSession {
             photoState.setPrompt(nil)
         }
         return await savePictureNote(pictures, words: words, startedFresh: startedFresh)
+    }
+
+    /// A question about what a picture says ("what's the order number in this", "read the code on
+    /// it"): the line of the picture's text that holds what he asked for. Nil when the words are not
+    /// such a question, so the pictures are saved as before.
+    private func readFromPicture(_ words: String, pictures: [DroppedPicture]) async -> String? {
+        let lower = words.lowercased().replacingOccurrences(of: "\u{2019}", with: "'")
+        guard let match = lower.range(of: "^(?:what(?:'s| is)|whats|read|tell me|find|show me) (?:the |my )?(.+?) (?:in|on|from) (?:this|it|the picture|the screenshot|the image)\\??$", options: .regularExpression),
+              let data = pictures.first?.data
+        else { return nil }
+        let asked = String(lower[match])
+            .replacingOccurrences(of: "^(?:what(?:'s| is)|whats|read|tell me|find|show me) (?:the |my )?", with: "", options: .regularExpression)
+            .replacingOccurrences(of: " (?:in|on|from) (?:this|it|the picture|the screenshot|the image)\\??$", with: "", options: .regularExpression)
+        let reader = dependencies.pictureReader
+        guard let text = try? await Wait.run(within: dependencies.waits.other, { try await reader.text(in: data) }) else {
+            return "I couldn't read the text in that picture, so I can't see the \(asked)."
+        }
+        let keys = asked.split(separator: " ").map(String.init).filter { !["number", "no", "the", "id", "code"].contains($0) }
+        let lines = text.split(whereSeparator: \.isNewline).map(String.init)
+        let found = lines.first { line in
+            let lowerLine = line.lowercased()
+            return keys.allSatisfy { lowerLine.contains($0) } && line.contains(where: \.isNumber)
+        } ?? (keys.isEmpty ? nil : lines.first { line in keys.contains { line.lowercased().contains($0) } })
+        guard let found else {
+            return "I can't see a \(asked) in that picture."
+        }
+        return "From the picture: \(found.trimmingCharacters(in: .whitespaces))"
     }
 
     /// One note from the pictures and his words.
