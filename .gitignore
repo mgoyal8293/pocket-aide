@@ -2,6 +2,9 @@
 *.xcodeproj/
 *.xcworkspace/
 
+# App icon PNGs - rendered in CI from Design/AppIcon/*.svg by Design/AppIcon/render.sh
+Aide/Assets.xcassets/AppIcon.appiconset/*.png
+
 # Build output
 build/
 DerivedData/

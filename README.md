@@ -364,6 +364,11 @@ There is no Mac in this project. GitHub Actions builds everything on a macOS run
 - On every push and pull request, CI builds the app, runs the unit tests on an iOS simulator, and
   archives and packages an unsigned `pocket-aide.ipa` to prove it still packages.
 - On every push to `main`, CI also replaces `pocket-aide.ipa` on the `latest` release.
+- **The app icon** is drawn in `Design/AppIcon` as three SVGs: light, dark and tinted (the tinted
+  one is grayscale; iOS colours it). CI renders each into a 1024 px PNG with `rsvg-convert`
+  (`Design/AppIcon/render.sh`) inside `Aide/Assets.xcassets/AppIcon.appiconset`, a single-size
+  icon with Any, Dark and Tinted appearances, and checks the packaged app carries it. The PNGs are
+  never committed, so to change the icon, change the SVGs.
 
 Code layout:
 
