@@ -20,10 +20,12 @@ enum ConversationSummary {
     /// The summary, or nil when there is nothing to carry yet.
     static func text(_ state: ReminderConversationState, now: Date, calendar: Calendar, locale: Locale,
                      medicines: MedicineConversationState? = nil,
-                     contacts: ContactConversationState? = nil) -> String? {
+                     contacts: ContactConversationState? = nil,
+                     messages: MessageConversationState? = nil) -> String? {
         let fixed = fixedLines(state, now: now, calendar: calendar, locale: locale)
             + (medicines.map(medicineLines) ?? [])
             + (contacts.map(contactLines) ?? [])
+            + (messages.map(messageLines) ?? [])
         var turns = state.turns
         guard !fixed.isEmpty || !turns.isEmpty else { return nil }
 
@@ -100,6 +102,13 @@ enum ConversationSummary {
     static func contactLines(_ contacts: ContactConversationState) -> [String] {
         guard let focus = contacts.focus else { return [] }
         return ["The contact last talked about (\"he\", \"she\", \"his\", \"her\" while the topic is contacts): \(short(focus.name, titleLength))."]
+    }
+
+    /// The message last opened, so "send it to Priya too" is understood. His words are kept as
+    /// said; code, not the model, sends them again.
+    static func messageLines(_ messages: MessageConversationState) -> [String] {
+        guard let last = messages.last else { return [] }
+        return ["The message last opened (\"it\" while the topic is messages): \(last.channel.appName) to \(short(last.name, titleLength)): \"\(short(last.text, turnLength))\"."]
     }
 
     private static func due(_ item: ReminderItem, now: Date, calendar: Calendar, locale: Locale) -> String {

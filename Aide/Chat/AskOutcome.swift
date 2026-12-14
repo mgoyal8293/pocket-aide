@@ -8,6 +8,9 @@ enum AskOutcome: Equatable, Sendable {
     /// The reply asks Yes or Cancel before a delete, move or removal. Nothing has been changed;
     /// the question waits in the chat with its buttons.
     case needsConfirm(question: String)
+    /// The reply opens WhatsApp or the message composer, or asks which contact or number with
+    /// buttons: either needs Friday in front. Nothing has been sent.
+    case needsApp(shown: String, spoken: String)
     /// The chat was still answering an earlier message, so this one was not sent.
     case busy
 
@@ -17,6 +20,10 @@ enum AskOutcome: Equatable, Sendable {
         if let reply = added.last(where: { $0.role == .aide }) {
             if reply.confirmation?.state == .waiting {
                 self = .needsConfirm(question: reply.text)
+                return
+            }
+            if reply.messageSend != nil || !reply.messageChoices.isEmpty {
+                self = .needsApp(shown: reply.text, spoken: Self.spokenLine(reply.spoken ?? reply.text))
                 return
             }
             self = .answered(shown: Self.shown(reply), spoken: Self.spokenLine(reply.spoken ?? reply.text))

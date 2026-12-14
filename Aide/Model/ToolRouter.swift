@@ -7,8 +7,9 @@ enum ToolDomain: Hashable, Sendable {
     case medicines
     case news
     case contacts
+    case messages
 
-    /// What an unclear message is given. News and contacts join only when the message names
+    /// What an unclear message is given. News, contacts and messages join only when the message names
     /// them, so their tools never take room in the model's small window otherwise.
     static let all: Set<ToolDomain> = [.reminders, .notes, .medicines]
 }
@@ -44,6 +45,12 @@ enum ToolRouter {
         "\\b(?:his|her|their) (?:number|phone|mobile|e-?mail)\\b",
     ]
 
+    /// Words that ask to send a message ("WhatsApp Rahul ...", "text mom ...", "send it to Priya").
+    private static let messagesCues = [
+        "\\bwhats ?app\\b", "\\bsms\\b", "\\bimessage\\b", "^(?:please )?(?:text|message) \\w",
+        "\\bsend (?:a |an )?(?:text|message)\\b", "\\bsend (?:it|that|this|the same(?: message)?|the message) to\\b",
+    ]
+
     static func domains(for message: String) -> Set<ToolDomain> {
         let text = normalized(message)
         let matched = [
@@ -52,13 +59,14 @@ enum ToolRouter {
             (ToolDomain.medicines, matches(medicinesCues, text)),
             (ToolDomain.news, matches(newsCues, text)),
             (ToolDomain.contacts, matches(contactsCues, text)),
+            (ToolDomain.messages, matches(messagesCues, text)),
         ].filter { $0.1 }.map { $0.0 }
         // Exactly one area named narrows to it; none, or more than one, keeps every tool, with
-        // news and contacts added when they were named.
+        // news, contacts and messages added when they were named.
         if matched.count == 1 {
             return [matched[0]]
         }
-        return ToolDomain.all.union(matched.filter { $0 == .news || $0 == .contacts })
+        return ToolDomain.all.union(matched.filter { $0 == .news || $0 == .contacts || $0 == .messages })
     }
 
     /// Whether the message names notes, reminders, medicines or news, so a contact question worded
@@ -146,6 +154,7 @@ enum ToolRouter {
         guard has(questionStart),
               !matches(notesCues, text), !matches(remindersCues, text),
               !matches(medicinesCues, text), !matches(newsCues, text), !matches(contactsCues, text),
+              !matches(messagesCues, text),
               !matches(ownPastCues, text), !matches(liveCues, text),
               !matches(calendarCues, text),
               !has(personalWords), !has(followUpWords), !has(followUpStarts), !has(clockQuestions),
