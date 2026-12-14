@@ -146,7 +146,8 @@ over the old one).
   - **Finding.** *"What's Rahul's number?"* answers with the number, read aloud digit by digit;
     *"Rahul's email"* gives the email. *"Find the plumber"*, *"search contacts for Acme"* or *"who
     is my dentist"* lists every contact whose name (or part of it), company or note matches, each
-    with **Call** and **Message** buttons.
+    with **Call** and **Message** buttons. A bare *"find ..."* is a contact search only when a
+    contact matches, so *"find a pharmacy"* is left alone; *"find contact ..."* always searches.
   - **Follow-ups.** After saving or finding one contact, *"add his email too: rahul@example.com"*,
     *"her number is 98765 11111"* or *"add his company Acme"* adds it to that contact, with Undo
     (which puts the contact back as it was). Contacts sometimes refuse a change to a contact that
