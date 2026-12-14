@@ -27,6 +27,13 @@ jobs:
       - name: Install XcodeGen
         run: brew install xcodegen
 
+      # The icon's SVGs in Design/AppIcon are its only source; the asset catalog's PNGs are
+      # rendered from them here and never committed.
+      - name: Render the app icon
+        run: |
+          brew install librsvg
+          bash Design/AppIcon/render.sh
+
       - name: Generate the Xcode project
         run: xcodegen generate
 
@@ -118,6 +125,21 @@ jobs:
           # Seeing whether WhatsApp is installed needs its scheme listed.
           test "$(/usr/libexec/PlistBuddy -c 'Print :LSApplicationQueriesSchemes:0' "$app/Info.plist")" = whatsapp
           /usr/libexec/PlistBuddy -c 'Print :NSPhotoLibraryUsageDescription' "$app/Info.plist"
+          # The app icon: the asset catalog compiled into the app, Info.plist names the icon,
+          # and the compiled catalog holds its light, dark and tinted appearances.
+          test -f "$app/Assets.car"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIcons:CFBundlePrimaryIcon:CFBundleIconName' "$app/Info.plist")" = AppIcon
+          unzip -l pocket-aide.ipa | grep -q 'Payload/Aide.app/Assets.car'
+          xcrun assetutil --info "$app/Assets.car" > build/assets.json
+          python3 - build/assets.json <<'EOF'
+          import json, sys
+          entries = json.load(open(sys.argv[1]))
+          icons = [e for e in entries if e.get("Name") == "AppIcon"]
+          appearances = sorted({e.get("Appearance", "(any)") for e in icons})
+          print("AppIcon renditions:", len(icons), "appearances:", appearances)
+          if len(appearances) < 3:
+              sys.exit("The compiled AppIcon does not carry light, dark and tinted appearances.")
+          EOF
           ls -l pocket-aide.ipa
 
       - name: Keep the ipa for the release job
