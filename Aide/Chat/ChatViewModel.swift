@@ -94,7 +94,7 @@ final class ChatViewModel {
     /// The owner tapped "Rahul Verma" or "mobile" under "Which Rahul?".
     func choose(messageID: UUID, _ choice: MessageChoice) async {
         guard !isResponding,
-              let index = messages.firstIndex(where: { .id == messageID }),
+              let index = messages.firstIndex(where: { $0.id == messageID }),
               messages[index].chosenMessageChoice == nil
         else { return }
         speaker.stop()
