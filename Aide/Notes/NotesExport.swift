@@ -45,8 +45,8 @@ enum NotesExportText {
     /// A picture that showed a card or ID number stays out of the copy - the picture and the text
     /// read from it - and a line says why; anything such a number left in the note is masked.
     static func pictureLines(_ note: Note, _ picture: PictureNoteDetails, calendar: Calendar, locale: Locale) -> [String] {
-        let hidden = Self.heldBack(picture)
-        var lines = hidden == nil ? picture.images.map { "Picture: \(picturesFolder)/\($0)" } : []
+        let hidden = Self.leftOut(picture)
+        var lines = !hidden ? picture.images.map { "Picture: \(picturesFolder)/\($0)" } : []
         let facts = PictureNoteFacts.checked(picture.facts, picture: picture.recognisedText, words: picture.words,
                                              savedDay: note.savedDay, dayFirst: PictureNoteFacts.readsDayFirst(locale))
         if let code = facts.code { lines.append("Code: \(SensitiveText.redactedForNote(code.text))") }
@@ -60,23 +60,27 @@ enum NotesExportText {
         if !picture.words.isEmpty {
             lines.append("Your words: \(SensitiveText.redactedForNote(picture.words).replacingOccurrences(of: "\n", with: " / "))")
         }
-        if let hidden {
-            lines.append("The picture and its text are left out of this copy: it shows \(hidden.noun) number. They are in Friday.")
+        if hidden {
+            let what = (picture.heldBack ?? SensitiveText.found(in: picture.recognisedText)).map(SensitiveText.noun) ?? "a card or ID"
+            lines.append("The picture and its text are left out of this copy: it shows \(what) number. They are in Friday.")
         } else if !picture.recognisedText.isEmpty {
             lines.append("Text in the picture: \(picture.recognisedText.replacingOccurrences(of: "\n", with: " / "))")
         }
         return lines
     }
 
-    /// The number a note's picture showed, when it showed one: as saved, or found in its text
-    /// for a note saved before numbers were masked.
-    static func heldBack(_ picture: PictureNoteDetails) -> SensitiveText.Found? {
-        picture.heldBack ?? SensitiveText.found(in: picture.recognisedText)
+    /// Whether a note's picture and its text stay out of the copy: it showed a card or ID number,
+    /// or something shaped like one was masked - as saved, or found in its text for a note saved
+    /// before numbers were masked.
+    static func leftOut(_ picture: PictureNoteDetails) -> Bool {
+        picture.heldBack != nil || picture.numbersMasked == true
+            || SensitiveText.found(in: picture.recognisedText) != nil
+            || SensitiveText.redactedForNote(picture.recognisedText) != picture.recognisedText
     }
 
     /// The pictures copied beside the text file: every note's, except those left out.
     static func copiedPictures(_ notes: [Note]) -> [String] {
-        notes.compactMap(\.picture).filter { heldBack($0) == nil }.flatMap(\.images)
+        notes.compactMap(\.picture).filter { !leftOut($0) }.flatMap(\.images)
     }
 }
 

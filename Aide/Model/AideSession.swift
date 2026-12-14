@@ -896,7 +896,7 @@ final class AideSession {
         let intake = dependencies.documentIntake
         let draft = await intake.draft(readText: offer.readText, words: offer.words,
                                        files: offer.pictures.map { PendingFile(data: $0, type: .image) },
-                                       knownKind: offer.found.documentKind)
+                                       knownKind: offer.found)
         let document: StoredDocument
         do {
             document = try intake.save(draft, into: dependencies.documentVault, now: dependencies.now(),
@@ -910,7 +910,9 @@ final class AideSession {
             dependencies.documentPeople.add(document.person)
         }
         let removed = ToolRegistry.noteChanges(dependencies).undoNote(offer.noteID)
-        var text = "Saved \(document.title) in Documents. Its full number is there behind Face ID."
+        var text = document.lastFour.isEmpty
+            ? "Saved \(document.title) in Documents with its picture. I couldn't read its number clearly, so add it there if you want it."
+            : "Saved \(document.title) in Documents. Its full number is there behind Face ID."
         text += removed.removed != nil
             ? " The note and its picture are deleted."
             : " The note was already gone."

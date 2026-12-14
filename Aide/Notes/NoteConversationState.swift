@@ -173,14 +173,15 @@ final class NoteConversationState: @unchecked Sendable {
 struct PictureDocumentOffer: Equatable, Sendable {
     let id: UUID
     let noteID: UUID
-    let found: SensitiveText.Found
+    /// The kind Documents reads the number as.
+    let found: DocumentKind
     /// The text read from the pictures, in full.
     let readText: String
     /// His words, in full.
     let words: String
     let pictures: [Data]
 
-    init(id: UUID = UUID(), noteID: UUID, found: SensitiveText.Found, readText: String, words: String, pictures: [Data]) {
+    init(id: UUID = UUID(), noteID: UUID, found: DocumentKind, readText: String, words: String, pictures: [Data]) {
         self.id = id
         self.noteID = noteID
         self.found = found
@@ -191,7 +192,7 @@ struct PictureDocumentOffer: Equatable, Sendable {
 
     /// "This looks like a card - save it in Documents instead?"
     var question: String {
-        "This looks like \(found.noun) - save it in Documents instead?"
+        "This looks like \(SensitiveText.noun(found)) - save it in Documents instead?"
     }
 }
 

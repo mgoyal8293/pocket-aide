@@ -70,7 +70,10 @@ struct PictureNoteDetails: Codable, Hashable, Sendable {
     /// The kind of number the picture showed - a card, Aadhaar, PAN, passport or bank account
     /// number. It is kept here masked to its last 4, and the picture and its text stay out of
     /// the notes copy.
-    var heldBack: SensitiveText.Found?
+    var heldBack: DocumentKind?
+    /// Something in the picture's text looked like a card or ID number - even one that failed its
+    /// check - and was masked to its last 4; the picture stays out of the notes copy.
+    var numbersMasked: Bool?
 
     init(images: [String], words: String, recognisedText: String, readProblem: String? = nil,
          kind: String? = nil, facts: ItemFacts = ItemFacts(), reminder: LinkedReminder? = nil) {

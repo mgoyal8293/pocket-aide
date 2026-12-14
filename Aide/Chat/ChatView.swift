@@ -324,7 +324,10 @@ struct ChatView: View {
                         guard !model.isResponding else { return }
                         model.attach(images.compactMap(PhotoPicking.picture(from:)))
                     },
-                    cursor: cursor
+                    cursor: cursor,
+                    // While the mic listens the box shows the words as they come and takes no
+                    // typing, so nothing typed is overwritten by the next words heard.
+                    isEditable: !speech.isListening
                 )
                 .padding(.leading, 2)
                 .onChange(of: model.draft) { _, text in
@@ -570,9 +573,9 @@ struct ChatView: View {
         dictation = Dictation(draft: model.draft, cursor: cursor.location)
         Task {
             await speech.start(
-                onHeard: { heard in
+                onHeard: { heard, startsAt in
                     guard var spoken = dictation else { return }
-                    spoken.hear(heard)
+                    spoken.hear(heard, startsAt: startsAt)
                     dictation = spoken
                     cursor.place(spoken.cursorAfterWords)
                     model.draft = spoken.text

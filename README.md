@@ -13,7 +13,8 @@ over the old one).
 
 - **Speak instead of typing.** Tap the mic in the message box and say what you want in English. The
   mic **only types**: your words go into the box where the cursor is, after anything already there,
-  which is never erased - stop to think and the words before the pause stay. Tap the mic again, or
+  which is never erased - stop to think and the words before the pause stay. While it listens the
+  box shows the words as they come and takes no typing, so nothing you type is lost. Tap the mic again, or
   stop talking for about 2 seconds, and listening stops with the words left in the box to read and
   correct. **Nothing is sent until you tap send.** Speech is turned into text on the iPhone itself, in the phone's own
   English (en-IN, en-CA, ...) or US English; if the phone cannot do that on the device, Friday says
@@ -105,6 +106,8 @@ over the old one).
   - **A picture of a card or ID.** When the text read holds a card number (one that passes the
     Luhn check), an Aadhaar, PAN or passport number, or a bank account number, the note keeps it
     masked to its last 4 (*•••• 1111*), and the picture and its text stay out of the notes copy.
+    A number shaped like one that fails its check - one digit misread - is masked the same way.
+    The kind is read as Documents reads it, so it is filed there as the kind it was offered as.
     Friday asks once: *"This looks like a card - save it in Documents instead?"* **Yes** saves the
     picture in Documents with the full number behind Face ID and deletes the note; **Cancel** keeps
     the note as it is.

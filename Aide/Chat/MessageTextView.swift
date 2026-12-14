@@ -12,6 +12,8 @@ struct MessageTextView: UIViewRepresentable {
     var onPasteImages: ([UIImage]) -> Void
     /// Where the cursor is, so spoken words go in there; and where to put it after them.
     var cursor: MessageCursor
+    /// False while the mic listens: the words heard are shown, and typing waits until it stops.
+    var isEditable = true
 
     static let font = UIFont.systemFont(ofSize: 18)
     static let verticalInset: CGFloat = 13
@@ -55,6 +57,9 @@ struct MessageTextView: UIViewRepresentable {
         context.coordinator.text = $text
         if view.text != text {
             view.text = text
+        }
+        if view.isEditable != isEditable {
+            view.isEditable = isEditable
         }
         if let place = cursor.takePlacement() {
             let end = (view.text as NSString).length

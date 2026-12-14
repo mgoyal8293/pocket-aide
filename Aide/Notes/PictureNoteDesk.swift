@@ -91,6 +91,9 @@ struct PictureNoteDesk {
         var details = PictureNoteDetails(images: names, words: words, recognisedText: recognised,
                                          readProblem: problem, kind: kind, facts: facts)
         details.heldBack = heldBack
+        if heldBack != nil || recognised != readText {
+            details.numbersMasked = true
+        }
         var note = Note(text: description, savedAt: book.now(), savedDay: today, about: nil, picture: details)
         do {
             try book.store.add(note)

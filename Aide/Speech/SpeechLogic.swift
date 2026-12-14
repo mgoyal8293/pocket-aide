@@ -81,14 +81,18 @@ struct Dictation: Equatable, Sendable {
         Self.joined(kept, latest)
     }
 
-    /// The recognizer's latest words.
-    mutating func hear(_ words: String) {
+    /// When, in the audio, the latest words begin, when the recognizer says.
+    private(set) var latestStart: TimeInterval?
+
+    /// The recognizer's latest words, and when in the audio their first word was said.
+    mutating func hear(_ words: String, startsAt: TimeInterval? = nil) {
         let next = words.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !next.isEmpty else { return }
-        if Self.startedOver(previous: latest, next: next) {
+        if Self.startedOver(previous: latest, next: next, previousStart: latestStart, nextStart: startsAt) {
             kept = Self.joined(kept, latest)
         }
         latest = next
+        latestStart = startsAt
     }
 
     /// The box's text now: what was before the cursor, the words heard, then what was after it.
@@ -120,12 +124,30 @@ struct Dictation: Equatable, Sendable {
         throughWords.utf16.count
     }
 
-    /// Whether the recognizer started over after a pause: the new words are much shorter than the
-    /// last and do not begin as they did. A revision of the same words ("I" becoming "Hi") is not.
-    static func startedOver(previous: String, next: String) -> Bool {
+    /// Whether the recognizer started over after a pause, rather than revising the same words.
+    ///
+    /// When it gives times: the new words begin more than a second later in the audio than the
+    /// last ones did - a revision ("I need" becoming "Hi need milk") begins where they began. Either
+    /// way: the new words are fewer, and less than half of the last words are still at their start
+    /// ("remind me to buy milk", a pause, then "remind" - the same first word, but started over).
+    static func startedOver(previous: String, next: String,
+                            previousStart: TimeInterval? = nil, nextStart: TimeInterval? = nil) -> Bool {
         guard !previous.isEmpty else { return false }
-        let firstWord = { (text: String) in text.split(separator: " ").first.map { $0.lowercased() } ?? "" }
-        return next.count * 2 < previous.count && firstWord(next) != firstWord(previous)
+        if let previousStart, let nextStart, nextStart - previousStart > 1 {
+            return true
+        }
+        let old = words(previous)
+        let new = words(next)
+        guard new.count < old.count else { return false }
+        let shared = zip(old, new).prefix { $0 == $1 }.count
+        return shared * 2 < old.count
+    }
+
+    /// "On mic press, it" -> ["on", "mic", "press", "it"].
+    private static func words(_ text: String) -> [String] {
+        text.lowercased().split(whereSeparator: { $0.isWhitespace }).map { word in
+            String(word.filter { !$0.isPunctuation })
+        }.filter { !$0.isEmpty }
     }
 
     private static func joined(_ first: String, _ second: String) -> String {

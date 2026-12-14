@@ -75,6 +75,27 @@ final class SpeechLogicTests: XCTestCase {
         XCTAssertEqual(spoken.text, "on mic press it should type only, no auto send, as If I am thinking, the old message")
     }
 
+    func testAStartOverWithTheSameFirstWordStillKeepsTheWordsBefore() {
+        var spoken = Dictation(draft: "", cursor: nil)
+        spoken.hear("remind me to buy milk")
+        spoken.hear("remind")
+        spoken.hear("remind me at 6")
+        XCTAssertEqual(spoken.text, "remind me to buy milk remind me at 6")
+    }
+
+    func testTheRecognizersTimesTellAStartOverFromARevision() {
+        // One short word, a pause, another: only the times can tell.
+        var spoken = Dictation(draft: "", cursor: nil)
+        spoken.hear("Milk", startsAt: 0.4)
+        spoken.hear("eggs", startsAt: 2.9)
+        XCTAssertEqual(spoken.text, "Milk eggs")
+        // The same first word said at the same moment, heard again more clearly: a revision.
+        var revised = Dictation(draft: "", cursor: nil)
+        revised.hear("Mink", startsAt: 0.4)
+        revised.hear("Milk", startsAt: 0.45)
+        XCTAssertEqual(revised.text, "Milk")
+    }
+
     func testARevisionOfTheSameWordsIsNotAStartOver() {
         var spoken = Dictation(draft: "", cursor: nil)
         spoken.hear("I need")

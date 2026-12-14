@@ -89,6 +89,14 @@
       ]
     },
     {
+      "id": "R-011", "priority": "P1", "title": "the mic keeps the words before a pause when he starts again with the same word",
+      "phoneOnly": "What iOS speech-to-text reports after his pause; here it starts over with only the new words.",
+      "turns": [
+        {"dictate": ["call Raju", "call Raju about the plumber", "call", "call him at 5"], "box": "", "never": [],
+         "expect": {"box": "call Raju about the plumber call him at 5", "sent": false}}
+      ]
+    },
+    {
       "id": "R-008", "priority": "P1", "title": "the mic types, he corrects nothing and taps send himself",
       "turns": [
         {"dictate": ["remind me to call the bank", "remind me to call the bank at 5 pm"], "box": "", "never": [],

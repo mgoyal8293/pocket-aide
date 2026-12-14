@@ -75,55 +75,61 @@ enum SensitiveText {
         return matches(passportPattern, in: text)
     }
 
-    /// What kind of number a text holds, the first found in this order: a card (Luhn), an
-    /// Aadhaar, a PAN, a passport or a bank account number. Nil when it holds none.
-    enum Found: String, Codable, Equatable, Sendable {
-        case card
-        case aadhaar
-        case pan
-        case passport
-        case account
-
-        /// "a card", for "This looks like a card - save it in Documents instead?"
-        var noun: String {
-            switch self {
-            case .card: return "a card"
-            case .aadhaar: return "an Aadhaar card"
-            case .pan: return "a PAN card"
-            case .passport: return "a passport"
-            case .account: return "a bank account"
-            }
+    /// The kind of document a text's number makes it - a card, an Aadhaar, a PAN, a passport or a
+    /// bank account - as Documents itself reads it (`DocumentFieldFinder`, `DocumentKind.byNumber`),
+    /// so a picture is offered as the same kind it is then filed as. Only a number Documents is sure
+    /// of counts: a card that passes Luhn, an Aadhaar that passes its check digit, a passport number
+    /// in text that says "passport". Nil when it holds none.
+    static func found(in text: String) -> DocumentKind? {
+        let fields = DocumentFieldFinder.find(in: text, typed: false)
+        if let kind = DocumentKind.byNumber(fields), kind == .card || fields[.number]?.sure == true {
+            return kind
         }
-
-        /// The Documents kind it is kept as.
-        var documentKind: DocumentKind {
-            switch self {
-            case .card: return .card
-            case .aadhaar: return .aadhaar
-            case .pan: return .pan
-            case .passport: return .passport
-            case .account: return .bankAccount
-            }
+        if fields[.accountNumber] != nil { return .bankAccount }
+        // A number shaped like one that fails its check (one digit misread), on a picture whose
+        // own words say what it is ("Credit Card", "Income Tax Department").
+        let idKinds: [DocumentKind] = [.card, .pan, .aadhaar, .passport, .bankAccount]
+        if let named = DocumentIntake.kind(inWords: text), idKinds.contains(named), redactedForNote(text) != text {
+            return named
         }
-    }
-
-    static func found(in text: String) -> Found? {
-        if !cardRanges(text).isEmpty { return .card }
-        if !aadhaarRanges(text).isEmpty { return .aadhaar }
-        if !matches(panPattern, in: text).isEmpty { return .pan }
-        if !passportRanges(text).isEmpty { return .passport }
-        if !matches(accountPattern, in: text, group: 1).isEmpty { return .account }
         return nil
     }
 
-    /// The text with every number `redacted` masks, and a passport number too, masked to its
-    /// last 4: what a note saved from a picture keeps.
+    /// "a card", for "This looks like a card - save it in Documents instead?"
+    static func noun(_ kind: DocumentKind) -> String {
+        switch kind {
+        case .card: return "a card"
+        case .aadhaar: return "an Aadhaar card"
+        case .pan: return "a PAN card"
+        case .passport: return "a passport"
+        case .bankAccount: return "a bank account"
+        default: return "an ID"
+        }
+    }
+
+    /// A card number's shape - 13 to 19 digits in groups, or 15 or 16 run together - and an
+    /// Aadhaar's (three groups of 4), whether or not the check digit passes: text read from a
+    /// picture can get one digit wrong, and the rest must not be kept in full because of it.
+    private static let cardShapePattern = "(?<![0-9])(?:[0-9]{4}[ -][0-9]{4,6}[ -][0-9]{4,5}(?:[ -][0-9]{1,7})?|[0-9]{15,16})(?![0-9])"
+    private static let aadhaarShapePattern = "(?<![0-9])[0-9]{4}[ -][0-9]{4}[ -][0-9]{4}(?![0-9])"
+    /// A PAN's shape - five capitals, four digits, a capital - whatever its fourth letter.
+    private static let panShapePattern = "(?<![A-Za-z0-9])[A-Z]{5}[0-9]{4}[A-Z](?![A-Za-z0-9])"
+
+    /// The text with every number `redacted` masks, a passport number, and anything shaped like a
+    /// card or Aadhaar number even when it fails its check, masked to its last 4: what a note
+    /// saved from a picture keeps.
     static func redactedForNote(_ text: String) -> String {
         let masked = redacted(text)
-        let ranges = passportRanges(masked)
+        var ranges: [Range<String.Index>] = []
+        let shapes = matches(cardShapePattern, in: masked) + matches(aadhaarShapePattern, in: masked)
+            + matches(panShapePattern, in: masked)
+        for range in passportRanges(masked) + shapes
+        where !ranges.contains(where: { $0.overlaps(range) }) {
+            ranges.append(range)
+        }
         guard !ranges.isEmpty else { return masked }
         let result = NSMutableString(string: masked)
-        for range in ranges.reversed() {
+        for range in ranges.sorted(by: { $0.lowerBound > $1.lowerBound }) {
             result.replaceCharacters(in: NSRange(range, in: masked), with: self.masked(String(masked[range])))
         }
         return result as String
