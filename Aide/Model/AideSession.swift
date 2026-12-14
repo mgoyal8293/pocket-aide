@@ -27,6 +27,8 @@ final class AideSession {
     private var medicines: MedicineDesk { ToolRegistry.medicines(dependencies) }
     private var notes: NoteConversationState { dependencies.noteState }
     private var news: NewsConversationState { dependencies.newsState }
+    private var contactState: ContactConversationState { dependencies.contactState }
+    private var contacts: ContactDesk { dependencies.contacts }
 
     /// The reply shown to the owner. When a tool built its reply in code (a reminder listing, or a
     /// delete or move waiting for Yes), that text is shown as it is and the model's own words are
@@ -38,6 +40,7 @@ final class AideSession {
             medicineState.reset()
             notes.reset()
             news.reset()
+            contactState.reset()
         }
         var message = text
         if let rest = FreshStart.request(in: text) {
@@ -45,6 +48,7 @@ final class AideSession {
             medicineState.reset()
             notes.reset()
             news.reset()
+            contactState.reset()
             startedFresh = true
             guard !rest.isEmpty else {
                 return AideReply(text: FreshStart.reply, confirmation: nil, startedFresh: true)
@@ -63,8 +67,18 @@ final class AideSession {
         let givesNewsSite = news.awaitingSite != nil && FeedDiscovery.site(from: message) != nil
         let isFastCommand = givesNewsSite
             || FastPath.parse(message, now: dependencies.now(), calendar: dependencies.calendar) != nil
+        // A contact saved, found or added to ("save Rahul 98765 43210", "what's Rahul's number?",
+        // "add his email too") is handled in code, before a question can go to the web.
+        if !isFastCommand, let direct = await contacts.direct(message) {
+            notes.moveOn()
+            medicineState.setPrompt(nil)
+            state.setTopic("contacts")
+            state.recordTurn(owner: message, reply: direct.text)
+            return AideReply(direct, startedFresh: startedFresh)
+        }
         if !isFastCommand, let direct = await medicines.direct(message) {
             notes.moveOn()
+            contactState.setPrompt(nil)
             state.setTopic("medicines")
             state.recordTurn(owner: message, reply: direct.text)
             return AideReply(direct, startedFresh: startedFresh)
@@ -80,6 +94,7 @@ final class AideSession {
         _ = medicineState.takeTurn()
         _ = news.takeTurn()
         notes.beginTurn(message: message)
+        contactState.beginTurn(message: message)
 
         let shown: String
         var built: [String] = []
@@ -108,8 +123,13 @@ final class AideSession {
             waiting = medicineTurn?.confirmation
         }
         let newsTurn = news.takeTurn()
+        let contactTurn = contactState.takeTurn()
+        if contactTurn != nil {
+            state.setTopic("contacts")
+        }
         state.recordTurn(owner: message, reply: shown)
         let shownAt = dependencies.now()
+        let contactShown = built.isEmpty ? nil : contactTurn
         return AideReply(
             text: shown,
             confirmation: waiting,
@@ -119,7 +139,9 @@ final class AideSession {
             actions: built.isEmpty ? [] : medicineTurn?.actions ?? [],
             asksNotificationPermission: medicineTurn?.asksNotificationPermission ?? false,
             news: newsTurn.stories.map { NewsCard($0, now: shownAt) },
-            spoken: newsTurn.spoken
+            spoken: newsTurn.spoken ?? contactShown?.spoken,
+            contacts: contactShown?.cards ?? [],
+            undoContact: contactShown?.undo
         )
     }
 
@@ -154,7 +176,7 @@ final class AideSession {
             return true
         }
         guard let command = FastPath.parse(text, now: dependencies.now(), calendar: dependencies.calendar) else {
-            return medicines.answersInCode(text) || webQuestion(in: text) != nil
+            return contacts.answersInCode(text) || medicines.answersInCode(text) || webQuestion(in: text) != nil
         }
         if command == .whenWasThat {
             return notes.noteJustShown != nil
@@ -256,6 +278,16 @@ final class AideSession {
         return text
     }
 
+    /// The owner tapped Undo under a contact reply: the contact Friday saved is deleted by its
+    /// identifier, or one it added to is put back as it was. No model involved.
+    func undoContact(_ token: UUID) -> String {
+        state.noteTap(at: dependencies.now())
+        let text = contacts.undo(token)
+        notes.moveOn()
+        state.recordTurn(owner: "(tapped Undo)", reply: text)
+        return text
+    }
+
     /// The owner tapped Yes: the change is made now, and the reply is built from Reminders.
     func confirm(_ id: UUID) async -> String {
         state.noteTap(at: dependencies.now())
@@ -289,6 +321,7 @@ final class AideSession {
         medicineState.reset()
         notes.reset()
         news.reset()
+        contactState.reset()
     }
 
     private func modelReply(to text: String) async -> String {
@@ -326,7 +359,7 @@ final class AideSession {
         let summary = NoteSummary.adding(
             notes.noteJustShown,
             to: ConversationSummary.text(state, now: now, calendar: dependencies.calendar, locale: dependencies.locale,
-                                         medicines: medicineState),
+                                         medicines: medicineState, contacts: contactState),
             locale: dependencies.locale)
         let instructions = SessionInstructions.text(
             now: now,

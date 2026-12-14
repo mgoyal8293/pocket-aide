@@ -109,6 +109,18 @@ final class ChatViewModel {
         speakIfOn(text)
     }
 
+    /// The owner tapped Undo under a saved contact, or a detail added to one.
+    func undoContact(messageID: UUID) {
+        guard !isResponding,
+              let index = messages.firstIndex(where: { $0.id == messageID }),
+              let undo = messages[index].contactUndo, !undo.used
+        else { return }
+        messages[index].contactUndo?.used = true
+        let text = session.undoContact(undo.token)
+        messages.append(ChatMessage(role: .aide, text: text))
+        speakIfOn(text)
+    }
+
     /// Listening stopped: what was heard is sent as the owner's message. Nothing heard, nothing sent.
     func sendSpoken(_ transcript: String) async {
         guard let text = SpeechSend.message(from: transcript) else {
@@ -173,7 +185,9 @@ final class ChatViewModel {
             sharedNotes: reply.sharedNotes,
             undo: reply.undoNote.map { ChatMessage.Undo(noteID: $0) },
             news: reply.news,
-            links: reply.links
+            links: reply.links,
+            contacts: reply.contacts,
+            contactUndo: reply.undoContact.map { ContactUndoButton(token: $0) }
         ))
         // News speaks only its count; a web answer speaks its one or two lines, never its links.
         speakIfOn(reply.spoken ?? reply.text)

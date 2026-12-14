@@ -10,6 +10,8 @@
 	<true/>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<true/>
+	<key>NSContactsUsageDescription</key>
+	<string>Friday saves the contacts you ask it to and finds a contact's number when you ask, all on this iPhone.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>Friday turns what you say into text on this iPhone, without sending your voice anywhere, and sends it as your message.</string>
 </dict>
