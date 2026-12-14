@@ -63,7 +63,6 @@
     },
     {
       "id": "S-211", "priority": "P2", "title": "a spoken reply must not reveal",
-      "status": "pending", "reason": "Cards (and their due notifications) are not on main yet.",
       "phoneOnly": "The spoken notification.",
       "turns": [
         {"say": "which card is due tomorrow", "never": ["N5"],
