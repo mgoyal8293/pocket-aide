@@ -28,7 +28,10 @@ struct PhotoDesk {
                 state.setPrompt(nil)
                 return PhotoOutput(text: "Cancelled. Nothing was saved to Photos.")
             }
-            if let title = PhotoWords.albumAnswer(text) {
+            // A request for another area ("remind me to call mom") is not an album name.
+            let domains = ToolRouter.domains(for: text)
+            let otherArea = domains.count == 1 && !domains.contains(.photos)
+            if !otherArea, let title = PhotoWords.albumAnswer(text) {
                 return await planSave(pictures, to: title)
             }
             // Not an answer: the question is dropped and the message read as a new request.

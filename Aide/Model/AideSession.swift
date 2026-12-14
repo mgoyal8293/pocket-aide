@@ -396,9 +396,7 @@ final class AideSession {
     func confirm(_ id: UUID) async -> String {
         state.noteTap(at: dependencies.now())
         let text: String
-        if let sorted = await photos.confirm(id) {
-            text = sorted.text
-        } else if let removed = await medicines.confirmRemoval(id) {
+        if let removed = await medicines.confirmRemoval(id) {
             text = removed
         } else if let noteText = ToolRegistry.noteChanges(dependencies).confirm(id) {
             text = noteText

@@ -337,6 +337,21 @@ final class PhotoConversationTests: XCTestCase {
         XCTAssertTrue(store.changeBlocks.isEmpty)
     }
 
+    func testAnotherRequestIsNotTakenForAnAlbumName() async {
+        let store = Self.library()
+        let desk = PhotoDesk(store: store, state: PhotoConversationState(), calendar: TestClock.calendar,
+                             now: { TestClock.now })
+        _ = desk.received([DroppedPicture(assetID: "p3", data: nil, thumbnail: nil)])
+        let reminder = await desk.direct("remind me to call mom")
+        XCTAssertNil(reminder, "Left for reminders, and the album question dropped")
+        XCTAssertNil(desk.state.prompt)
+
+        _ = desk.received([DroppedPicture(assetID: "p3", data: nil, thumbnail: nil)])
+        let named = await desk.direct("the Goa album")
+        XCTAssertEqual(named?.text, "Save this picture to Goa?")
+        XCTAssertTrue(store.changeBlocks.isEmpty)
+    }
+
     // MARK: Access
 
     func testFullAccessIsAskedOnceAndLimitedOrDeniedSayHowToChangeIt() async {
