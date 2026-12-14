@@ -81,8 +81,9 @@ enum SensitiveText {
         for range in matches("(?i)\\b(?:a/c|acc(?:ount)?|acct)(?:\\.|\\s)*(?:no\\.?|number|num|#)?[ :.-]*([0-9][0-9 -]{7,20}[0-9])", in: text, group: 1) {
             add(range)
         }
-        // A PIN he typed after its label ("card pin 4321"): never kept, so never shown either.
-        for range in matches("(?i)\\b(?:m?pin)(?:\\s+(?:no\\.?|number))?(?:\\s+is)?[ :=-]*([0-9]{4,6})\\b", in: text, group: 1) {
+        // A PIN he typed after its label ("card pin 4321"): never kept, so never shown either. A
+        // postal code ("Mumbai PIN 400069") is not one.
+        for range in CardPIN.valueRanges(in: text) {
             add(range)
         }
         return found.sorted { $0.lowerBound < $1.lowerBound }
@@ -101,12 +102,20 @@ enum SensitiveText {
 enum CardPIN {
     static let reply = "I don't keep PINs anywhere - not in Documents, notes or this chat - and I won't repeat one. Keep your card PIN only in your head; no bank ever asks for it. The card's number, expiry and CVV can go in Documents, behind Face ID."
 
-    /// "save my sbi card pin 4321", "my atm pin is 1234", "remember my upi pin". Not "pin code".
+    /// "save my sbi card pin 4321", "my atm pin is 1234": a PIN is given. Not "remind me to change
+    /// my atm pin tomorrow at 10" (no PIN in it), and not "Mumbai PIN 400069" (a postal code).
     static func mentioned(_ text: String) -> Bool {
-        let lower = text.lowercased()
-        guard lower.range(of: "\\bm?pin\\b(?!\\s*code)", options: .regularExpression) != nil else { return false }
-        return lower.range(of: "\\b(?:card|atm|debit|credit|upi|bank|netbanking|net banking)\\b", options: .regularExpression) != nil
-            || lower.range(of: "\\bm?pin\\b\\D{0,12}(?<![0-9])[0-9]{4}(?![0-9])", options: .regularExpression) != nil
+        !valueRanges(in: text).isEmpty
+    }
+
+    /// Where a PIN's digits are: straight after "pin" ("pin 4321", "PIN: 4321", "pin is 4321"),
+    /// 4 digits, or 6 only when the message is about a card, ATM, UPI or bank - 6 digits after
+    /// "PIN" alone is how an Indian postal code is written.
+    static func valueRanges(in text: String) -> [Range<String.Index>] {
+        let pattern = "(?i)\\bm?pin\\b(?:\\s+(?:no\\.?|number))?(?:\\s+is)?[ :=-]*([0-9]{4}|[0-9]{6})(?![0-9])"
+        let aboutCards = text.range(of: "\\b(?:card|atm|debit|credit|upi|bank|netbanking|net banking)\\b",
+                                    options: [.regularExpression, .caseInsensitive]) != nil
+        return SensitiveText.matches(pattern, in: text, group: 1).filter { text[$0].count == 4 || aboutCards }
     }
 }
 

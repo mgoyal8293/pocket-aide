@@ -19,9 +19,12 @@ final class ConversationScenarioTests: XCTestCase {
     }
 
     func testEveryCatalogueScenarioIsInTheSuiteOnce() throws {
-        let ids = try files().flatMap { $0.scenarios.map(\.id) }
+        let allIds = try files().flatMap { $0.scenarios.map(\.id) }
+        // The catalogue's S- ids, each once; regressions found later carry R- ids on top.
+        let ids = allIds.filter { $0.hasPrefix("S-") }
         let expected = (1...225).map { String(format: "S-%03d", $0) }
-        let counts = Dictionary(ids.map { ($0, 1) }, uniquingKeysWith: +)
+        let counts = Dictionary(allIds.map { ($0, 1) }, uniquingKeysWith: +)
+        XCTAssertEqual(allIds.filter { !$0.hasPrefix("S-") && !$0.hasPrefix("R-") }, [], "Ids that are neither catalogue nor regression")
         XCTAssertEqual(Set(ids), Set(expected), "Missing: \(Set(expected).subtracting(ids).sorted()); extra: \(Set(ids).subtracting(expected).sorted())")
         XCTAssertEqual(counts.filter { $0.value > 1 }.keys.sorted(), [], "Ids in the suite more than once")
         for scenario in try files().flatMap(\.scenarios) {
@@ -55,6 +58,22 @@ final class ConversationScenarioTests: XCTestCase {
             let problems = results.first { $0.id == id }?.problems.joined(separator: " | ") ?? "not run"
             XCTFail("\(id) passed before and now does not: \(problems)")
         }
+    }
+
+    /// A setup the world cannot build fails the scenario out loud, so a "nothing found" reply can
+    /// never pass because the document it should have found was never saved.
+    func testABrokenSetupFailsTheScenario() async throws {
+        let json = """
+            {"id": "X-1", "priority": "P1", "title": "broken setup",
+             "setup": {"documents": [{"kind": "pasport", "title": "Passport"},
+                                     {"kind": "pan", "person": "Wife", "title": "PAN card"}]},
+             "turns": [{"say": "show wife's passport", "expect": {"has": ["no passport", "wife"]}}]}
+            """
+        let scenario = try JSONDecoder().decode(Scenario.self, from: Data(json.utf8))
+        let result = await ScenarioRunner.run(scenario, capability: "Setup", model: .scripted)
+        XCTAssertEqual(result.outcome, .failed, result.problems.joined(separator: " | "))
+        XCTAssertTrue(result.problems.contains { $0.contains("unknown kind \"pasport\"") }, result.problems.joined(separator: " | "))
+        XCTAssertTrue(result.problems.contains { $0.contains("not in the family list") }, result.problems.joined(separator: " | "))
     }
 
     /// The ids that passed when the suite was first run on the code before any fix.

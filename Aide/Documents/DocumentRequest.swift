@@ -60,27 +60,20 @@ enum FuzzyWords {
 /// Family words that name the same person, in English and Hindi: "dad" finds the documents
 /// labelled "Papa", and "brother" those labelled "Bhaiya".
 enum FamilyWords {
-    static let groups: [[String]] = [
-        ["father", "dad", "daddy", "papa", "pappa", "pitaji", "abba"],
-        ["mother", "mom", "mommy", "mum", "mummy", "mumma", "maa", "mataji", "ammi"],
-        ["brother", "bhaiya", "bhaiyya", "bhai", "bro"],
-        ["sister", "didi", "sis", "behen"],
-        ["wife", "patni", "biwi"],
-        ["husband", "pati"],
-        ["son", "beta"],
-        ["daughter", "beti"],
-        ["grandfather", "grandpa"],
-        ["grandmother", "grandma"],
-        ["dada", "dadaji"],
-        ["dadi", "dadiji"],
-        ["nana", "nanaji"],
-        ["nani", "naniji"],
-    ]
+    /// The contacts table (`ContactMatcher.relations`), so "amma" means the same in both, without
+    /// "pa" and "ma" - too short to read as a person in a documents question - and with a few
+    /// words only documents use.
+    static let groups: [[String]] = ContactMatcher.relations.map { group in
+        group.filter { !leftOut.contains($0) } + group.flatMap { extra[$0] ?? [] }
+    } + [["son", "beta"], ["daughter", "beti"]]
+
+    private static let leftOut: Set<String> = ["pa", "ma"]
+    private static let extra: [String: [String]] = ["dad": ["abba"], "mom": ["mataji", "ammi"], "wife": ["patni"]]
 
     /// The English ones, said as "your wife".
     static let english: Set<String> = [
         "father", "dad", "daddy", "mother", "mom", "mommy", "mum", "brother", "bro", "sister", "sis", "wife",
-        "husband", "son", "daughter", "grandfather", "grandpa", "grandmother", "grandma",
+        "husband", "son", "daughter", "grandfather", "grandpa", "grandmother", "grandma", "missus", "hubby",
     ]
 
     static func group(of word: String) -> [String]? {

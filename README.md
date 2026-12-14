@@ -305,9 +305,19 @@ over the old one).
   Face ID every time, and the full numbers and CVV show for 5 minutes, then hide. **Share** sends
   the details as text, the file, or both; the text has full numbers only while revealed. **Copy**
   keeps a number on this iPhone only and clears it from the clipboard after 60 seconds.
-- **Cards.** Number, name, bank, expiry, CVV, statement day and payment due day - never the PIN.
+  Family words work in English and Hindi: *"dad's aadhaar"* finds Papa's, *"brother's PAN"* finds
+  Bhaiya's, and someone not on the Family list is still that person (*"wife's passport"* is never
+  yours). *"and his aadhaar"* follows the person just shown. When several match (an old and a new
+  passport, two HDFC cards) each is listed with its expiry or last 4 and Friday asks which.
+  *"Remind me 1 month before my passport expires"* sets the reminder from the saved expiry date.
+  *"Send bhaiya's PAN to CA"* points you to **Share** on the document, after Face ID - Friday never
+  types a number into a message. Adding a document or card (*"add new card"*, *"scan papa's driving
+  licence"*) always goes to the Documents form, never the chat.
+- **Cards.** Number, name, bank, expiry, CVV, statement day and payment due day - never the PIN:
+  *"save my card pin 4321"* is refused, nothing is kept, and the PIN is masked in the chat.
   Each card gets a reminder in Reminders 3 days before its due day (*"HDFC card payment due in 3 days"*), one
-  per card per month, with no number in it.
+  per card per month, with no number in it. *"Which card is due this week"* lists the cards by name
+  and last 4 from their due days.
 - **What never leaves its box.** ID, account and card numbers and CVVs are sealed on the phone with
   a Secure Enclave key that only Face ID (or your passcode) opens, in files with complete
   protection. Once a backup passphrase is set there is a second sealed copy on the phone for the

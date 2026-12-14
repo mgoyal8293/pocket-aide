@@ -273,7 +273,13 @@ final class DocumentsTests: XCTestCase {
         // A PIN is never kept, and is masked wherever it is typed.
         XCTAssertTrue(CardPIN.mentioned("save my sbi card pin 4321"))
         XCTAssertFalse(CardPIN.mentioned("what is the pin code of andheri"))
+        XCTAssertFalse(CardPIN.mentioned("remind me to change my atm pin tomorrow at 10"))
+        XCTAssertFalse(CardPIN.mentioned("note: debit card pin changed today"))
         XCTAssertFalse(SensitiveText.redacted("my card pin is 4321").contains("4321"))
+        XCTAssertFalse(SensitiveText.redacted("my upi pin is 123456").contains("123456"))
+        // A postal code is not a PIN: an address stays as written.
+        XCTAssertEqual(SensitiveText.redacted("Andheri East, Mumbai PIN 400069"), "Andheri East, Mumbai PIN 400069")
+        XCTAssertFalse(SensitiveText.containsSensitive("Mumbai PIN: 400069"))
     }
 
     // MARK: Masking and the reveal

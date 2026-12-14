@@ -1172,35 +1172,22 @@ final class AideSession {
     /// "remind me 1 month before my passport expires": the reminder made from the saved expiry at
     /// 9 am, or why it cannot be.
     private func expiryReminderReply(_ plan: ExpiryReminderPlan, to message: String, startedFresh: Bool) async -> AideReply {
-        notes.moveOn()
-        photoState.moveOn()
-        let text: String
         switch plan {
         case .cannot(let line):
+            notes.moveOn()
+            photoState.moveOn()
             state.setTopic("documents")
-            text = line
+            record(owner: message, reply: line)
+            return AideReply(text: line, startedFresh: startedFresh, spoken: line)
         case .remind(let title, let at, let expiry, let document):
-            state.setTopic("reminders")
-            let calendar = dependencies.calendar
-            let locale = dependencies.locale
-            let expires = DocumentDesk.day(expiry, calendar: calendar, locale: locale)
-            let when = DocumentDesk.day(at, calendar: calendar, locale: locale) + " at "
-                + DueDateFormat.timeOfDay(at, calendar: calendar, locale: locale)
-            let draft = ReminderDraft(title: title, due: DueDate(date: at, hasTime: true),
-                                      notes: "\(document.capitalizedFirst) expires \(expires). Set by Friday from the saved expiry date.")
-            if await dependencies.reminderStore.requestAccess() != .granted {
-                text = "I can't reach Reminders, so nothing was set. Allow Friday in Settings > Privacy > Reminders, then ask again."
-            } else {
-                do {
-                    try await dependencies.reminderStore.save(draft)
-                    text = "Reminder set: \(title), \(when) - before \(document) expires on \(expires)."
-                } catch {
-                    text = "Reminders refused it, so nothing was set: \(error.localizedDescription)."
-                }
-            }
+            // Made like every other reminder: the same-day duplicate check, and "move it" or
+            // "delete the last one I added" afterwards find it.
+            let expires = DocumentDesk.day(expiry, calendar: dependencies.calendar, locale: dependencies.locale)
+            let reminder = ReminderPlan(title: title, due: DueDate(date: at, hasTime: true),
+                                        notes: ["That is before \(document) expires on \(expires)."])
+            let made = await reminderDesk.create([reminder])
+            return reminderReply(made, to: message, startedFresh: startedFresh)
         }
-        record(owner: message, reply: text)
-        return AideReply(text: text, startedFresh: startedFresh, spoken: text)
     }
 
     /// The owner tapped Undo under a saved note: it is deleted by its id, no model involved.
