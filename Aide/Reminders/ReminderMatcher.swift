@@ -126,7 +126,12 @@ struct ReminderMatcher {
     /// "today", "tomorrow" or "Fri, Dec 18" - how each match is named in a short question.
     func label(_ item: ReminderItem, now: Date, locale: Locale) -> String {
         guard let due = item.due else { return "\"\(item.title)\" (no date)" }
-        return "\"\(item.title)\" (\(ReminderChangeReply.dueText(due, calendar: calendar, locale: locale, now: now, short: true)))"
+        // The date is always named, so two alike can be told apart: "tomorrow, Wed, 16 Dec at 6:00 PM".
+        let short = ReminderChangeReply.dueText(due, calendar: calendar, locale: locale, now: now, short: true)
+        let day = DueDateFormat.shortDay(due.date, calendar: calendar, locale: locale)
+        let time = due.hasTime ? " at \(DueDateFormat.timeOfDay(due.date, calendar: calendar, locale: locale))" : ""
+        let named = short.contains(day) ? short : "\(short.hasPrefix("today") || short.contains("today") ? "today" : "tomorrow"), \(day)\(time)"
+        return "\"\(item.title)\" (\(named))"
     }
 }
 

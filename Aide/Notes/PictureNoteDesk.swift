@@ -222,6 +222,18 @@ struct PictureNoteDesk {
         if let question = state.dateQuestion, let answer = await answer(question, with: text) {
             return answer
         }
+        // "remind me 3 days before it expires" about the picture note just saved or shown.
+        if let note = state.noteJustShown, note.picture != nil,
+           let ask = ReminderAsk.read(text, today: book.today, dayFirst: dayFirst) {
+            if checkedFacts(note).date != nil || ask.onDay != nil {
+                let made = await makeReminder(for: note, ask: ask)
+                state.show([made.note])
+                return PictureNoteOutput(text: made.line, spoken: made.line, cards: [card(made.note)])
+            }
+            state.setDateQuestion(PictureDateQuestion(noteID: note.id, ask: ask))
+            let question = "I can't see an expiry date on it - when does it expire? Say the date and I'll set the reminder."
+            return PictureNoteOutput(text: question, spoken: question)
+        }
         return findOrDelete(text)
     }
 

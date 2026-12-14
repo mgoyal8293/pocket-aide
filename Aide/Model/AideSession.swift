@@ -143,9 +143,30 @@ final class AideSession {
         if let line = QuickReplies.outOfReach(message) ?? QuickReplies.capabilities(message) {
             return plainReply(line, to: message, startedFresh: startedFresh)
         }
+        // "show my notes": every note, newest first.
+        if YesWords.normalized(message).range(of: "^(?:please )?(?:show|list|see|view|open|read)(?: me)?(?: all)?(?: of)? (?:my |the )?notes$|^(?:my |all )?notes$|^what notes do i have$", options: .regularExpression) != nil {
+            let all = ((try? dependencies.noteStore.all()) ?? []).sorted(by: NoteBook.newestFirst)
+            guard !all.isEmpty else {
+                return plainReply("You have no notes yet. Say \"note:\" and what to keep.", to: message, startedFresh: startedFresh)
+            }
+            let shown = Array(all.prefix(NoteBook.maximumListed))
+            var lines = ["\(all.count) note\(all.count == 1 ? "" : "s"), newest first:"]
+            lines += shown.enumerated().map { index, note in "\(index + 1). \(note.text)" }
+            if all.count > shown.count {
+                lines.append("And \(all.count - shown.count) more - ask for one by what it says.")
+            }
+            notes.beginTurn(message: message)
+            notes.show(shown)
+            let turn = notes.takeTurn()
+            otherItemSinceFocus = true
+            let text = lines.joined(separator: "\n")
+            state.recordTurn(owner: message, reply: text)
+            return AideReply(text: text, startedFresh: startedFresh, sharedNotes: turn.shown.map { SharedNote($0, locale: dependencies.locale) })
+        }
         // "save this in bills" with no picture given: which picture is asked, never guessed.
         if photoState.prompt == nil, notes.noteJustShown == nil, lastWebAnswer == nil,
-           YesWords.normalized(message).range(of: "^(?:please )?(?:save|put|add|move) (?:this|it|that)(?: photo| picture| pic| image| screenshot)? (?:in|to|into) ", options: .regularExpression) != nil {
+           YesWords.normalized(message).range(of: "^(?:please )?(?:save|put|add) (?:this|it|that)(?: photo| picture| pic| image| screenshot)? (?:in|to|into) (?:my |the )?[a-z]+(?: album)?$", options: .regularExpression) != nil,
+           ReminderRequestReader.words(message).keys.allSatisfy({ WhenReader.weekdayNames[$0] == nil && !["tomorrow", "today", "tonight"].contains($0) }) {
             return plainReply("Which picture? Paste it or pick it with the photo button, then tell me the album.", to: message, startedFresh: startedFresh)
         }
         // "open the second one", "tell me more about the 2nd" after headlines.
@@ -383,7 +404,8 @@ final class AideSession {
         // "remind me ...", "add a reminder ...", "tmrw 7am gym": read and made in code, with the
         // one missing part asked for when something is missing.
         if photoState.prompt == nil, news.awaitingSite == nil, FastPath.noteBody(message) == nil,
-           FastPath.news(message) == nil, let made = await desk.request(message) {
+           FastPath.news(message) == nil,
+           let made = await desk.request(message, bare: messageState.prompt == nil && contactState.prompt == nil && medicineState.prompt == nil) {
             return reminderReply(made, to: message, startedFresh: startedFresh)
         }
 
@@ -483,7 +505,7 @@ final class AideSession {
         // "petrol price today", "SBI customer care number", "can I take crocin with telma": looked up
         // on the web, never answered from the model's memory.
         if !isFastCommand, let lookup = QuickReplies.medicalQuestion(message) ?? QuickReplies.webLookup(message) {
-            return await webReply(to: message, question: lookup, startedFresh: startedFresh)
+            return await webReply(to: message, question: lookup, startedFresh: startedFresh, lookup: true)
         }
         // A plain factual question none of Friday's own tools covers is answered from the web.
         if !isFastCommand, let question = webQuestion(in: message) {
@@ -937,12 +959,14 @@ final class AideSession {
     /// A web question's reply: one or two lines from the search results and the links they came
     /// from. Only `question` - the owner's own words - is searched for; nothing from notes,
     /// reminders, medicines or the conversation is added to it.
-    private func webReply(to message: String, question: String, startedFresh: Bool) async -> AideReply {
+    private func webReply(to message: String, question: String, startedFresh: Bool, lookup: Bool = false) async -> AideReply {
         notes.moveOn()
         photoState.moveOn()
         news.awaitSite(for: nil)
+        // A price, a score, a number: a web search, never only the news headlines.
+        let recent: any WebSearching = lookup ? dependencies.webSearch : NewsHeadlineSearch(desk: dependencies.newsDesk)
         let tool = WebAnswerTool(search: dependencies.webSearch,
-                                 recent: NewsHeadlineSearch(desk: dependencies.newsDesk),
+                                 recent: recent,
                                  summarizer: dependencies.webSummarizer,
                                  limits: dependencies.waits)
         let answer = await tool.answer(question)

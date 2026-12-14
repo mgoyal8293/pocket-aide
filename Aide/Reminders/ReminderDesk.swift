@@ -35,8 +35,11 @@ struct ReminderDesk {
         return await act(ask)
     }
 
-    /// A new reminder request read in code, or nil when the message is not one.
-    func request(_ text: String) async -> ReminderFollowUpOutput? {
+    /// A new reminder request read in code, or nil when the message is not one. `bare` allows one
+    /// with no "remind me" in it.
+    func request(_ text: String, bare: Bool = true) async -> ReminderFollowUpOutput? {
+        var reader = self.reader
+        reader.allowsBareRequest = bare
         guard let ask = reader.read(text) else { return nil }
         return await act(ask)
     }

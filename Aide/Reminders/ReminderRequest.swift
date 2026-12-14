@@ -47,6 +47,9 @@ struct ReminderRequestReader {
     let locale: Locale
     /// The reminder just talked about, for "same time tomorrow".
     var focus: ReminderItem?
+    /// Whether a request with no "remind me" in it ("tmrw 7am gym") may be read: not while
+    /// another area's question is waiting for its answer.
+    var allowsBareRequest = true
 
     /// Words that open a reminder request, removed from the title.
     private static let triggers: [[String]] = [
@@ -143,7 +146,8 @@ struct ReminderRequestReader {
         if let triggerAt {
             // Words before the trigger may only be lead-ins or when-words: "tell neha I'll be late
             // and remind me at 8" is two requests, left to the rest of Friday.
-            if triggerAt.start > 0 {
+            let endsWithReminder = all.keys[triggerAt.start] == "reminder" && triggerAt.start == all.keys.count - 1
+            if triggerAt.start > 0, !endsWithReminder {
                 let before = Array(all.keys[..<triggerAt.start])
                 let (_, usedBefore) = WhenReader(now: now, calendar: calendar).read(before)
                 let stray = before.indices.filter { !usedBefore.contains($0) && !Self.leadIns.contains(before[$0]) && before[$0] != "," && before[$0] != "-" }
@@ -164,11 +168,17 @@ struct ReminderRequestReader {
         guard let first = all.keys.first, !Self.notRequests.contains(first), !Self.leadIns.contains(first) || all.keys.count > 1,
               !all.keys.contains(where: { Self.medicineWords.contains($0) }), all.keys.count <= 9
         else { return nil }
+        guard allowsBareRequest else { return nil }
         let (reading, used) = WhenReader(now: now, calendar: calendar).read(all.keys)
-        let hasWhen = reading.hasDay || reading.hasTime || reading.repeats != nil || reading.repeatNeedsDay
+        // "tmrw 7am gym", "pay maid salary each month": a time or a repeat, not a day alone.
+        let hasWhen = reading.hasTime || reading.repeats != nil || reading.repeatNeedsDay || reading.yearlyNeedsDate
+            || reading.unsupportedRepeat != nil
         guard hasWhen, used.count < all.keys.count else { return nil }
         let title = titleWords(all, skipping: used)
-        guard !title.isEmpty, title.split(separator: " ").count <= 5 else { return nil }
+        let commandWords: Set<String> = ["move", "delete", "remove", "cancel", "change", "shift", "push", "it", "this", "that", "other", "one", "same", "again", "sorry", "late"]
+        guard !title.isEmpty, title.split(separator: " ").count <= 4,
+              !ReminderRequestReader.words(title).keys.contains(where: { commandWords.contains($0) })
+        else { return nil }
         return decide(title: title, reading: reading)
     }
 
@@ -233,6 +243,11 @@ struct ReminderRequestReader {
             if key == "," || key == "-" || key == "–" || Self.leadIns.contains(key) && words.isEmpty { continue }
             words.append((all.original[index].trimmingCharacters(in: CharacterSet(charactersIn: ",")), key))
         }
+        // Speech's "to by milk" is "to buy milk": fixed before the little words are taken off.
+        if let first = words.firstIndex(where: { $0.key != "to" && $0.key != "2" }), ["by", "bye", "bought", "buyed"].contains(words[first].key),
+           first + 1 < words.count, !["the", "a", "an", "tomorrow", "today", "tonight", "monday", "friday"].contains(words[first + 1].key) {
+            words[first] = ("buy", "buy")
+        }
         let leading: Set<String> = ["to", "for", "about", "that", "of", "me", "on", "at", "by", "the", "a", "i", "2", "-", "reminder", "remind", "we", "no", "sorry"]
         while let first = words.first, leading.contains(first.key) {
             // "the" stays in a title like "the plumber" only after a verb, so a leading one goes.
@@ -245,6 +260,10 @@ struct ReminderRequestReader {
         }
         let trailing: Set<String> = ["on", "at", "by", "for", "to", "and", "from", "in", "the", "reminder", "please", "pls", "-", "a", "an", "every", "each", "of"]
         while let last = words.last, trailing.contains(last.key) {
+            // "log in", "check in", "sign in": the word belongs to the verb.
+            if last.key == "in", words.count >= 2, ["log", "sign", "check", "plug", "fill", "hand", "turn", "drop", "clock"].contains(words[words.count - 2].key) {
+                break
+            }
             words.removeLast()
         }
         guard !words.isEmpty else { return "" }

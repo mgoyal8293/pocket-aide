@@ -58,13 +58,7 @@ enum ReplyCleanup {
             lower.range(of: pattern, options: .regularExpression) != nil
         }
         if !waitingForYes, has(tapYes) {
-            // Only the sentences that send him to a button are dropped; an answer beside them stays.
-            let kept = sentences(text).filter { sentence in
-                sentence.lowercased().replacingOccurrences(of: "\u{2019}", with: "'")
-                    .range(of: tapYes, options: .regularExpression) == nil
-            }
-            let rest = kept.joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines)
-            return rest.isEmpty ? noButtons : rest
+            return noButtons
         }
         if !reminderToolAnswered, lower.contains("reminder"), changeClaims.contains(where: has) {
             return unbackedClaim
@@ -87,11 +81,5 @@ enum ReplyCleanup {
     /// Shown in place of a reply that claims something was done when nothing was.
     static let nothingDone = "I haven't done anything with that, so nothing was changed. Please say it again a little differently."
 
-    private static func sentences(_ text: String) -> [String] {
-        var found: [String] = []
-        text.enumerateSubstrings(in: text.startIndex..., options: .bySentences) { substring, _, _, _ in
-            if let substring { found.append(substring.trimmingCharacters(in: .whitespacesAndNewlines)) }
-        }
-        return found.isEmpty ? [text] : found
-    }
+
 }

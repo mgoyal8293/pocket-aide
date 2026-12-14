@@ -286,7 +286,7 @@ struct ReminderChanges {
         case .deleteMany(let items):
             return "Okay, nothing was deleted - all \(items.count) reminders are kept."
         default:
-            return "Okay, kept \"\(change.reminder.title)\" as it is. Nothing was changed."
+            return "Cancelled. Nothing was changed."
         }
     }
 }

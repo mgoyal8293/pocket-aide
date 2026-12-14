@@ -83,7 +83,9 @@ struct ContactDesk {
         let spoken = who.lowercased()
         let alike = all.filter { contact in
             !found.contains(where: { $0.id == contact.id })
-                && ReminderMatcher.distance(contact.givenName.lowercased(), spoken) <= 2 && contact.givenName.count >= 3
+                && contact.givenName.count >= 3
+                && (ReminderMatcher.distance(contact.givenName.lowercased(), spoken) <= 2
+                    || Self.soundKey(contact.givenName) == Self.soundKey(spoken))
         }
         found += alike
         guard !found.isEmpty, found.contains(where: { !$0.phones.isEmpty }) else { return nil }
@@ -95,6 +97,20 @@ struct ContactDesk {
         let names = found.prefix(Self.largestList).map(\.name)
         let line = "I can't place calls. Did you mean " + names.dropLast().joined(separator: ", ") + " or " + (names.last ?? "") + "? Tap the right number below."
         return ContactOutput(text: line, spoken: line, cards: found.prefix(Self.largestList).map { Self.card($0, said: nil) })
+    }
+
+    /// How a name sounds, roughly: its first letter, then its consonants with c, k and q alike and
+    /// repeats folded ("Rocky" and "Raki" are both "rk").
+    static func soundKey(_ name: String) -> String {
+        let letters = Array(name.lowercased().filter(\.isLetter))
+        guard let first = letters.first else { return "" }
+        var key = String(first == "c" || first == "q" ? "k" : first)
+        for letter in letters.dropFirst() {
+            guard !"aeiouyhw".contains(letter) else { continue }
+            let mapped: Character = "ckq".contains(letter) ? "k" : ("sz".contains(letter) ? "s" : letter)
+            if key.last != mapped { key.append(mapped) }
+        }
+        return key
     }
 
     /// Whether `direct` answers this in code, so it works while the model is unavailable.

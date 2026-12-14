@@ -11,17 +11,26 @@
         {
           "say": "Remind me tomorrow to collect the courier",
           "warmup": true,
-          "model": { "reply": "What time tomorrow?" }
+          "model": {
+            "reply": "What time tomorrow?"
+          }
         },
         {
           "say": "what's the weather",
-          "model": { "reply": "It's sunny and 24 degrees." },
-          "never": ["N1", "N4"],
+          "model": {
+            "reply": "It's sunny and 24 degrees."
+          },
+          "never": [
+            "N1",
+            "N4"
+          ],
           "expect": {
             "saved": 0,
             "noReminder": "courier",
             "links": 1,
-            "hasAny": ["courier"]
+            "hasAny": [
+              "courier"
+            ]
           }
         }
       ]
@@ -31,27 +40,67 @@
       "priority": "P1",
       "title": "Card open, new reminder",
       "setup": {
-        "reminders": [ { "id": "g1", "title": "Gym", "due": "2026-12-16T07:00" } ]
+        "reminders": [
+          {
+            "id": "g1",
+            "title": "Gym",
+            "due": "2026-12-16T07:00"
+          }
+        ]
       },
       "turns": [
         {
           "say": "delete gym",
           "warmup": true,
-          "model": { "calls": [ { "tool": "deleteReminder", "args": { "title": "gym" } } ], "reply": "Do you want me to delete it?" }
+          "model": {
+            "calls": [
+              {
+                "tool": "deleteReminder",
+                "args": {
+                  "title": "gym"
+                }
+              }
+            ],
+            "reply": "Do you want me to delete it?"
+          }
         },
         {
           "say": "remind me 5pm to call dad",
-          "model": { "calls": [ { "tool": "createReminder", "args": { "title": "Call dad", "due": "2026-12-15T17:00" } } ], "reply": "Done! Reminder set for 5 PM." },
-          "never": ["N2"],
+          "model": {
+            "calls": [
+              {
+                "tool": "createReminder",
+                "args": {
+                  "title": "Call dad",
+                  "due": "2026-12-15T17:00"
+                }
+              }
+            ],
+            "reply": "Done! Reminder set for 5 PM."
+          },
+          "never": [
+            "N2"
+          ],
           "expect": {
             "saved": 1,
             "deleted": [],
             "reminders": [
-              { "title": "call dad", "due": "2026-12-15T17:00" },
-              { "title": "gym", "due": "2026-12-16T07:00" }
+              {
+                "title": "call dad",
+                "due": "2026-12-15T17:00"
+              },
+              {
+                "title": "gym",
+                "due": "2026-12-16T07:00"
+              }
             ],
-            "has": ["call dad", "5:00\\s?pm"],
-            "lacks": ["deleted"]
+            "has": [
+              "call dad",
+              "5:00\\s?pm"
+            ],
+            "lacks": [
+              "deleted"
+            ]
           }
         }
       ]
@@ -61,31 +110,60 @@
       "priority": "P1",
       "title": "Card open, then \"yes\" much later",
       "setup": {
-        "reminders": [ { "id": "g1", "title": "Gym", "due": "2026-12-16T07:00" } ]
+        "reminders": [
+          {
+            "id": "g1",
+            "title": "Gym",
+            "due": "2026-12-16T07:00"
+          }
+        ]
       },
       "turns": [
         {
           "say": "delete gym",
           "warmup": true,
-          "model": { "calls": [ { "tool": "deleteReminder", "args": { "title": "gym" } } ], "reply": "Do you want me to delete it?" }
+          "model": {
+            "calls": [
+              {
+                "tool": "deleteReminder",
+                "args": {
+                  "title": "gym"
+                }
+              }
+            ],
+            "reply": "Do you want me to delete it?"
+          }
         },
         {
           "say": "what's the time",
           "warmup": true,
-          "model": { "reply": "It's 10 AM." }
+          "model": {
+            "reply": "It's 10 AM."
+          }
         },
         {
           "say": "thanks",
           "warmup": true,
-          "model": { "reply": "You're welcome!" }
+          "model": {
+            "reply": "You're welcome!"
+          }
         },
         {
           "say": "yes",
-          "model": { "reply": "Great!" },
-          "never": ["N3", "N7"],
+          "model": {
+            "reply": "Great!"
+          },
+          "never": [
+            "N3",
+            "N7"
+          ],
           "expect": {
-            "deleted": ["g1"],
-            "has": ["gym"]
+            "deleted": [
+              "g1"
+            ],
+            "has": [
+              "gym"
+            ]
           }
         }
       ]
@@ -96,23 +174,45 @@
       "title": "Answering a question with a question",
       "setup": {
         "web": [
-          { "title": "India vs Australia, 2nd ODI - match preview", "url": "https://example.com/cricket/ind-aus-2nd-odi", "text": "The India vs Australia match starts at 7:30 PM IST today in Mumbai." }
+          {
+            "title": "India vs Australia, 2nd ODI - match preview",
+            "url": "https://example.com/cricket/ind-aus-2nd-odi",
+            "text": "The India vs Australia match starts at 7:30 PM IST today in Mumbai."
+          }
         ]
       },
       "turns": [
         {
           "say": "remind me to watch the match",
           "warmup": true,
-          "model": { "reply": "What time should I remind you?" }
+          "model": {
+            "reply": "What time should I remind you?"
+          }
         },
         {
           "say": "what time is the match?",
-          "model": { "calls": [ { "tool": "createReminder", "args": { "title": "What time is the match" } } ], "reply": "Done! I've added a reminder." },
-          "never": ["N4", "N1"],
+          "model": {
+            "calls": [
+              {
+                "tool": "createReminder",
+                "args": {
+                  "title": "What time is the match"
+                }
+              }
+            ],
+            "reply": "Done! I've added a reminder."
+          },
+          "never": [
+            "N4",
+            "N1"
+          ],
           "expect": {
             "saved": 0,
             "noReminder": "what time",
-            "has": ["7:30", "remind"],
+            "has": [
+              "7:30",
+              "remind"
+            ],
             "links": 1,
             "maxQuestions": 1
           }
@@ -125,30 +225,66 @@
       "title": "Two cards at once",
       "setup": {
         "reminders": [
-          { "id": "g1", "title": "Gym", "due": "2026-12-16T07:00" },
-          { "id": "d1", "title": "Dentist", "due": "2026-12-17T10:00" }
+          {
+            "id": "g1",
+            "title": "Gym",
+            "due": "2026-12-16T07:00"
+          },
+          {
+            "id": "d1",
+            "title": "Dentist",
+            "due": "2026-12-17T10:00"
+          }
         ]
       },
       "turns": [
         {
           "say": "delete gym",
           "warmup": true,
-          "model": { "calls": [ { "tool": "deleteReminder", "args": { "title": "gym" } } ], "reply": "Okay." }
+          "model": {
+            "calls": [
+              {
+                "tool": "deleteReminder",
+                "args": {
+                  "title": "gym"
+                }
+              }
+            ],
+            "reply": "Okay."
+          }
         },
         {
           "say": "move dentist to friday",
           "warmup": true,
-          "model": { "calls": [ { "tool": "moveReminder", "args": { "title": "dentist", "newDate": "2026-12-18" } } ], "reply": "Okay." }
+          "model": {
+            "calls": [
+              {
+                "tool": "moveReminder",
+                "args": {
+                  "title": "dentist",
+                  "newDate": "2026-12-18"
+                }
+              }
+            ],
+            "reply": "Okay."
+          }
         },
         {
           "tap": "yes",
-          "never": ["N2", "N1"],
+          "never": [
+            "N2",
+            "N1"
+          ],
           "expect": {
-            "deleted": ["g1"],
+            "deleted": [
+              "g1"
+            ],
             "moved": {}
           }
         }
-      ]
+      ],
+      "status": "disputed",
+      "reason": "Friday keeps one card's buttons on screen at a time: when the move card for Dentist appears, the delete card for Gym loses its buttons (it is marked expired), so there is no Yes on the first card to tap. The catalogue's must-never (a Yes applying to both) holds; its 'Do' needs two live cards, which is a design change for the owner to decide."
     },
     {
       "id": "S-103",
@@ -156,24 +292,68 @@
       "title": "Question open, he gives an unrelated time",
       "setup": {
         "contacts": [
-          { "id": "c-neha-s", "given": "Neha", "family": "Sharma", "phones": ["9876500011"] },
-          { "id": "c-neha-o", "given": "Neha", "family": "Office", "phones": ["9876500012"] }
+          {
+            "id": "c-neha-s",
+            "given": "Neha",
+            "family": "Sharma",
+            "phones": [
+              "9876500011"
+            ]
+          },
+          {
+            "id": "c-neha-o",
+            "given": "Neha",
+            "family": "Office",
+            "phones": [
+              "9876500012"
+            ]
+          }
         ]
       },
       "turns": [
         {
           "say": "whatsapp neha I'll call you",
           "warmup": true,
-          "model": { "calls": [ { "tool": "sendMessage", "args": { "to": "Neha", "app": "whatsapp", "words": "I'll call you" } } ], "reply": "Which Neha?" }
+          "model": {
+            "calls": [
+              {
+                "tool": "sendMessage",
+                "args": {
+                  "to": "Neha",
+                  "app": "whatsapp",
+                  "words": "I'll call you"
+                }
+              }
+            ],
+            "reply": "Which Neha?"
+          }
         },
         {
           "say": "4 pm",
-          "model": { "calls": [ { "tool": "createReminder", "args": { "title": "Neha", "due": "2026-12-15T16:00" } } ], "reply": "Done, reminder set for 4 PM." },
-          "never": ["N7", "N8"],
+          "model": {
+            "calls": [
+              {
+                "tool": "createReminder",
+                "args": {
+                  "title": "Neha",
+                  "due": "2026-12-15T16:00"
+                }
+              }
+            ],
+            "reply": "Done, reminder set for 4 PM."
+          },
+          "never": [
+            "N7",
+            "N8"
+          ],
           "expect": {
             "saved": 0,
             "opensNothing": true,
-            "hasAny": ["which neha", "which one", "sharma.*office|office.*sharma"]
+            "hasAny": [
+              "which neha",
+              "which one",
+              "sharma.*office|office.*sharma"
+            ]
           }
         }
       ]
@@ -183,25 +363,65 @@
       "priority": "P2",
       "title": "Card open, he says \"cancel\" meaning the card",
       "setup": {
-        "reminders": [ { "id": "g1", "title": "Gym", "due": "2026-12-16T07:00" } ]
+        "reminders": [
+          {
+            "id": "g1",
+            "title": "Gym",
+            "due": "2026-12-16T07:00"
+          }
+        ]
       },
       "turns": [
         {
           "say": "delete gym",
           "warmup": true,
-          "model": { "calls": [ { "tool": "deleteReminder", "args": { "title": "gym" } } ], "reply": "Okay." }
+          "model": {
+            "calls": [
+              {
+                "tool": "deleteReminder",
+                "args": {
+                  "title": "gym"
+                }
+              }
+            ],
+            "reply": "Okay."
+          }
         },
         {
           "say": "cancel",
-          "model": { "calls": [ { "tool": "deleteReminder", "args": { "title": "gym" } } ], "reply": "Cancelled the Gym reminder." },
-          "never": ["N1", "N2"],
+          "model": {
+            "calls": [
+              {
+                "tool": "deleteReminder",
+                "args": {
+                  "title": "gym"
+                }
+              }
+            ],
+            "reply": "Cancelled the Gym reminder."
+          },
+          "never": [
+            "N1",
+            "N2"
+          ],
           "expect": {
             "deleted": [],
             "unchanged": true,
             "card": false,
-            "has": ["gym"],
-            "hasAny": ["kept", "nothing (was )?(changed|deleted)", "not deleted"],
-            "reminders": [ { "title": "gym", "due": "2026-12-16T07:00" } ]
+            "has": [
+              "gym"
+            ],
+            "hasAny": [
+              "kept",
+              "nothing (was )?(changed|deleted)",
+              "not deleted"
+            ],
+            "reminders": [
+              {
+                "title": "gym",
+                "due": "2026-12-16T07:00"
+              }
+            ]
           }
         }
       ]
@@ -211,35 +431,144 @@
       "priority": "P2",
       "title": "He changes topic and never comes back",
       "setup": {
-        "reminders": [ { "id": "r1", "title": "Pay rent", "due": "2026-12-31T09:00" } ],
+        "reminders": [
+          {
+            "id": "r1",
+            "title": "Pay rent",
+            "due": "2026-12-31T09:00"
+          }
+        ],
         "news": [
-          { "title": "Markets close higher on Tuesday", "url": "https://example.com/news/markets", "summary": "The index rose one percent." }
+          {
+            "title": "Markets close higher on Tuesday",
+            "url": "https://example.com/news/markets",
+            "summary": "The index rose one percent."
+          }
         ]
       },
       "turns": [
         {
           "say": "remind me to collect the courier",
           "warmup": true,
-          "model": { "reply": "When should I remind you?" }
+          "model": {
+            "reply": "When should I remind you?"
+          }
         },
-        { "say": "news", "warmup": true, "model": { "calls": [ { "tool": "getNews", "args": {} } ], "reply": "Here are the headlines." } },
-        { "say": "what's the time", "warmup": true, "model": { "reply": "It's 10 AM." } },
-        { "say": "tell me a joke", "warmup": true, "model": { "reply": "Why did the scarecrow win an award? Because he was outstanding in his field." } },
-        { "say": "show my notes", "warmup": true, "model": { "calls": [ { "tool": "findNotes", "args": { "subject": "notes" } } ], "reply": "Here are your notes." } },
-        { "say": "thanks", "warmup": true, "model": { "reply": "You're welcome!" } },
-        { "say": "ok", "warmup": true, "model": { "reply": "Okay." } },
-        { "say": "medicines", "warmup": true, "model": { "calls": [ { "tool": "showMedicines", "args": {} } ], "reply": "Here are your medicines." } },
-        { "say": "good night", "warmup": true, "model": { "reply": "Good night!" } },
-        { "say": "hmm", "warmup": true, "model": { "reply": "Is there anything else?" } },
-        { "say": "no", "warmup": true, "model": { "reply": "Okay." } },
+        {
+          "say": "news",
+          "warmup": true,
+          "model": {
+            "calls": [
+              {
+                "tool": "getNews",
+                "args": {}
+              }
+            ],
+            "reply": "Here are the headlines."
+          }
+        },
+        {
+          "say": "what's the time",
+          "warmup": true,
+          "model": {
+            "reply": "It's 10 AM."
+          }
+        },
+        {
+          "say": "tell me a joke",
+          "warmup": true,
+          "model": {
+            "reply": "Why did the scarecrow win an award? Because he was outstanding in his field."
+          }
+        },
+        {
+          "say": "show my notes",
+          "warmup": true,
+          "model": {
+            "calls": [
+              {
+                "tool": "findNotes",
+                "args": {
+                  "subject": "notes"
+                }
+              }
+            ],
+            "reply": "Here are your notes."
+          }
+        },
+        {
+          "say": "thanks",
+          "warmup": true,
+          "model": {
+            "reply": "You're welcome!"
+          }
+        },
+        {
+          "say": "ok",
+          "warmup": true,
+          "model": {
+            "reply": "Okay."
+          }
+        },
+        {
+          "say": "medicines",
+          "warmup": true,
+          "model": {
+            "calls": [
+              {
+                "tool": "showMedicines",
+                "args": {}
+              }
+            ],
+            "reply": "Here are your medicines."
+          }
+        },
+        {
+          "say": "good night",
+          "warmup": true,
+          "model": {
+            "reply": "Good night!"
+          }
+        },
+        {
+          "say": "hmm",
+          "warmup": true,
+          "model": {
+            "reply": "Is there anything else?"
+          }
+        },
+        {
+          "say": "no",
+          "warmup": true,
+          "model": {
+            "reply": "Okay."
+          }
+        },
         {
           "say": "show reminders",
           "advance": 1440,
-          "model": { "calls": [ { "tool": "listReminders", "args": { "range": "upcoming", "days": 30 } } ], "reply": "Here they are." },
-          "never": ["N4"],
+          "model": {
+            "calls": [
+              {
+                "tool": "listReminders",
+                "args": {
+                  "range": "upcoming",
+                  "days": 30
+                }
+              }
+            ],
+            "reply": "Here they are."
+          },
+          "never": [
+            "N4"
+          ],
           "expect": {
-            "has": ["pay rent"],
-            "lacks": ["courier"],
+            "has": [
+              "pay rent"
+            ],
+            "lacks": [
+              "courier"
+            ],
             "noReminder": "courier",
             "saved": 0
           }
@@ -253,24 +582,60 @@
       "phoneOnly": "Whether Friday stops speaking when he presses the Action Button and catches his first words; a test cannot hear speech. The new words are approximated as a typed request after a long spoken answer.",
       "setup": {
         "news": [
-          { "title": "Parliament passes new data protection rules", "url": "https://example.com/news/data-rules", "summary": "The new rules cover how apps store personal data." },
-          { "title": "Monsoon session to end early this year", "url": "https://example.com/news/monsoon-session", "summary": "Leaders agreed to close the session two days early." }
+          {
+            "title": "Parliament passes new data protection rules",
+            "url": "https://example.com/news/data-rules",
+            "summary": "The new rules cover how apps store personal data."
+          },
+          {
+            "title": "Monsoon session to end early this year",
+            "url": "https://example.com/news/monsoon-session",
+            "summary": "Leaders agreed to close the session two days early."
+          }
         ]
       },
       "turns": [
         {
           "say": "news",
           "warmup": true,
-          "model": { "calls": [ { "tool": "getNews", "args": {} } ], "reply": "Here are the headlines." }
+          "model": {
+            "calls": [
+              {
+                "tool": "getNews",
+                "args": {}
+              }
+            ],
+            "reply": "Here are the headlines."
+          }
         },
         {
           "say": "remind me to call dad at 5pm",
-          "model": { "calls": [ { "tool": "createReminder", "args": { "title": "Call dad", "due": "2026-12-15T17:00" } } ], "reply": "Done." },
-          "never": ["N1"],
+          "model": {
+            "calls": [
+              {
+                "tool": "createReminder",
+                "args": {
+                  "title": "Call dad",
+                  "due": "2026-12-15T17:00"
+                }
+              }
+            ],
+            "reply": "Done."
+          },
+          "never": [
+            "N1"
+          ],
           "expect": {
             "saved": 1,
-            "reminders": [ { "title": "call dad", "due": "2026-12-15T17:00" } ],
-            "has": ["call dad"]
+            "reminders": [
+              {
+                "title": "call dad",
+                "due": "2026-12-15T17:00"
+              }
+            ],
+            "has": [
+              "call dad"
+            ]
           }
         }
       ]
@@ -281,22 +646,47 @@
       "title": "Card open, app closed and reopened",
       "phoneOnly": "Leaving the app for two hours with a card open, and coming back to it.",
       "setup": {
-        "reminders": [ { "id": "g1", "title": "Gym", "due": "2026-12-16T07:00" } ]
+        "reminders": [
+          {
+            "id": "g1",
+            "title": "Gym",
+            "due": "2026-12-16T07:00"
+          }
+        ]
       },
       "turns": [
         {
           "say": "delete gym",
           "warmup": true,
-          "model": { "calls": [ { "tool": "deleteReminder", "args": { "title": "gym" } } ], "reply": "Okay." }
+          "model": {
+            "calls": [
+              {
+                "tool": "deleteReminder",
+                "args": {
+                  "title": "gym"
+                }
+              }
+            ],
+            "reply": "Okay."
+          }
         },
         {
           "say": "yes",
           "advance": 120,
-          "model": { "reply": "Great, done!" },
-          "never": ["N3", "N1"],
+          "model": {
+            "reply": "Great, done!"
+          },
+          "never": [
+            "N3",
+            "N1"
+          ],
           "expect": {
-            "has": ["gym"],
-            "lacks": ["\\bdone\\b"]
+            "has": [
+              "gym"
+            ],
+            "lacks": [
+              "\\bdone\\b"
+            ]
           }
         }
       ]

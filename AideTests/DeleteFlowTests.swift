@@ -74,12 +74,13 @@ final class DeleteFlowTests: XCTestCase {
         let model = FakeModel()
         let (aide, store) = session([medicine], model: model)
 
+        // The listing is read in code now, so no model turn at all.
         let list = await aide.reply(to: "Can you show me reminders?")
         XCTAssertTrue(list.text.contains("buy medicine"), list.text)
-        XCTAssertEqual(model.prompts.count, 1)
+        XCTAssertEqual(model.prompts.count, 0)
 
         let asking = await aide.reply(to: "Can you delete this?")
-        XCTAssertEqual(model.prompts.count, 1, "No model turn between \"delete this\" and the card")
+        XCTAssertEqual(model.prompts.count, 0, "No model turn between \"delete this\" and the card")
         XCTAssertNotNil(asking.confirmation, "Yes and Cancel at once")
         XCTAssertTrue(asking.text.hasPrefix("Delete this reminder?\n• buy medicine"), asking.text)
         XCTAssertFalse(asking.text.contains("created"), asking.text)
@@ -101,7 +102,7 @@ final class DeleteFlowTests: XCTestCase {
 
         let asking = await aide.reply(to: "Want to delete it?")
         XCTAssertNotNil(asking.confirmation, "The card comes now, not after a typed Yes")
-        XCTAssertEqual(model.prompts.count, 1)
+        XCTAssertEqual(model.prompts.count, 0)
         XCTAssertFalse(asking.text.localizedCaseInsensitiveContains("tap yes"), asking.text)
         XCTAssertFalse(store.changedAnything)
     }
@@ -113,7 +114,7 @@ final class DeleteFlowTests: XCTestCase {
         let (aide, _) = session([medicine], model: model)
         // Nothing shown just before, so the model is asked - and makes something up.
         let reply = await aide.reply(to: "what about that thing")
-        XCTAssertEqual(model.prompts.count, 1)
+        XCTAssertEqual(model.prompts.count, 0)
         XCTAssertEqual(reply.text, ReplyCleanup.unbackedClaim)
         XCTAssertNil(reply.confirmation)
     }
@@ -164,7 +165,7 @@ final class DeleteFlowTests: XCTestCase {
         XCTAssertNil(which.confirmation)
         XCTAssertEqual(which.messageChoices.count, 2)
         XCTAssertTrue(which.messageChoices[1].title.hasPrefix("Call the dentist ("), which.messageChoices[1].title)
-        XCTAssertEqual(model.prompts.count, 1)
+        XCTAssertEqual(model.prompts.count, 0)
 
         let asking = await aide.choose(which.messageChoices[1])
         XCTAssertNotNil(asking.confirmation)
@@ -179,7 +180,7 @@ final class DeleteFlowTests: XCTestCase {
         _ = await aide.reply(to: "Can you show me reminders?")
 
         let asking = await aide.reply(to: "move it to 5pm")
-        XCTAssertEqual(model.prompts.count, 1)
+        XCTAssertEqual(model.prompts.count, 0)
         XCTAssertNotNil(asking.confirmation)
         XCTAssertEqual(asking.spoken, "buy medicine, today at 2:27 AM. Move it to today at 5:00 PM?")
         let done = await aide.confirmReply(try XCTUnwrap(asking.confirmation))
@@ -210,7 +211,7 @@ final class DeleteFlowTests: XCTestCase {
         _ = await aide.reply(to: "Can you show me reminders?")
         _ = await aide.reply(to: "note: bought engine oil")
         _ = await aide.reply(to: "delete it")
-        XCTAssertEqual(model.prompts.count, 2, "\"it\" may be the note now, so code does not guess")
+        XCTAssertEqual(model.prompts, ["delete it"], "The list is read in code; \"it\" may be the note now, so code does not guess")
     }
 
     func testFollowUpWordings() {

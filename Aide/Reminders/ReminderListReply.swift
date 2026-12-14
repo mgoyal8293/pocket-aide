@@ -21,7 +21,7 @@ enum ReminderAccessText {
 enum ReminderListReply {
     static let settingsPath = "Settings > Privacy & Security > Reminders > Friday"
     /// Lists longer than this are numbered.
-    static let numberedFrom = 5
+    static let numberedFrom = 10
 
     /// "3 reminders today:" and one line per reminder, sorted by due time, or "No reminders due
     /// today." when the read succeeded and found none. `earlierOverdue` adds one extra line.

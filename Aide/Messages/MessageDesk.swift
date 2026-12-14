@@ -245,7 +245,7 @@ struct MessageDesk {
         case .didItGo:
             guard let last = state.last else { return nil }
             let line = last.channel == .whatsApp
-                ? "I can't see whether you sent it - WhatsApp doesn't tell Friday. Check the chat with \(last.name) in WhatsApp."
+                ? "I can't see whether it went - WhatsApp doesn't tell Friday. Check the chat with \(last.name) in WhatsApp."
                 : "I can't see whether it went - if you closed the composer without tapping Send, it wasn't sent. Check Messages to be sure."
             return MessageOutput(text: line, spoken: line)
         }

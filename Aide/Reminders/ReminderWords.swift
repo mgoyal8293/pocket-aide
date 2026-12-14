@@ -277,6 +277,11 @@ struct WhenReader {
             reading.hour = hour == 12 ? 12 : (hour >= 7 ? hour : hour + 12)
             reading.guessedHalf = false
         }
+        // A bare hour on a later day ("Tuesday at 4"): the usual half of the day for that hour.
+        if reading.guessedHalf, let day = reading.day, day > today, let hour = reading.hour, hour <= 12 {
+            reading.hour = hour == 12 ? 12 : (hour >= 7 ? hour : hour + 12)
+            reading.guessedHalf = false
+        }
         // A bare hour: the next one still ahead, said back.
         if reading.guessedHalf, let hour = reading.hour, hour <= 12 {
             let minute = reading.minute ?? 0
@@ -500,7 +505,7 @@ struct WhenReader {
                 // A bare number with no "at" is a time only where nothing else is: "milk 6".
                 if let following, ["o'clock", "oclock", "baje"].contains(following) {
                     length += 1
-                } else if index > 0, ["in", "after", "every", "for", "of", "with", "no", "number", "flat"].contains(words[index - 1]) {
+                } else if index > 0, ["in", "after", "every", "for", "of", "with", "number", "flat"].contains(words[index - 1]) {
                     return nil
                 }
             } else if let following, ["o'clock", "oclock"].contains(following) {
