@@ -20,13 +20,55 @@ final class ChatViewModel {
     @ObservationIgnored private let speaker: any ReplySpeaking
     /// The English used for listening, and for the voice that reads replies.
     @ObservationIgnored private var cachedSpeechLanguage: String?
+    /// Exchanges made from the Action Button, kept until the app is next opened.
+    @ObservationIgnored private let inbox: any ChatInbox
+    /// Set while a request from the Action Button runs: its reply is spoken by the system as the
+    /// intent's dialog, so the chat's own voice stays quiet.
+    @ObservationIgnored private var askedFromOutside = false
+    /// The Action Button asked for Friday to open listening: the mic starts once the screen is up.
+    private(set) var listenRequested = false
 
-    init(session: AideSession? = nil, preferences: Preferences? = nil, speaker: (any ReplySpeaking)? = nil) {
+    init(session: AideSession? = nil, preferences: Preferences? = nil, speaker: (any ReplySpeaking)? = nil,
+         inbox: (any ChatInbox)? = nil) {
         self.session = session ?? AideSession()
         self.preferences = preferences ?? Preferences()
         self.speaker = speaker ?? ReplySpeaker()
+        self.inbox = inbox ?? MemoryChatInbox()
+        // Exchanges from the Action Button that iOS ended the app before they were seen.
+        messages = self.inbox.lines().map(\.message)
         refreshAvailability()
         refreshLowStock()
+    }
+
+    /// A request from outside the chat screen - the Action Button's "Ask Friday". It is sent
+    /// exactly as if it had been typed, through the same path as the chat, so it joins the
+    /// conversation; what came of it is returned for the intent to show and say.
+    func ask(_ text: String) async -> AskOutcome {
+        guard !isResponding else { return .busy }
+        let typed = draft
+        let before = messages.count
+        askedFromOutside = true
+        defer { askedFromOutside = false }
+        draft = text
+        await send()
+        if draft.isEmpty {
+            draft = typed
+        }
+        let added = Array(messages[min(before, messages.count)...])
+        inbox.append(added.map(InboxLine.init))
+        return AskOutcome(added: added)
+    }
+
+    /// Open listening: the mic starts as soon as the chat screen is up.
+    func requestListening() {
+        listenRequested = true
+    }
+
+    /// Whether the screen should start listening now; the request is used up.
+    func takeListenRequest() -> Bool {
+        guard listenRequested else { return false }
+        listenRequested = false
+        return true
     }
 
     /// Reads which medicines are at their refill lead, for the line at the top. It works whether
@@ -71,6 +113,13 @@ final class ChatViewModel {
         let now = dependencies.now()
         expiryBanner = RefreshExpiry.banner(RefreshExpiry.current(), now: now)
         dependencies.notesExporter?.exportIfDue(now: now, calendar: dependencies.calendar, locale: dependencies.locale)
+        // The Action Button's exchanges are on screen now; the copy kept for them can go.
+        inbox.clear()
+        // A first medicine added from the Action Button leaves iOS's notifications question for
+        // here, where it can be shown. Asking does nothing once it has been answered.
+        if let medicines = try? dependencies.medicineStore.all(), !medicines.isEmpty {
+            Task { await session.requestNotificationPermission() }
+        }
     }
 
     /// What the self-test screen runs against.
@@ -173,12 +222,14 @@ final class ChatViewModel {
             sharedNotes: reply.sharedNotes,
             undo: reply.undoNote.map { ChatMessage.Undo(noteID: $0) },
             news: reply.news,
+            spoken: reply.spoken,
             links: reply.links
         ))
         // News speaks only its count; a web answer speaks its one or two lines, never its links.
         speakIfOn(reply.spoken ?? reply.text)
         refreshLowStock()
-        if reply.asksNotificationPermission {
+        // From the Action Button, iOS's question waits until Friday is next opened (`becameActive`).
+        if reply.asksNotificationPermission, !askedFromOutside {
             // Asked only after the reply saying why is on screen.
             await session.requestNotificationPermission()
         }
@@ -221,7 +272,7 @@ final class ChatViewModel {
     }
 
     private func speakIfOn(_ reply: String) {
-        guard preferences.speaksReplies, let line = SpokenReply.line(for: reply) else { return }
+        guard !askedFromOutside, preferences.speaksReplies, let line = SpokenReply.line(for: reply) else { return }
         speaker.speak(line, language: speechLanguage())
     }
 

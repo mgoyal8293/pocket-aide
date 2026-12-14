@@ -5,7 +5,7 @@
 	<key>NSRemindersFullAccessUsageDescription</key>
 	<string>Friday adds the reminders you ask for to your Reminders app, reads them back when you ask what is due, and deletes or moves one only after you tap Yes.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Friday uses the microphone only after you tap the mic, so you can speak a request instead of typing it.</string>
+	<string>Friday uses the microphone only after you tap the mic, or press the Action Button set to Ask Friday, so you can speak a request instead of typing it.</string>
 	<key>UIFileSharingEnabled</key>
 	<true/>
 	<key>LSSupportsOpeningDocumentsInPlace</key>

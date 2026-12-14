@@ -39,6 +39,8 @@ struct ChatMessage: Identifiable, Equatable {
     var undo: Undo?
     /// News stories shown under the reply, each opening its article in Safari.
     var news: [NewsCard] = []
+    /// What is read aloud instead of the text, when the reply set one (news: "Here are 6 stories.").
+    var spoken: String?
     /// The pages a web answer came from, shown under it and opened in Safari; never spoken.
     var links: [WebLink] = []
 }
