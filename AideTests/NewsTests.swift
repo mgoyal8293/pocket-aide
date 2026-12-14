@@ -199,6 +199,17 @@ final class NewsTextTests: XCTestCase {
         XCTAssertEqual(card.link, URL(string: "https://news.google.com/rss/articles/sample-storm?oc=5"))
     }
 
+    func testAPlainTitleKeepsAngleBrackets() throws {
+        let xml = """
+            <rss version="2.0"><channel><title>T</title>
+            <item><title>Index falls &lt;2% as rates rise &gt; forecast</title><link>https://a.test/1</link></item>
+            <item><title>&lt;b&gt;Bold&lt;/b&gt; headline</title><link>https://a.test/2</link></item>
+            </channel></rss>
+            """
+        let items = try FeedParser.parse(Data(xml.utf8)).items
+        XCTAssertEqual(items.map(\.title), ["Index falls <2% as rates rise > forecast", "Bold headline"])
+    }
+
     func testPlainText() {
         XCTAssertEqual(NewsText.plain("<p>A &amp; B&nbsp;&#8212; C&#x2019;s</p>"), "A & B \u{2014} C\u{2019}s")
         XCTAssertEqual(NewsText.plain("Tom &unknown; Jerry"), "Tom &unknown; Jerry")
@@ -503,6 +514,11 @@ final class NewsCommandTests: XCTestCase {
         XCTAssertEqual(parse("when did I last read the news"), .lastTime(subject: "read the news"))
         XCTAssertEqual(parse("note: watched the evening news"), .note("watched the evening news"))
         XCTAssertNil(parse("did you see the news"))
+        XCTAssertNil(parse("That\u{2019}s great news!"), "A remark, for the model")
+        XCTAssertNil(parse("good news"))
+        XCTAssertNil(parse("bad news"))
+        XCTAssertNil(parse("so much sad news"))
+        XCTAssertNil(parse("it's news to me"))
     }
 
     func testRouting() {

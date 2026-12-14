@@ -17,6 +17,11 @@ enum NewsText {
         return collapsed(text)
     }
 
+    /// Whether text holds HTML tags: a closing tag, or an opening one such as `<b>` or `<a href=...>`.
+    static func looksLikeMarkup(_ text: String) -> Bool {
+        text.range(of: "</[a-zA-Z]+\\s*>|<[a-zA-Z][a-zA-Z0-9]*(\\s+[^<>]*)?/?>", options: .regularExpression) != nil
+    }
+
     static func collapsed(_ text: String) -> String {
         text.replacingOccurrences(of: "\u{00A0}", with: " ")
             .split(whereSeparator: { $0.isWhitespace })

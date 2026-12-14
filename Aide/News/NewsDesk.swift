@@ -17,6 +17,13 @@ struct URLSessionNewsLoader: NewsLoader {
     }
 }
 
+/// Reaches nothing: every read fails as if offline. The default where nothing real is wanted.
+struct OfflineNewsLoader: NewsLoader {
+    func data(from url: URL) async throws -> Data {
+        throw URLError(.notConnectedToInternet)
+    }
+}
+
 enum NewsFetchError: Error, Equatable {
     case status(Int)
 }

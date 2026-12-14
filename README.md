@@ -72,7 +72,10 @@ over the old one).
   - **Which stories.** The on-device model only picks the most important stories, orders them and
     drops ones that report the same event twice; it sees numbered headlines and answers with
     numbers, so it never rewrites a headline. Repeats are also removed in code. If the model is
-    unavailable, or takes longer than 8 seconds, the newest stories are shown in time order.
+    unavailable, or takes longer than 8 seconds, the newest stories are shown in time order. A news
+    request worded so the quick commands don't recognise it (*"anything in the news about the
+    floods?"*) goes to the model, which fetches the news itself; the model is busy with that
+    message then, so those stories are also shown newest first.
   - **Sources.** News starts from **Google News top stories** for your iPhone's own language and
     region (*Settings > General > Language & Region*). *"Add news from BBC"* adds a source,
     *"remove Google News"* removes one, *"news sources"* lists them. The list is kept on the phone;

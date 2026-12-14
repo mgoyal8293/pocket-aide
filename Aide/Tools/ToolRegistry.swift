@@ -20,9 +20,9 @@ enum ToolRegistry {
         /// The weekly copy of the notes to Files, and "export my notes". Nil in tests that do not
         /// need it.
         var notesExporter: NotesExporter?
-        /// The news sources, their 15-minute cache and the choosing of stories. Tests give it
-        /// recorded feeds.
-        var newsDesk = NewsDesk(loader: URLSessionNewsLoader(), store: MemoryNewsSourceStore(),
+        /// The news sources, their 15-minute cache and the choosing of stories. The default never
+        /// touches the network; the app uses `live()`, and news tests give it recorded feeds.
+        var newsDesk = NewsDesk(loader: OfflineNewsLoader(), store: MemoryNewsSourceStore(),
                                 picker: TimeOrderPicker(), locale: Locale(identifier: "en_US"), now: { Date() })
         /// The stories the reply shows, and a source name waiting for its website.
         var newsState = NewsConversationState()

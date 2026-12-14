@@ -1,8 +1,9 @@
 import Foundation
 
 /// The commonest commands, recognised by code before the model is asked: a reminder at a time,
-/// a note, today's reminders, "when did I last ...", "when was that?" after a note, and
-/// "export my notes". Anything it cannot read completely goes to the model as before, so a
+/// a note, today's reminders, "when did I last ...", "when was that?" after a note,
+/// "export my notes", and news ("news", "news about X", "news sources", "add news from X",
+/// "remove X"). Anything it cannot read completely goes to the model as before, so a
 /// sentence is never half-understood here.
 enum FastCommand: Equatable {
     /// `due` is local time as yyyy-MM-dd'T'HH:mm, or yyyy-MM-dd for a day with no time.
@@ -152,6 +153,14 @@ enum FastPath {
         "was", "check", "watch", "stop", "no", "i", "it", "that", "this", "save",
     ]
 
+    /// Words that make "... news" a remark ("great news", "so much bad news"), not a topic.
+    private static let remarkWords: Set<String> = [
+        "good", "great", "bad", "sad", "big", "fake", "awesome", "amazing", "wonderful", "terrible", "horrible",
+        "fantastic", "excellent", "nice", "cool", "brilliant", "happy", "best", "worst", "better", "worse",
+        "such", "so", "very", "really", "much", "old", "no", "that", "this", "your", "his", "her", "our",
+        "their", "exciting", "shocking", "awful", "lovely", "welcome", "sweet", "fun", "funny", "interesting",
+    ]
+
     /// News commands, matched without regard to case; names and topics keep the owner's own case.
     static func news(_ text: String) -> FastCommand? {
         let bare = text.trimmingCharacters(in: CharacterSet(charactersIn: ".!?").union(.whitespaces))
@@ -174,7 +183,12 @@ enum FastPath {
         if notTopics.contains(lower) {
             return .news(topic: nil)
         }
-        if let first = lower.split(separator: " ").first, notTopicStarts.contains(String(first)) {
+        let words = lower.split(separator: " ").map(String.init)
+        if let first = words.first, notTopicStarts.contains(first) {
+            return nil
+        }
+        // "That's great news", "good news": a remark about news, left to the model.
+        if words.contains(where: { $0.contains("'") || remarkWords.contains($0) }) {
             return nil
         }
         return cleaned.isEmpty ? nil : .news(topic: cleaned)

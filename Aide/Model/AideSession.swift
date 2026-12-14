@@ -12,7 +12,7 @@ import FoundationModels
 ///
 /// Before the model is asked, `FastPath` tries the commonest commands in code ("remind me to X
 /// at Y", "note: ...", today's reminders, "when did I last ...", "when was that?", "export my
-/// notes"); only a message it cannot read completely goes to the model, and then with only the
+/// notes", and the news commands); only a message it cannot read completely goes to the model, and then with only the
 /// tools `ToolRouter` picks for it.
 @MainActor
 final class AideSession {

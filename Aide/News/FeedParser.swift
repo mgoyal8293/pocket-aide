@@ -168,7 +168,10 @@ final class FeedParser: NSObject, XMLParserDelegate {
     }
 
     private func finish(_ item: Item) {
-        let title = NewsText.collapsed(NewsText.plain(item.title))
+        // A title is made plain only when it holds markup (an Atom type="html" title); a plain
+        // title such as "Index falls <2% as rates rise > forecast" keeps every word.
+        let title = NewsText.collapsed(NewsText.looksLikeMarkup(item.title)
+            ? NewsText.plain(item.title) : NewsText.decodeEntities(item.title))
         guard !title.isEmpty else { return }
         let summary = NewsText.plain(item.description ?? item.content ?? "")
         items.append(FeedItem(
