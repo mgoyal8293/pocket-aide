@@ -162,9 +162,9 @@ over the old one).
   ..."*, *"message Priya on WhatsApp ..."*). Friday finds the contact with the same lookup as
   *"what's Rahul's number?"*, shows the message in the chat, then opens it for you to tap **send**:
   - **WhatsApp** opens through WhatsApp's official click-to-chat link,
-    https://wa.me/<number>?text=<your words>
+    `https://wa.me/<number>?text=<your words>`
     ([WhatsApp Help Center: how to use click to chat](https://faq.whatsapp.com/5913398998672934)),
-    with the number in international form. A number saved without a country code (no + or  0)
+    with the number in international form. A number saved without a country code (no `+` or `00`)
     takes the code of the iPhone's region (**Settings > General > Language & Region**), its leading
     0 dropped. If WhatsApp is not installed, Friday says so and opens nothing.
   - **A text** (*"text"*, *"SMS"*, *"message"*) opens the iPhone's own message composer with the
@@ -187,8 +187,8 @@ over the old one).
   small panel, without opening the app. Anything that needs **Yes** or **Cancel** (deleting or moving
   a reminder, deleting a note, removing a medicine) opens Friday on that question instead, and
   nothing changes until you tap **Yes**. A WhatsApp or a text opens Friday, which then opens WhatsApp
-  or the message composer with your words filled in (and *\ Every exchange is added to the chat, so it is there when
-  you next open Friday.
+  or the message composer with your words filled in (and *"Which Rahul?"* opens Friday on its
+  buttons). Every exchange is added to the chat, so it is there when you next open Friday.
 - **Plain questions** get a plain, short answer. Anything Friday has no tool for yet (mail and so
   on) gets "I can't do that yet" and a list of what it can do.
 - The first time you ask for or about a reminder, iOS asks whether the app may use Reminders. If you say no,
