@@ -8,6 +8,7 @@ import Speech
 /// Uses the Speech framework with `requiresOnDeviceRecognition`, so audio never leaves the phone.
 /// When the phone has no on-device model for the chosen English, it does not listen and says so.
 /// Listening ends on a second tap, or after about two seconds of silence once words were heard.
+/// It only hands over the words; what is done with them (typed into the box) is the screen's.
 @MainActor
 @Observable
 final class SpeechInput {

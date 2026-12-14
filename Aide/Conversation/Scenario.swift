@@ -160,6 +160,14 @@ struct ScenarioTurn: Codable, Sendable {
     var pictures: Int?
     /// "yes", "cancel", "undo", or "choice:2" (the second button under "Which one?").
     var tap: String?
+    /// He taps the mic in the message box and speaks: what speech-to-text reports, in order, as
+    /// it reports it (each the words so far; after a pause it may start over with only the new
+    /// words). Then listening stops.
+    var dictate: [String]?
+    /// What is in the message box before he speaks; when nil, what the last dictation left there.
+    var box: String?
+    /// Where the cursor is in the box, in characters from the start; nil for the end.
+    var cursor: Int?
     /// Minutes the clock moves on before this turn.
     var advance: Int?
     /// Builds the setup: run through the real path, its reply not checked.
@@ -255,6 +263,17 @@ struct ScenarioExpect: Codable, Sendable {
     var notesShown: Int?
     /// At least this many contact cards shown.
     var contactsShown: Int?
+    /// After a dictation: exactly what the message box holds.
+    var box: String?
+    /// After a dictation: whether anything was sent to Friday.
+    var sent: Bool?
+    var documentsAdded: Int?
+    /// Every one must match the notes copy made now.
+    var exportHas: [String]?
+    /// None may match the notes copy made now.
+    var exportLacks: [String]?
+    /// How many note pictures the notes copy would copy beside it.
+    var exportPictures: Int?
 }
 
 /// Any JSON value, so a tool's arguments can be written in the scenario as they would be generated.

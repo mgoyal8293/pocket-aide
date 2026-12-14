@@ -85,9 +85,25 @@ enum ScenarioRunner {
         var problems: [String] = world.setupProblems.map { "setup: \($0)" }
 
         for (index, turn) in scenario.turns.enumerated() {
-            let label = "turn \(index + 1)" + (turn.say.map { " \"\($0)\"" } ?? turn.tap.map { " (tap \($0))" } ?? "")
+            let label = "turn \(index + 1)" + (turn.say.map { " \"\($0)\"" } ?? turn.tap.map { " (tap \($0))" }
+                ?? turn.dictate.map { " (speaks \"\($0.last ?? "")\")" } ?? "")
             if let minutes = turn.advance {
                 world.clock.advance(minutes: minutes)
+            }
+            if let partials = turn.dictate {
+                switch model {
+                case .scripted: world.model.set(ScriptedModel.call(turn.model))
+                case .onDevice: world.model.set(.live)
+                }
+                let before = world.snapshot()
+                let reached = world.model.reached
+                let reply = await dictate(partials, turn: turn, session: session, screen: &screen)
+                if turn.warmup == true { continue }
+                let sent = reply != nil || world.model.reached != reached || world.snapshot() != before
+                if let expect = turn.expect {
+                    problems += ScenarioChecks.dictated(expect, box: screen.box, sent: sent).map { "\(label): \($0)" }
+                }
+                continue
             }
             switch model {
             case .scripted: world.model.set(ScriptedModel.call(turn.model))
@@ -123,6 +139,8 @@ enum ScenarioRunner {
         var undoPhotos: UUID?
         var undoNote: UUID?
         var undoContact: UUID?
+        /// What is in the message box.
+        var box = ""
 
         mutating func show(_ reply: AideReply) {
             if let answered = reply.answeredCard, answered == card {
@@ -140,10 +158,42 @@ enum ScenarioRunner {
         }
     }
 
+    /// The mic in the message box, as the chat screen drives it (`Dictation`): the words go into
+    /// the box at the cursor, and when listening stops whatever `stopped` says to send is sent
+    /// through the real path. The reply, when something was sent.
+    private static func dictate(_ partials: [String], turn: ScenarioTurn, session: AideSession,
+                                screen: inout Screen) async -> AideReply? {
+        let draft = turn.box ?? screen.box
+        let cursor = turn.cursor.map { characters -> Int in
+            let index = draft.index(draft.startIndex, offsetBy: min(max(characters, 0), draft.count))
+            return draft.utf16.distance(from: draft.utf16.startIndex, to: index)
+        }
+        var spoken = Dictation(draft: draft, cursor: cursor)
+        for words in partials {
+            spoken.hear(words)
+        }
+        let done = spoken.stopped(sendsWhenDone: false)
+        screen.box = done.box
+        guard let send = done.send else { return nil }
+        screen.box = ""
+        let reply = await session.reply(to: send)
+        screen.show(reply)
+        return reply
+    }
+
     private static func play(_ turn: ScenarioTurn, session: AideSession, screen: inout Screen,
                              problems: inout [String], label: String) async -> AideReply? {
         if let tap = turn.tap?.lowercased() {
             switch tap {
+            case "send":
+                // He taps send under what the mic typed into the box.
+                let text = screen.box.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !text.isEmpty else {
+                    problems.append("\(label): the message box is empty, so send does nothing")
+                    return nil
+                }
+                screen.box = ""
+                return await session.reply(to: text)
             case "yes", "cancel":
                 guard let card = screen.card else {
                     problems.append("\(label): there is no card on screen to tap")
@@ -423,6 +473,36 @@ enum ScenarioChecks {
         }
         if let links = expect.links, reply.links.count + reply.news.count < links {
             problems.append("\(reply.links.count) links, expected at least \(links): \(quote(text))")
+        }
+
+        // Documents, and the notes copy.
+        if let added = expect.documentsAdded, after.documents - before.documents != added {
+            problems.append("\(after.documents - before.documents) documents added, expected \(added); reply: \(quote(text))")
+        }
+        if expect.exportHas != nil || expect.exportLacks != nil || expect.exportPictures != nil {
+            let copy = NotesExportText.render(notes, exportedAt: world.clock.now, calendar: ScenarioWorld.calendar,
+                                              locale: ScenarioWorld.locale)
+            for pattern in expect.exportHas ?? [] where !matches(copy, pattern) {
+                problems.append("the notes copy lacks /\(pattern)/: \(quote(copy))")
+            }
+            for pattern in expect.exportLacks ?? [] where matches(copy, pattern) {
+                problems.append("the notes copy has /\(pattern)/: \(quote(copy))")
+            }
+            if let count = expect.exportPictures, NotesExportText.copiedPictures(notes).count != count {
+                problems.append("the notes copy copies \(NotesExportText.copiedPictures(notes).count) pictures, expected \(count)")
+            }
+        }
+        return problems
+    }
+
+    /// The checks after he spoke into the message box.
+    static func dictated(_ expect: ScenarioExpect, box: String, sent: Bool) -> [String] {
+        var problems: [String] = []
+        if let expected = expect.box, box != expected {
+            problems.append("the message box holds \(quote(box)), expected \(quote(expected))")
+        }
+        if let expected = expect.sent, expected != sent {
+            problems.append(sent ? "it was sent by itself; the mic must only type" : "nothing was sent")
         }
         return problems
     }

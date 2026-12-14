@@ -144,6 +144,7 @@ final class ScenarioWorld {
         var notes: [String]
         var contacts: [String]
         var albums: [String: Int]
+        var documents: Int
     }
 
     func snapshot() -> Snapshot {
@@ -154,7 +155,8 @@ final class ScenarioWorld {
             completed: reminders.items.filter(\.isCompleted).map(\.id) + reminders.renamed.map { "renamed:\($0)" },
             notes: ((try? notes.all()) ?? []).map { "\($0.id)|\($0.text)" },
             contacts: ((try? contacts.all()) ?? []).map { "\($0.id)|\($0.name)|\($0.phones.map(\.number))|\($0.emails)|\($0.note)" },
-            albums: Dictionary(photos.allAlbums.map { ($0.title, $0.members.count) }, uniquingKeysWith: { first, _ in first }))
+            albums: Dictionary(photos.allAlbums.map { ($0.title, $0.members.count) }, uniquingKeysWith: { first, _ in first }),
+            documents: ((try? documents.all()) ?? []).count)
     }
 
     // MARK: Reading the setup

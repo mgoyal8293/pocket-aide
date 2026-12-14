@@ -26,8 +26,28 @@ final class NoteConversationState: @unchecked Sendable {
     /// Whether the last reply showed a note, so "that" can still mean it.
     private var _lastReplyShowedNote = false
     private var _dateQuestion: PictureDateQuestion?
+    private var _documentOffer: PictureDocumentOffer?
 
     init() {}
+
+    /// "This looks like a card - save it in Documents instead?", waiting for Yes or Cancel.
+    var documentOffer: PictureDocumentOffer? {
+        lock.lock(); defer { lock.unlock() }
+        return _documentOffer
+    }
+
+    func setDocumentOffer(_ offer: PictureDocumentOffer?) {
+        lock.lock(); defer { lock.unlock() }
+        _documentOffer = offer
+    }
+
+    /// The offer with this id, answered now: it is asked only once.
+    func takeDocumentOffer(_ id: UUID) -> PictureDocumentOffer? {
+        lock.lock(); defer { lock.unlock() }
+        guard let offer = _documentOffer, offer.id == id else { return nil }
+        _documentOffer = nil
+        return offer
+    }
 
     /// "When does it expire?" asked about a picture note saved with a reminder request but no
     /// date: his next message is read as the answer.
@@ -143,6 +163,35 @@ final class NoteConversationState: @unchecked Sendable {
         _offeredThisTurn = nil
         _lastReplyShowedNote = false
         _dateQuestion = nil
+        _documentOffer = nil
+    }
+}
+
+/// A picture note whose picture showed a card or ID number, offered once to Documents. The full
+/// text read and the picture are held here, in memory only, so Yes can keep the number behind
+/// Face ID; the note itself holds the number masked.
+struct PictureDocumentOffer: Equatable, Sendable {
+    let id: UUID
+    let noteID: UUID
+    let found: SensitiveText.Found
+    /// The text read from the pictures, in full.
+    let readText: String
+    /// His words, in full.
+    let words: String
+    let pictures: [Data]
+
+    init(id: UUID = UUID(), noteID: UUID, found: SensitiveText.Found, readText: String, words: String, pictures: [Data]) {
+        self.id = id
+        self.noteID = noteID
+        self.found = found
+        self.readText = readText
+        self.words = words
+        self.pictures = pictures
+    }
+
+    /// "This looks like a card - save it in Documents instead?"
+    var question: String {
+        "This looks like \(found.noun) - save it in Documents instead?"
     }
 }
 

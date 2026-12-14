@@ -15,11 +15,72 @@ final class SpeechLogicTests: XCTestCase {
         XCTAssertEqual(SpeechSend.message(from: "  remind me to call mom at 6  "), "remind me to call mom at 6")
     }
 
-    func testHeardWordsFollowWhatWasTyped() {
-        XCTAssertEqual(SpeechSend.combined(typed: "", heard: "what's due today"), "what's due today")
-        XCTAssertEqual(SpeechSend.combined(typed: "remind me", heard: "to pay hydro"), "remind me to pay hydro")
-        XCTAssertEqual(SpeechSend.combined(typed: "remind me ", heard: ""), "remind me")
-        XCTAssertNil(SpeechSend.message(from: SpeechSend.combined(typed: " ", heard: "")))
+    // MARK: The mic types only
+
+    func testSpokenWordsFollowWhatWasTypedAndAreNeverSent() {
+        var spoken = Dictation(draft: "remind me", cursor: nil)
+        spoken.hear("to pay hydro")
+        XCTAssertEqual(spoken.text, "remind me to pay hydro")
+        let done = spoken.stopped(sendsWhenDone: false)
+        XCTAssertEqual(done.box, "remind me to pay hydro")
+        XCTAssertNil(done.send, "The mic in the box only types")
+    }
+
+    func testOnlyTheActionButtonsListeningSends() {
+        var spoken = Dictation(draft: "", cursor: nil)
+        spoken.hear("what's due today")
+        XCTAssertEqual(spoken.stopped(sendsWhenDone: true).send, "what's due today")
+        XCTAssertNil(Dictation(draft: " ", cursor: nil).stopped(sendsWhenDone: true).send, "Nothing heard, nothing sent")
+    }
+
+    func testNothingHeardLeavesTheBoxExactlyAsItWas() {
+        let spoken = Dictation(draft: "call Raju ", cursor: nil)
+        XCTAssertEqual(spoken.text, "call Raju ")
+        XCTAssertNil(spoken.stopped(sendsWhenDone: false).send)
+    }
+
+    func testWordsGoInAtTheCursor() {
+        var spoken = Dictation(draft: "Call Raju tomorrow", cursor: 10)
+        spoken.hear("about the plumber")
+        XCTAssertEqual(spoken.text, "Call Raju about the plumber tomorrow")
+        XCTAssertEqual(spoken.cursorAfterWords, "Call Raju about the plumber".utf16.count)
+
+        var atStart = Dictation(draft: "at 5", cursor: 0)
+        atStart.hear("remind me to call mom")
+        XCTAssertEqual(atStart.text, "remind me to call mom at 5")
+
+        var beforeAComma = Dictation(draft: "Milk, eggs", cursor: 4)
+        beforeAComma.hear("and bread")
+        XCTAssertEqual(beforeAComma.text, "Milk and bread, eggs")
+    }
+
+    func testACursorPastTheEndOrInsideAnEmojiIsSafe() {
+        var past = Dictation(draft: "hi", cursor: 99)
+        past.hear("there")
+        XCTAssertEqual(past.text, "hi there")
+        // "👍" is two UTF-16 units; a cursor between them moves after it.
+        var emoji = Dictation(draft: "👍ok", cursor: 1)
+        emoji.hear("fine")
+        XCTAssertEqual(emoji.text, "👍 fine ok")
+    }
+
+    func testWordsFromBeforeAPauseAreKeptWhenTheRecognizerStartsOver() {
+        // His words: "the old message is erased and only after is typed".
+        var spoken = Dictation(draft: "", cursor: nil)
+        spoken.hear("on mic press it should type only")
+        spoken.hear("on mic press it should type only, no auto send,")
+        spoken.hear("as If I am thinking,")
+        XCTAssertEqual(spoken.text, "on mic press it should type only, no auto send, as If I am thinking,")
+        spoken.hear("as If I am thinking, the old message")
+        XCTAssertEqual(spoken.text, "on mic press it should type only, no auto send, as If I am thinking, the old message")
+    }
+
+    func testARevisionOfTheSameWordsIsNotAStartOver() {
+        var spoken = Dictation(draft: "", cursor: nil)
+        spoken.hear("I need")
+        spoken.hear("Hi need milk")
+        XCTAssertEqual(spoken.text, "Hi need milk")
+        XCTAssertFalse(Dictation.startedOver(previous: "remind me to call", next: "remind me"))
     }
 
     func testSilenceEndsListeningAfterAboutTwoSeconds() {

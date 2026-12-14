@@ -153,10 +153,12 @@ struct DocumentIntake {
         return await draft(readText: read, words: ownWords, files: files, problem: problem, name: name)
     }
 
+    /// `knownKind` is the kind already known from the number code found (a picture note moved to
+    /// Documents), used when the text itself does not say.
     func draft(readText: String, words: String, files: [PendingFile] = [], problem: String? = nil,
-               name: String? = nil) async -> DocumentDraft {
+               name: String? = nil, knownKind: DocumentKind? = nil) async -> DocumentDraft {
         let found = DocumentFieldFinder.find(text: readText, words: words)
-        var kind = DocumentKind.byNumber(found) ?? Self.kind(inWords: words) ?? Self.kind(inWords: readText)
+        var kind = DocumentKind.byNumber(found) ?? Self.kind(inWords: words) ?? Self.kind(inWords: readText) ?? knownKind
         var guess = false
         if kind == nil {
             let safe = SensitiveText.forModel([name ?? "", readText, words].joined(separator: "\n"))

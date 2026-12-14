@@ -67,6 +67,10 @@ struct PictureNoteDetails: Codable, Hashable, Sendable {
     var datePhrase: String?
     var dateFrom: FactSource?
     var reminder: LinkedReminder?
+    /// The kind of number the picture showed - a card, Aadhaar, PAN, passport or bank account
+    /// number. It is kept here masked to its last 4, and the picture and its text stay out of
+    /// the notes copy.
+    var heldBack: SensitiveText.Found?
 
     init(images: [String], words: String, recognisedText: String, readProblem: String? = nil,
          kind: String? = nil, facts: ItemFacts = ItemFacts(), reminder: LinkedReminder? = nil) {
