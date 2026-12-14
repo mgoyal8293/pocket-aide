@@ -93,9 +93,11 @@ struct PhotoUndo: Equatable, Sendable {
     let kind: Kind
 }
 
-/// The question waiting for an answer: which album the pictures given in the chat go to.
+/// The question waiting for an answer: which album the pictures given in the chat go to, or -
+/// for pictures sent from the message box with no words - whether they are a note or for an album.
 enum PhotoPrompt: Equatable, Sendable {
     case album([DroppedPicture])
+    case noteOrAlbum([DroppedPicture])
 }
 
 /// What the conversation remembers about photos, kept in code: the photos last talked about, the

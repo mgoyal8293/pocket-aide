@@ -60,19 +60,18 @@ struct PhotoDesk {
                 state.setPrompt(nil)
                 return PhotoOutput(text: "Cancelled. Nothing was saved to Photos.")
             }
-            // "Save this with the info": reading what is in a picture is not something Friday
-            // does yet. Said with an album ("save it to Receipts with the info"), the picture is
-            // saved there and the reply says the rest cannot be done; said without one, the
-            // question stays open. Before this, the whole sentence was taken for an album name.
+            // "Save this with the info" is a note, which the session saves before asking here.
+            // Said with an album ("save it to Receipts with the info"), the picture is saved
+            // there and the reply says how to keep its text as a note too; said without one, the
+            // question stays open. The whole sentence is never taken for an album name.
             if PhotoWords.asksToRead(text) && !PhotoWords.looksLikeAName(text) {
                 if let title = PhotoWords.albumAnswer(text) {
                     var output = await planSave(pictures, to: title)
-                    output.text += " " + Self.cannotReadYet
+                    output.text += " " + Self.alsoAsNote
                     return output
                 }
                 let question = Self.whichAlbum(pictures)
-                return PhotoOutput(text: Self.cannotReadYet + " " + question, spoken: Self.cannotReadYetSpoken,
-                                   strip: PhotoStrip(pictures: pictures))
+                return PhotoOutput(text: question, spoken: question, strip: PhotoStrip(pictures: pictures))
             }
             // "Save it", "yes": a save with no album named asks again rather than guessing one.
             if PhotoWords.isSaveWithoutAlbum(text) {
@@ -89,17 +88,16 @@ struct PhotoDesk {
             state.setPrompt(nil)
         }
         guard let command = command(text) else {
-            // "Read the text in this screenshot": answered at once, not sent to a model that
-            // cannot see pictures.
+            // "Read the text in this screenshot" with no picture attached: answered at once, not
+            // sent to a model that cannot see pictures.
             if Self.asksToReadAPicture(text) {
-                return PhotoOutput(text: Self.cannotReadYet + " " + Self.whatICanDo, spoken: Self.cannotReadYetSpoken)
+                return PhotoOutput(text: Self.attachToRead, spoken: Self.attachToReadSpoken)
             }
             return nil
         }
         return await perform(command)
     }
 
-    static let whatICanDo = "I can save pictures to an album: tap the photo button, pick them, and say which album."
 
     /// A message that names a picture and asks for what is in it.
     static func asksToReadAPicture(_ text: String) -> Bool {
@@ -358,10 +356,11 @@ struct PhotoDesk {
         return "Which album should I save \(these) to? Say its name, or a new one."
     }
 
-    /// Reading the text or details in a picture is a later piece of work; until then Friday says so
-    /// at once instead of trying.
-    static let cannotReadYet = "I can't read what's in a picture yet - its text, numbers or details - so nothing was read from it."
-    static let cannotReadYetSpoken = "I can't read what's in a picture yet."
+    /// Asked to read a picture with none attached: how to give it one.
+    static let attachToRead = "Attach the picture first - tap the photo button, or paste it into the message box - then say what to keep, and I'll read it on the phone and save it as a note."
+    static let attachToReadSpoken = "Attach the picture first, then say what to keep."
+    /// After a picture is saved to an album with "with the info": how to keep its text as a note.
+    static let alsoAsNote = "To keep what it says as a note too, attach it again and say \"save it\"."
 
     private func planSave(_ pictures: [DroppedPicture], to title: String) async -> PhotoOutput {
         state.setPrompt(nil)

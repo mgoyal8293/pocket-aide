@@ -65,11 +65,39 @@ over the old one).
   has a **Share** button that opens the share sheet, so you can send it to Apple Notes (Friday never
   opens the Notes app itself). A note just saved has **Undo**; *"delete the gas bill note"* asks
   first and deletes only on **Yes**. Notes live only on the iPhone, in Friday's own storage.
+- **Notes from a screenshot, with a reminder.** Tap the photo button left of the message box, or
+  long-press in the box and tap **Paste** to paste a screenshot (text paste works as before). The
+  picture waits in the box as a thumbnail with an **x** to take it out - several can wait - and
+  nothing is sent until you tap **send**, together with your words. Say *"save it and remind me 3
+  days before expiry"*:
+  - Friday reads the text in the picture **on the iPhone** (Apple's Vision text recognition; nothing
+    leaves the phone), and code finds a coupon or promo code (*UBER50*), an amount (*50% off*,
+    *₹150*) and the dates - expiry, valid till, due (*"Expires 31 Dec"*, *"valid till 31/12/2026"*).
+    A date with no year is the next one still to come. If the date is not in the picture, say it
+    (*"... it expires on Dec 31"*).
+  - It saves **one note**: the picture (kept in Friday's own storage), a short description (*Uber
+    coupon*), the code, the date and your words - and, when you ask, **a reminder** linked to it:
+    the expiry minus the days you said, at **9 am** unless you name a time (*"a week before at 6
+    pm"*). The reminder's notes say which note it belongs to. If no date is found anywhere, Friday
+    asks one short question (*"When does it expire?"*) and sets the reminder from your answer.
+  - **Every code, amount and date in a reply is copied from the text read from the picture or from
+    your words**, and checked in code before it is shown; the on-device model only helps say what
+    kind of item it is (coupon, bill, ticket...) when the words do not.
+  - *"My Uber coupon"* or *"coupons expiring this month"* brings it back with its picture (tap it to
+    see it full size), the code with a **Copy** button, and the reminder. *"Delete my Uber coupon"*
+    asks **Yes** or **Cancel**, and after **Yes** offers to delete the linked reminder too, with its
+    own **Yes**. **Undo** under a note just saved removes the note, its picture and its reminder.
+  - Reading each picture's text has the same 15-second limit as other waits (and the whole send
+    stays under the chat's 2-minute limit); if it runs out, the picture is saved with your words
+    and the reply says what was not read.
+  - Words that name an album (*"save it to Receipts"*) save the picture to that album as before.
+    Pictures sent with no words get one question: a note, or an album?
 - **A weekly copy of your notes.** Once a week, when Friday comes to the front, every note is copied
   into a plain text file (*Friday notes 2026-12-14.txt*) in **Files > On My iPhone > Friday**, so
-  nothing is lost if a 7-day refresh is missed. Say *"export my notes"*, or use **Copy notes to
-  Files now** in the **...** menu at the top right, for a copy at once; **Choose folder for notes
-  copy** in the same menu picks another folder once.
+  nothing is lost if a 7-day refresh is missed. Pictures kept with notes are copied beside it, into
+  a **Friday note pictures** folder, and each such note lists its picture, code, date and reminder.
+  Say *"export my notes"*, or use **Copy notes to Files now** in the **...** menu at the top right,
+  for a copy at once; **Choose folder for notes copy** in the same menu picks another folder once.
 - **News.** Say *"news"*, *"what's the news"* or *"news about cricket"* (also *"cricket news"*).
   Friday shows 5 to 8 current stories, each with the publisher's own headline exactly as published,
   the source, how old it is (*2h*), and up to two lines of the feed's own description. Tap a story to
@@ -207,12 +235,13 @@ over the old one).
     an album Friday made for them.
   - **Follow-ups.** *"Add those to Family too"* means the photos just shown or sorted.
   - **Pictures you give it.** Tap the photo button left of the message box to pick pictures with
-    the iPhone's own photo picker. Friday asks which album they go to; say its name (or a new one)
-    and tap **Yes**. A picture already in your library is added to the album as it is, not copied.
-    *"Save it"* or *"yes"* without an album asks again which album. Reading what is in a picture -
-    its text or details (*"save this with the info"*, *"read the text in this screenshot"*) - is not
-    something Friday does yet, and it says so at once; *"save it to Receipts with the info"* saves
-    the picture to Receipts and says the rest cannot be done yet.
+    the iPhone's own photo picker (or paste one); they wait in the box until you tap **send**. Say
+    *"save it to Receipts"* (or *"put these in the Goa album"*) and tap **Yes**. A picture already
+    in your library is added to the album as it is, not copied. Any other words save the picture
+    as a note (above). Sent with no words, Friday asks whether it is a note or for an album; an
+    album name answers it. *"Save it to Receipts with the info"* saves the picture to Receipts and
+    says how to keep its text as a note too. *"Read the text in this screenshot"* with no picture
+    attached says to attach it first.
     Saving from the share sheet of other apps would need a share extension, which a free Apple ID
     cannot sign, so it is not offered.
   - **Access.** The first time, iOS asks for access to Photos with one sentence why: albums need
@@ -409,10 +438,10 @@ Code layout:
 | Folder | What is in it |
 |---|---|
 | `Aide/App` | App entry point, settings, the AltStore refresh countdown |
-| `Aide/Chat` | The chat screen and its view model, which also answers the Action Button's requests |
+| `Aide/Chat` | The chat screen and its view model, which also answers the Action Button's requests; the message box's text view, whose Paste also takes pictures |
 | `Aide/Intents` | "Ask Friday", the action for the Action Button, and its one App Shortcut |
 | `Aide/Model` | The on-device model session, its instructions, availability messages, the quick-command parser and the tool router |
-| `Aide/Notes` | Notes: the store (a JSON file in Application Support), the backwards date reader, matching, answers, the weekly copy |
+| `Aide/Notes` | Notes: the store (a JSON file in Application Support), the backwards date reader, matching, answers, the weekly copy; notes from pictures - the picture files, Vision text reading, the code, amount and date finders and their check against the text, the linked reminder, finding and deleting |
 | `Aide/News` | News: the feed parser (Foundation's `XMLParser`, RSS and Atom), the fetcher with its 15-minute cache, the sources list, Google News addresses, the topic filter, duplicate removal, and the model's pick by numbers |
 | `Aide/SelfTest` | The on-phone self-test screen |
 | `Aide/Tools` | One file per tool, and `ToolRegistry.swift`, the one place tools are registered |

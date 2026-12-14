@@ -69,20 +69,31 @@ struct DeleteNoteTool: Tool {
 struct NoteChanges {
     let book: NoteBook
     let state: NoteConversationState
+    /// Where a picture note's pictures are kept; they go with the note.
+    var images: NoteImageStore?
 
     /// Nil when `id` is not a note delete waiting for an answer.
     func confirm(_ id: UUID) -> String? {
+        confirmDelete(id)?.text
+    }
+
+    /// The delete after Yes, and the note as it was stored, for offering to delete its reminder.
+    func confirmDelete(_ id: UUID) -> (text: String, deleted: Note?)? {
         guard let change = state.takePending(id) else { return nil }
+        let stored = ((try? book.store.all()) ?? []).first { $0.id == change.note.id } ?? change.note
         do {
             guard try book.store.delete(id: change.note.id) else {
                 state.forget(change.note.id)
-                return NoteReply.alreadyGone
+                return (NoteReply.alreadyGone, nil)
             }
         } catch {
-            return "I couldn't delete that note (\(error.localizedDescription)). Nothing was changed."
+            return ("I couldn't delete that note (\(error.localizedDescription)). Nothing was changed.", nil)
+        }
+        if let picture = stored.picture {
+            images?.delete(picture.images)
         }
         state.forget(change.note.id)
-        return NoteReply.deleted(change.note, book: book)
+        return (NoteReply.deleted(stored, book: book), stored)
     }
 
     /// Nil when `id` is not a note delete waiting for an answer.
@@ -93,15 +104,24 @@ struct NoteChanges {
 
     /// Undo on a note just saved: deleted by its id, no question asked.
     func undo(_ noteID: UUID) -> String {
+        undoNote(noteID).text
+    }
+
+    /// Undo, and the note as it was, so a reminder made with it can be removed too.
+    func undoNote(_ noteID: UUID) -> (text: String, removed: Note?) {
         do {
             let notes = try book.store.all()
             guard let note = notes.first(where: { $0.id == noteID }), try book.store.delete(id: noteID) else {
-                return NoteReply.alreadyGone
+                return (NoteReply.alreadyGone, nil)
+            }
+            if let picture = note.picture {
+                images?.delete(picture.images)
+                state.setDateQuestion(nil)
             }
             state.forget(noteID)
-            return NoteReply.undone(note)
+            return (NoteReply.undone(note), note)
         } catch {
-            return "I couldn't undo that (\(error.localizedDescription)). The note is still saved."
+            return ("I couldn't undo that (\(error.localizedDescription)). The note is still saved.", nil)
         }
     }
 }

@@ -28,9 +28,38 @@ enum NotesExportText {
             if note.about != nil {
                 lines.append("(saved \(NoteDateText.label(NoteSpan(day: note.savedDay), locale: locale)))")
             }
+            if let picture = note.picture {
+                lines += pictureLines(note, picture, calendar: calendar, locale: locale)
+            }
             lines.append("")
         }
         return lines.joined(separator: "\n")
+    }
+
+    /// The folder beside the text file that a note's pictures are copied into.
+    static let picturesFolder = "Friday note pictures"
+
+    /// Under a note saved from a picture: its pictures by file name, the code, amount and date
+    /// (each checked against the text read and his words), the reminder, his words and the text read.
+    static func pictureLines(_ note: Note, _ picture: PictureNoteDetails, calendar: Calendar, locale: Locale) -> [String] {
+        var lines = picture.images.map { "Picture: \(picturesFolder)/\($0)" }
+        let facts = PictureNoteFacts.checked(picture.facts, picture: picture.recognisedText, words: picture.words,
+                                             savedDay: note.savedDay, dayFirst: PictureNoteFacts.readsDayFirst(locale))
+        if let code = facts.code { lines.append("Code: \(code.text)") }
+        if let amount = facts.amount { lines.append("Amount: \(amount.text)") }
+        if let date = facts.date {
+            lines.append("\(date.kind.label): \(NoteDateText.label(NoteSpan(day: date.day), locale: locale))")
+        }
+        if let reminder = picture.reminder {
+            lines.append("Reminder: \(DueDateFormat.spelledOut(DueDate(date: reminder.due, hasTime: true), calendar: calendar, locale: locale))")
+        }
+        if !picture.words.isEmpty {
+            lines.append("Your words: \(picture.words.replacingOccurrences(of: "\n", with: " / "))")
+        }
+        if !picture.recognisedText.isEmpty {
+            lines.append("Text in the picture: \(picture.recognisedText.replacingOccurrences(of: "\n", with: " / "))")
+        }
+        return lines
     }
 }
 
@@ -62,12 +91,15 @@ final class NotesExporter: @unchecked Sendable {
     }
 
     private let store: any NoteStore
+    /// The pictures kept with notes, copied beside the text file.
+    private let images: NoteImageStore?
     private let defaults: UserDefaults
     private let defaultFolder: URL
     private let lock = NSLock()
 
-    init(store: any NoteStore, defaults: UserDefaults = .standard, defaultFolder: URL? = nil) {
+    init(store: any NoteStore, images: NoteImageStore? = nil, defaults: UserDefaults = .standard, defaultFolder: URL? = nil) {
         self.store = store
+        self.images = images
         self.defaults = defaults
         self.defaultFolder = defaultFolder
             ?? FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
@@ -114,6 +146,7 @@ final class NotesExporter: @unchecked Sendable {
             defer { if access { folder.stopAccessingSecurityScopedResource() } }
             do {
                 try text.write(to: folder.appendingPathComponent(name), atomically: false, encoding: .utf8)
+                try copyPictures(notes, to: folder)
                 return succeeded(count: notes.count, place: placeName, now: now)
             } catch {
                 // The picked folder is gone or no longer allowed; the copy goes to the default
@@ -124,6 +157,7 @@ final class NotesExporter: @unchecked Sendable {
         do {
             try FileManager.default.createDirectory(at: defaultFolder, withIntermediateDirectories: true)
             try text.write(to: defaultFolder.appendingPathComponent(name), atomically: true, encoding: .utf8)
+            try copyPictures(notes, to: defaultFolder)
         } catch {
             return failed("the file could not be written: \(error.localizedDescription)")
         }
@@ -131,6 +165,13 @@ final class NotesExporter: @unchecked Sendable {
         let outcome = succeeded(count: notes.count, place: "Files > On My iPhone > Friday", now: now)
         if let problem { defaults.set(problem, forKey: Keys.lastProblem) }
         return outcome
+    }
+
+    /// Every picture kept with a note, into the pictures folder beside the text file.
+    private func copyPictures(_ notes: [Note], to folder: URL) throws {
+        guard let images else { return }
+        let names = notes.compactMap(\.picture).flatMap(\.images)
+        try images.copy(names, to: folder.appendingPathComponent(NotesExportText.picturesFolder, isDirectory: true))
     }
 
     /// Remembers a folder the owner picked in Files for the copies.

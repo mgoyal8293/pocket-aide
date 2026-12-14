@@ -56,6 +56,8 @@ struct ChatMessage: Identifiable, Equatable {
     var photos: PhotoStrip?
     /// Undo under a reply that added or moved photos.
     var photoUndo: PhotoUndoButton?
+    /// Notes saved with a picture, each with its picture, its code and a Copy button.
+    var pictureNotes: [PictureNoteCard] = []
 }
 
 /// Undo under a contact reply: the change it reverses, and whether it was used.
@@ -117,12 +119,19 @@ struct AideReply: Equatable, Sendable {
     var photos: PhotoStrip?
     /// The photo change the reply's Undo reverses.
     var undoPhotos: UUID?
+    /// Notes saved with a picture that the reply shows as cards.
+    var pictureNotes: [PictureNoteCard] = []
 }
 
 extension AideReply {
     init(_ output: PhotoOutput, startedFresh: Bool) {
         self.init(text: output.text, confirmation: output.confirmation, startedFresh: startedFresh,
                   spoken: output.spoken, photos: output.strip, undoPhotos: output.undo)
+    }
+
+    init(_ output: PictureNoteOutput, startedFresh: Bool) {
+        self.init(text: output.text, confirmation: output.confirmation, startedFresh: startedFresh,
+                  undoNote: output.undoNote, spoken: output.spoken, pictureNotes: output.cards)
     }
 
     init(_ output: MessageOutput, startedFresh: Bool) {

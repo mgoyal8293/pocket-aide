@@ -55,9 +55,16 @@ enum ToolRegistry {
         var model = ModelCall.live
         /// What finished after Friday stopped waiting for it, for the chat to show.
         var lateNotices = LateNotices()
+        /// Pictures kept with notes. A new temporary folder by default.
+        var noteImages = NoteImageStore.temporary()
+        /// Reads the text in a picture. Nothing by default, so tests never run Vision.
+        var pictureReader: any PictureTextReading = NoPictureText()
+        /// Labels what kind of item a picture is when code cannot tell. Nothing by default.
+        var itemLabeler: any ItemLabeling = NoItemLabel()
 
         static func live() -> Dependencies {
             let notes = FileNoteStore.live()
+            let noteImages = NoteImageStore.live()
             let waits = WaitLimits.standard
             return Dependencies(
                 reminderStore: TimedReminderStore(base: EventKitReminderStore(), limits: waits),
@@ -67,15 +74,24 @@ enum ToolRegistry {
                 medicineStore: FileMedicineStore(),
                 medicineNotifier: LocalMedicineNotifier(),
                 noteStore: notes,
-                notesExporter: NotesExporter(store: notes),
+                notesExporter: NotesExporter(store: notes, images: noteImages),
                 newsDesk: NewsDesk.live(locale: .autoupdatingCurrent),
                 webSearch: CombinedWebSearch(),
                 webSummarizer: OnDeviceWebSummarizer(),
                 contactStore: TimedContactStore(base: SystemContactStore(), limits: waits),
                 messageApps: SystemMessageApps(),
                 photoStore: TimedPhotoStore(base: PhotoKitStore(), limits: waits),
-                waits: waits
+                waits: waits,
+                noteImages: noteImages,
+                pictureReader: VisionTextReader(),
+                itemLabeler: OnDeviceItemLabel()
             )
+        }
+
+        /// Notes saved from pictures: reading them, the reminder, finding and deleting them.
+        var pictureNotes: PictureNoteDesk {
+            PictureNoteDesk(book: noteBook, images: noteImages, reader: pictureReader, labeler: itemLabeler,
+                            reminders: reminderStore, reminderState: reminderState, state: noteState, limits: waits)
         }
 
         /// WhatsApp and text messages to a contact, found with the contacts lookup.
@@ -211,7 +227,7 @@ enum ToolRegistry {
 
     /// Carries out a note delete the owner confirmed with Yes, and Undo on a saved note.
     static func noteChanges(_ dependencies: Dependencies) -> NoteChanges {
-        NoteChanges(book: dependencies.noteBook, state: dependencies.noteState)
+        NoteChanges(book: dependencies.noteBook, state: dependencies.noteState, images: dependencies.noteImages)
     }
 
     /// Carries out a delete or move the owner confirmed with Yes.
