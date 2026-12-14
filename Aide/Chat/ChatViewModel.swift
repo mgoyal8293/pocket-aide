@@ -258,8 +258,9 @@ final class ChatViewModel {
         let library = documents
         let cards = session.dependencies.cardReminders
         Task { [weak self] in
-            // The folder is read away from the screen: iCloud Drive may have to download it.
-            let wiped = await Task.detached { backup.wipeIfRemoved() }.value
+            // The folder is read away from the screen and under a limit: iCloud Drive may have to
+            // download it, and a slow download must not stop the weekly backup.
+            let wiped = await backup.wipeIfRemoved()
             guard let self else { return }
             if wiped {
                 session.startOver()
@@ -426,7 +427,9 @@ final class ChatViewModel {
         if !pictures.isEmpty {
             attachments = []
             let label = pictures.count == 1 ? "1 picture" : "\(pictures.count) pictures"
-            messages.append(ChatMessage(role: .owner, text: text.isEmpty ? label : text, photos: PhotoStrip(pictures: pictures)))
+            // An ID, card or account number typed with the pictures shows masked, as on the text path.
+            messages.append(ChatMessage(role: .owner, text: text.isEmpty ? label : SensitiveText.redacted(text),
+                                        photos: PhotoStrip(pictures: pictures)))
             // Read on the phone and saved in code: answered with the model unavailable too.
             isResponding = true
             defer { isResponding = false }

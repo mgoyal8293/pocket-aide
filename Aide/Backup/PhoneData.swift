@@ -36,7 +36,7 @@ struct PhoneData: Sendable {
     static let deviceOnlyKeys: Set<String> = [
         BackupSettings.Keys.folderBookmark, BackupSettings.Keys.lastBackup, BackupSettings.Keys.lastProblem,
         BackupSettings.Keys.installID, BackupSettings.Keys.deviceName, BackupSettings.Keys.setUpAt,
-        BackupSettings.Keys.restoreOfferDone, BackupSettings.Keys.wipedNotice,
+        BackupSettings.Keys.restoreOfferDone, BackupSettings.Keys.wipedNotice, BackupSettings.Keys.ownedPaths,
         NotesExporter.Keys.folderBookmark, NotesExporter.Keys.lastExport, NotesExporter.Keys.lastProblem,
     ]
 
@@ -103,8 +103,10 @@ struct PhoneData: Sendable {
         }
     }
 
-    func restoreMedicines(_ data: Data) throws {
-        for medicine in try JSONDecoder().decode([Medicine].self, from: data) {
+    /// Medicines from the backup; with `onlyNew`, those this phone already has are left as they are.
+    func restoreMedicines(_ data: Data, onlyNew: Bool = false) throws {
+        let have = Set(((try? medicines.all()) ?? []).map(\.id))
+        for medicine in try JSONDecoder().decode([Medicine].self, from: data) where !(onlyNew && have.contains(medicine.id)) {
             try medicines.save(medicine)
         }
     }

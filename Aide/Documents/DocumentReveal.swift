@@ -41,7 +41,7 @@ struct RevealWindow: Equatable {
 
 /// What Share sends as text: every field, with the numbers in full only while a reveal is open.
 enum DocumentShareText {
-    static func text(_ document: StoredDocument, revealed: [String: String]?, locale: Locale) -> String {
+    static func text(_ document: StoredDocument, revealed: [String: String]?) -> String {
         var lines = ["\(document.title) (\(document.kind.title), \(document.person == DocumentPeople.me ? "mine" : document.person))"]
         let fields = revealed.map { document.revealedLines($0) } ?? document.shownLines()
         for field in fields where !(revealed == nil && field.label == FieldKey.cvv.label) {

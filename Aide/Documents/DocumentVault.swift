@@ -19,8 +19,10 @@ enum DocumentVaultError: Error, LocalizedError {
 ///   last 4 of each number.
 /// - `secrets/<id>.reveal`: the full numbers and the CVV, sealed by the Secure Enclave key behind
 ///   Face ID (`SecretSealing`).
-/// - `secrets/<id>.backup`: the same, sealed with the key made from his backup passphrase, so the
-///   weekly backup carries them without asking for Face ID. Absent until a passphrase is set.
+/// - `secrets/<id>.backup`: the same, sealed to the public half of a key pair made from his backup
+///   passphrase, so the weekly backup carries them without asking for Face ID. Nothing on the
+///   phone can open it: the private half exists only while he types the passphrase to restore.
+///   Absent until a passphrase is set.
 /// - `files/`: the scans, pictures and PDFs.
 final class DocumentVault: @unchecked Sendable {
     let folder: URL
@@ -139,7 +141,7 @@ final class DocumentVault: @unchecked Sendable {
         let opened = try await box.open(sealed.map(\.1), reason: reason)
         try lock.withLock {
             for (index, data) in opened.enumerated() {
-                try writeProtected(try BackupCrypto.seal(data, key: key.symmetric), to: backupURL(sealed[index].0))
+                try writeProtected(try key.sealSecrets(data), to: backupURL(sealed[index].0))
             }
         }
         return opened.count
@@ -160,7 +162,7 @@ final class DocumentVault: @unchecked Sendable {
         let plain = try JSONEncoder().encode(secrets)
         try writeProtected(try box.seal(plain), to: revealURL(id))
         if let key = backupKeys.load() {
-            try writeProtected(try BackupCrypto.seal(plain, key: key.symmetric), to: backupURL(id))
+            try writeProtected(try key.sealSecrets(plain), to: backupURL(id))
         } else {
             try? FileManager.default.removeItem(at: backupURL(id))
         }
@@ -198,10 +200,6 @@ final class DocumentVault: @unchecked Sendable {
         }
     }
 
-    /// Every file a document holds.
-    func fileNames() -> [String] {
-        ((try? all()) ?? []).flatMap { $0.files.map(\.name) }
-    }
 
     // MARK: Wipe
 

@@ -188,20 +188,23 @@ final class BackupTests: XCTestCase {
         let new = service(newPhone, keys: newKeys, folder: folder)
         let counts = try await new.restore(passphrase: Self.passphrase, from: folder, into: newPhone)
         XCTAssertEqual(counts.documents, 1)
-        try new.finishRestore(folder: nil, passphraseKeyFrom: newPhone)
+        try await new.finishRestore(folder: nil, passphraseKeyFrom: newPhone)
         XCTAssertNotNil(newKeys.load(), "The new phone keeps the key for its weekly backups")
 
-        let devices = try new.devices()
+        let devices = try await new.devices()
         XCTAssertEqual(Set(devices.map(\.id)), [old.thisDeviceID, new.thisDeviceID])
         XCTAssertEqual(devices.first { $0.id == old.thisDeviceID }?.lastBackup, TestClock.now)
 
         // A phone cannot remove itself.
-        try new.markRemoved(new.thisDeviceID)
-        XCTAssertFalse(new.wipeIfRemoved())
+        try await new.markRemoved(new.thisDeviceID)
+        let selfRemoved = await new.wipeIfRemoved()
+        XCTAssertFalse(selfRemoved)
 
-        try new.markRemoved(old.thisDeviceID)
-        XCTAssertTrue(try new.devices().first { $0.id == old.thisDeviceID }?.removed == true)
-        XCTAssertTrue(old.wipeIfRemoved())
+        try await new.markRemoved(old.thisDeviceID)
+        let after = try await new.devices()
+        XCTAssertEqual(after.first { $0.id == old.thisDeviceID }?.removed, true)
+        let oldWiped = await old.wipeIfRemoved()
+        XCTAssertTrue(oldWiped)
         XCTAssertTrue(try oldPhone.vault.all().isEmpty)
         XCTAssertTrue(try oldPhone.notes.all().isEmpty)
         XCTAssertTrue(try oldPhone.medicines.all().isEmpty)
@@ -209,9 +212,103 @@ final class BackupTests: XCTestCase {
         XCTAssertTrue(old.settings.wipedNotice)
 
         // The new phone keeps everything.
-        XCTAssertFalse(new.wipeIfRemoved())
+        let newWiped = await new.wipeIfRemoved()
+        XCTAssertFalse(newWiped)
         XCTAssertEqual(try newPhone.vault.all().count, 1)
         XCTAssertEqual(try newPhone.notes.all().count, 1)
+    }
+
+    /// F-1: on a new phone that skipped "Restore from backup?", setting the same passphrase on the
+    /// same folder brings the backup onto the phone, and the backup that follows loses nothing.
+    func testSettingThePassphraseOnAFolderWithABackupKeepsEverythingInIt() async throws {
+        let folder = MemoryBackupFolder()
+        let (oldPhone, oldKeys) = makePhone()
+        let old = service(oldPhone, keys: oldKeys, folder: folder)
+        try await old.setUp(passphrase: Self.passphrase)
+        let document = StoredDocument(kind: .pan, person: DocumentPeople.me, title: "PAN card", addedAt: TestClock.now)
+        try oldPhone.vault.save(document, secrets: [FieldKey.number.rawValue: DocumentsTests.pan])
+        _ = try await old.backUp()
+
+        let newPhone = PhoneData.scratch()
+        let newKeys = MemoryBackupKeyStore()
+        let new = service(newPhone, keys: newKeys, folder: folder)
+        let brought = try await new.setUp(passphrase: Self.passphrase)
+        XCTAssertEqual(brought?.documents, 1)
+        XCTAssertEqual(try newPhone.vault.all().map(\.id), [document.id])
+        let secrets = try await newPhone.vault.reveal(document.id, reason: "test")
+        XCTAssertEqual(secrets[FieldKey.number.rawValue], DocumentsTests.pan)
+        _ = try await new.backUp()
+
+        // Both phones back up to the one folder; neither deletes what the other wrote.
+        let notOnNew = StoredDocument(kind: .passport, person: DocumentPeople.me, title: "Passport", addedAt: TestClock.now)
+        try oldPhone.vault.save(notOnNew, secrets: [:])
+        _ = try await old.backUp()
+        _ = try await new.backUp()
+        let scratch = PhoneData.scratch()
+        let counts = try await new.restore(passphrase: Self.passphrase, from: folder, into: scratch)
+        XCTAssertEqual(counts.documents, 2)
+        XCTAssertEqual(Set(try scratch.vault.all().map(\.id)), [document.id, notOnNew.id])
+        XCTAssertEqual(try scratch.notes.all().count, 1, "Each phone's copy of the same note comes back once")
+
+        // A document this phone deletes is removed from the backup.
+        try newPhone.vault.delete(id: document.id)
+        let report = try await new.backUp()
+        XCTAssertEqual(report.removed, 1)
+        XCTAssertNil(try folder.read("Friday backup/documents/\(document.id.uuidString).sealed"))
+        XCTAssertNotNil(try folder.read("Friday backup/documents/\(notOnNew.id.uuidString).sealed"))
+    }
+
+    /// F-3: the copy of the numbers the backup carries cannot be opened with anything kept on the
+    /// phone - only with the passphrase.
+    func testTheBackupCopyOfTheNumbersOpensOnlyWithThePassphrase() async throws {
+        let folder = MemoryBackupFolder()
+        let (phone, keys) = makePhone()
+        let backup = service(phone, keys: keys, folder: folder)
+        try await backup.setUp(passphrase: Self.passphrase)
+        let document = StoredDocument(kind: .card, person: DocumentPeople.me, title: "HDFC card", addedAt: TestClock.now)
+        try phone.vault.save(document, secrets: [FieldKey.cardNumber.rawValue: DocumentsTests.card, FieldKey.cvv.rawValue: "123"])
+
+        let sealed = try XCTUnwrap(phone.vault.backupSecrets(document.id))
+        let stored = try XCTUnwrap(keys.load())
+        XCTAssertThrowsError(try BackupCrypto.open(sealed, key: stored.symmetric), "The key kept on the phone does not open it")
+        let encodedKey = String(decoding: try JSONEncoder().encode(stored), as: UTF8.self)
+        let unlock = try BackupUnlock.make(passphrase: Self.passphrase, salt: stored.salt, iterations: stored.iterations)
+        XCTAssertFalse(encodedKey.contains(unlock.secretsPrivate.rawRepresentation.base64EncodedString()),
+                       "The private key is never kept")
+        XCTAssertNotEqual(stored.key, unlock.secretsPrivate.rawRepresentation)
+        let opened = try JSONDecoder().decode([String: String].self, from: unlock.openSecrets(sealed))
+        XCTAssertEqual(opened[FieldKey.cvv.rawValue], "123")
+        let wrong = try BackupUnlock.make(passphrase: "another passphrase", salt: stored.salt, iterations: stored.iterations)
+        XCTAssertThrowsError(try wrong.openSecrets(sealed))
+    }
+
+    /// F-2: a folder that never answers - an iCloud download that never comes - ends at its limit
+    /// with an error, instead of holding the screen.
+    func testAFolderThatNeverAnswersStopsAtItsLimit() async throws {
+        let (phone, keys) = makePhone()
+        let (defaults, _) = suite("friday-backup-settings")
+        var waits = WaitLimits.standard
+        waits.reading = .milliseconds(200)
+        waits.backup = .milliseconds(300)
+        let backup = BackupService(phone: phone, keys: keys, settings: BackupSettings(defaults: defaults), limits: waits,
+                                   now: { TestClock.now }, folder: StuckBackupFolder())
+        let clock = ContinuousClock()
+        let started = clock.now
+        do {
+            _ = try await backup.devices()
+            XCTFail("A stuck folder gives no device list")
+        } catch {
+            XCTAssertEqual(error as? WaitError, .timedOut)
+        }
+        let wiped = await backup.wipeIfRemoved()
+        XCTAssertFalse(wiped)
+        do {
+            try await backup.setUp(passphrase: Self.passphrase)
+            XCTFail("A stuck folder cannot be set up")
+        } catch {
+            XCTAssertEqual(error as? WaitError, .timedOut)
+        }
+        XCTAssertLessThan(clock.now - started, .seconds(5))
     }
 
     func testBackUpNowIsRecognised() {
@@ -219,5 +316,26 @@ final class BackupTests: XCTestCase {
         XCTAssertTrue(BackupWords.isBackupNow("Backup now."))
         XCTAssertTrue(BackupWords.isBackupNow("please back up my documents"))
         XCTAssertFalse(BackupWords.isBackupNow("back up the car"))
+    }
+}
+
+/// A folder whose every read blocks, as a coordinated read of an iCloud file that never downloads.
+final class StuckBackupFolder: BackupFolder, @unchecked Sendable {
+    let name = "Stuck"
+
+    func read(_ path: String) throws -> Data? {
+        Thread.sleep(forTimeInterval: 3)
+        return nil
+    }
+
+    func write(_ path: String, _ data: Data) throws {
+        Thread.sleep(forTimeInterval: 3)
+    }
+
+    func remove(_ path: String) throws {}
+
+    func list(_ directory: String) throws -> [String] {
+        Thread.sleep(forTimeInterval: 3)
+        return []
     }
 }

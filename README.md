@@ -291,7 +291,9 @@ over the old one).
   per card per month, with no number in it.
 - **What never leaves its box.** ID, account and card numbers and CVVs are sealed on the phone with
   a Secure Enclave key that only Face ID (or your passcode) opens, in files with complete
-  protection. They are never sent to the on-device model, never spoken, never kept in the
+  protection. Once a backup passphrase is set there is a second sealed copy on the phone for the
+  weekly backup to carry; it is sealed to a key made from your passphrase, and nothing on the
+  phone can open it - only typing the passphrase during a restore does. They are never sent to the on-device model, never spoken, never kept in the
   conversation's memory or a notification, and never in the notes copy. A number you type in the
   chat is masked there and not passed to the model or the web. Email passwords are not kept - those
   belong in Apple's **Passwords** app.
@@ -347,7 +349,7 @@ Friday cannot sound exactly like Siri.
    [Erase a device in Find Devices on iCloud.com](https://support.apple.com/guide/icloud/erase-a-device-mmfc0ef36f/icloud)).
    The erase happens the next time it is online.
 3. Remove its access to your Google account: open [myaccount.google.com](https://myaccount.google.com),
-   **Security** > **Your devices** > **Manage all devices**, pick the old iPhone and **Sign out**
+   **Security & sign-in** > **Your devices** > **Manage all devices**, pick the old iPhone and **Sign out**
    ([Google's steps](https://support.google.com/accounts/answer/3067630)).
 4. Your documents are safe in the encrypted backup in iCloud Drive; restore them on the new iPhone
    with your passphrase.
@@ -513,6 +515,8 @@ Code layout:
 | `Aide/Contacts` | Contacts: the store over the Contacts framework, the reader for "save Rahul ...", the check that every field is in the owner's words, finding, Undo, the system contact card for Edit, and `ContactLookup` - find contacts by name with their numbers, for features that reach someone |
 | `Aide/Messages` | Sending a WhatsApp or a text: the reader for "WhatsApp Rahul ..." and "text mom ...", the wa.me link and the international number for it, the several-matches question, and the system message composer |
 | `Aide/Photos` | Photos: the store over PhotoKit (one change block per command, no way to delete a photo), the reader for "move the last 5 screenshots to Receipts", picking by date, kind, album or count, the Yes card, Undo, and reading pictures from the photo picker |
+| `Aide/Documents` | Documents: the kinds and fields, the vault (Secure Enclave-sealed numbers, files with complete protection), the number, date and amount finders and the never-invent check, reading scans and PDFs, the typo-tolerant request reader, the chat replies with masked numbers, Reveal, Share and Copy, card due reminders, the CSV import, and the Documents screens |
+| `Aide/Backup` | The encrypted backup: PBKDF2 and AES-GCM, the picked iCloud Drive folder, the incremental backup, restore, the device list and the wipe of a removed install, and the Backup screen |
 | `AideTests` | Unit tests (nothing in them needs the model or the network); `AideTests/Feeds` holds the sample RSS, Atom and HTML pages the news tests read |
 
 To add a capability: add a tool file under `Aide/Tools` and one line in `ToolRegistry.swift`.

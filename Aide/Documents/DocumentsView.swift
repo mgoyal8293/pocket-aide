@@ -374,7 +374,7 @@ struct DocumentConfirmView: View {
                 SecureField("Type it if you want it kept", text: binding)
                     .keyboardType(.numberPad)
             } else {
-                TextField(key.isTypedOnly ? "Type it" : "Not found", text: binding)
+                TextField("Not found", text: binding)
                     .keyboardType(key == .statementDay || key == .dueDay ? UIKeyboardType.numberPad : UIKeyboardType.default)
                     .textInputAutocapitalization(key == .ifsc || key == .number
                                                  ? TextInputAutocapitalization.characters : TextInputAutocapitalization.sentences)
@@ -536,7 +536,7 @@ struct DocumentDetailView: View {
     private func shareSection(_ document: StoredDocument) -> some View {
         Section {
             Button {
-                sharing = ShareItems(items: [DocumentShareText.text(document, revealed: revealed, locale: library.dependencies.locale)])
+                sharing = ShareItems(items: [DocumentShareText.text(document, revealed: revealed)])
             } label: {
                 Label("Share details as text", systemImage: "text.bubble")
             }
@@ -547,7 +547,7 @@ struct DocumentDetailView: View {
                     Label("Share the \(file.type == .pdf ? "PDF" : "picture")", systemImage: "doc")
                 }
                 Button {
-                    sharing = ShareItems(items: [DocumentShareText.text(document, revealed: revealed, locale: library.dependencies.locale), url])
+                    sharing = ShareItems(items: [DocumentShareText.text(document, revealed: revealed), url])
                 } label: {
                     Label("Share both", systemImage: "square.and.arrow.up")
                 }

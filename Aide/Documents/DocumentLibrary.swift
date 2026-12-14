@@ -228,10 +228,16 @@ final class DocumentLibrary {
         isBackingUp = true
         defer { isBackingUp = false }
         do {
-            try await backup.setUp(passphrase: passphrase)
+            // A folder that already holds a backup is brought onto this phone first, so the
+            // backup that follows loses nothing that was in it.
+            let brought = try await backup.setUp(passphrase: passphrase)
+            reload()
             let sealed = (try? await vault.sealMissingForBackup(reason: "Add your documents' numbers to the encrypted backup")) ?? 0
             let report = try await backup.backUp()
-            return "Passphrase set." + (sealed > 0 ? " \(sealed) document\(sealed == 1 ? "'s" : "s'") numbers added." : "") + " " + report.line
+            var line = "Passphrase set."
+            if let brought { line += " That folder already had a backup; it is now on this iPhone too (\(brought.line))." }
+            if sealed > 0 { line += " \(sealed) document\(sealed == 1 ? "'s" : "s'") numbers added." }
+            return line + " " + report.line
         } catch {
             return "Not set: \(error.localizedDescription)."
         }
@@ -251,16 +257,23 @@ final class DocumentLibrary {
         }
     }
 
-    func devices() -> [DeviceRecord] {
-        (try? backup?.devices()) ?? []
+    /// The device list, read from iCloud Drive away from the screen and under a limit; a line
+    /// saying why when it could not be read.
+    func devices() async -> (devices: [DeviceRecord], problem: String?) {
+        guard let backup else { return ([], nil) }
+        do {
+            return (try await backup.devices(), nil)
+        } catch {
+            return ([], "The device list couldn't be read from iCloud Drive (\(error.localizedDescription)).")
+        }
     }
 
     var thisDeviceID: String? { backup?.thisDeviceID }
 
-    func markRemoved(_ id: String) -> String {
+    func markRemoved(_ id: String) async -> String {
         do {
-            try backup?.markRemoved(id)
-            return "Marked removed. That iPhone erases Friday's data the next time Friday opens there with iCloud Drive reachable. If it never comes back, use Find My to erase it."
+            try await backup?.markRemoved(id)
+            return "Marked removed. That iPhone erases Friday's data the next time Friday opens there with iCloud Drive reachable. If it never comes back, erase it with Find My (Erase This Device)."
         } catch {
             return "Not marked: \(error.localizedDescription)."
         }
@@ -274,7 +287,7 @@ final class DocumentLibrary {
         let folder = PickedBackupFolder(url: url)
         do {
             let counts = try await backup.restore(passphrase: passphrase, from: folder, into: backup.phone)
-            try backup.finishRestore(folder: url, passphraseKeyFrom: backup.phone)
+            try await backup.finishRestore(folder: url, passphraseKeyFrom: backup.phone)
             reload()
             syncCardReminders()
             return "Restored \(counts.line). Restart Friday to see restored settings."

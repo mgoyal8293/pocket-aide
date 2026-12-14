@@ -45,19 +45,12 @@ struct StoredDocument: Codable, Identifiable, Equatable, Sendable {
         fields[key.rawValue]
     }
 
-    /// Whether a sensitive field is saved.
-    func hasSecret(_ key: FieldKey) -> Bool {
-        lastFour[key.rawValue] != nil
-    }
 
     /// The day of the month a card's payment is due, when saved.
     var dueDay: Int? {
         field(.dueDay).flatMap { Int($0.filter(\.isNumber)) }.flatMap { (1...31).contains($0) ? $0 : nil }
     }
 
-    var statementDay: Int? {
-        field(.statementDay).flatMap { Int($0.filter(\.isNumber)) }.flatMap { (1...31).contains($0) ? $0 : nil }
-    }
 
     /// Every field as shown without Face ID: plain ones as saved, sensitive ones masked.
     func shownLines() -> [(label: String, value: String)] {

@@ -28,6 +28,16 @@ final class RecordingLabeler: DocumentLabeling, @unchecked Sendable {
     }
 }
 
+/// An item labeler that records what it is shown.
+final class RecordingItemLabeler: ItemLabeling, @unchecked Sendable {
+    let inputs = ModelInputs()
+
+    func label(_ text: String) async -> String? {
+        inputs.add(text)
+        return nil
+    }
+}
+
 /// Documents: numbers found by code in synthetic sample text, nothing kept that was not read or
 /// typed, found again with typos, masked until a Face ID reveal of 5 minutes, and never in
 /// anything the model is given or anything spoken. Every number here is made up: the card is
@@ -229,7 +239,7 @@ final class DocumentsTests: XCTestCase {
         XCTAssertFalse(reply.text.contains(aadhaar), reply.text)
         XCTAssertFalse(reply.text.contains(aadhaar.filter(\.isNumber)), reply.text)
         XCTAssertTrue(reply.text.contains("•••• " + String(aadhaar.suffix(4))), reply.text)
-        XCTAssertEqual(DocumentShareText.text(document, revealed: nil, locale: TestClock.locale).contains(aadhaar), false)
+        XCTAssertEqual(DocumentShareText.text(document, revealed: nil).contains(aadhaar), false)
 
         // Face ID every time.
         let secrets = try await vault.reveal(document.id, reason: "test")
@@ -250,7 +260,7 @@ final class DocumentsTests: XCTestCase {
         XCTAssertEqual(window.shown(at: opened.addingTimeInterval(299))?[FieldKey.number.rawValue], aadhaar)
         XCTAssertNil(window.shown(at: opened.addingTimeInterval(300)), "Hidden again after 5 minutes")
         XCTAssertEqual(window.remaining(at: opened.addingTimeInterval(60)), 240, accuracy: 0.001)
-        XCTAssertTrue(DocumentShareText.text(document, revealed: window.shown(at: opened), locale: TestClock.locale).contains(aadhaar))
+        XCTAssertTrue(DocumentShareText.text(document, revealed: window.shown(at: opened)).contains(aadhaar))
         window.close()
         XCTAssertNil(window.shown(at: opened))
     }
@@ -259,7 +269,7 @@ final class DocumentsTests: XCTestCase {
         let card = try save(.card, title: "HDFC card", plain: [.bank: "HDFC"], secrets: [.cardNumber: Self.card, .cvv: "123"])
         XCTAssertEqual(card.lastFour[FieldKey.cvv.rawValue], "")
         XCTAssertTrue(card.shownLines().contains { $0.label == "CVV" && $0.value == SensitiveText.hiddenCVV })
-        let shared = DocumentShareText.text(card, revealed: nil, locale: TestClock.locale)
+        let shared = DocumentShareText.text(card, revealed: nil)
         XCTAssertFalse(shared.contains("123"), shared)
         XCTAssertFalse(shared.contains("CVV"), shared)
     }
@@ -313,6 +323,36 @@ final class DocumentsTests: XCTestCase {
         let output = tool.perform(kind: "aadhaar", person: nil)
         XCTAssertEqual(FindDocumentsTool.modelLine(output), "1 document shown on screen.")
         XCTAssertFalse(output.spoken.contains(where: \.isNumber))
+    }
+
+    /// F-4: a number typed with a picture attached shows masked in the chat, and the text read from
+    /// the picture reaches the item labeler with its numbers masked.
+    func testANumberTypedWithAPictureIsMaskedInTheChatAndForTheLabeler() async throws {
+        let suite = "documents-chat-\(UUID().uuidString)"
+        defer { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
+        var dependencies = ToolRegistry.Dependencies(reminderStore: FakeReminderStore(), calendar: TestClock.calendar,
+                                                     locale: TestClock.locale, now: { TestClock.now })
+        let labeler = RecordingItemLabeler()
+        dependencies.pictureReader = FixedPictureText(reading: "Member card\n\(Self.card)\nPAN \(Self.pan)")
+        dependencies.itemLabeler = labeler
+        let speaker = RecordingSpeaker()
+        let chat = ChatViewModel(session: AideSession(dependencies: dependencies),
+                                 preferences: Preferences(defaults: UserDefaults(suiteName: suite)!),
+                                 speaker: speaker, inbox: MemoryChatInbox())
+        chat.attach([DroppedPicture(assetID: nil, data: Data("picture".utf8), thumbnail: nil)])
+        chat.draft = "keep this \(Self.card) safe"
+        await chat.send()
+
+        let owner = try XCTUnwrap(chat.messages.first { $0.role == .owner })
+        XCTAssertFalse(owner.text.contains(Self.card), owner.text)
+        XCTAssertTrue(owner.text.contains("1111"), "Masked to the last 4, not dropped")
+        for seen in labeler.inputs.seen {
+            XCTAssertFalse(seen.contains(Self.card), seen)
+            XCTAssertFalse(seen.contains(Self.pan), seen)
+        }
+        for line in speaker.spoken {
+            XCTAssertFalse(line.contains(Self.card), line)
+        }
     }
 
     func testDocumentWordsRouteToTheirToolAndAwayFromContactsAndTheWeb() {

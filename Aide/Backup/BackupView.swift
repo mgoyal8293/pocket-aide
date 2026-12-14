@@ -16,6 +16,8 @@ struct BackupView: View {
     @State private var result: String?
     @State private var devices: [DeviceRecord] = []
     @State private var removing: DeviceRecord?
+    @State private var loadingDevices = false
+    @State private var devicesProblem: String?
 
     private enum Picking {
         case backupFolder, restoreFolder
@@ -52,7 +54,7 @@ struct BackupView: View {
                     restoreSection
                 }
                 Section("If an iPhone is lost for good") {
-                    Text("Mark it removed above, then erase it with Find My: icloud.com/find > the iPhone > Erase iPhone. Remove its Google sign-in at myaccount.google.com > Security > Your devices. See the README.")
+                    Text("Mark it removed above, then erase it with Find My: icloud.com/find > the iPhone > Erase This Device (it erases when it is next online). Remove its Google sign-in at myaccount.google.com > Security & sign-in > Your devices > Manage all devices > Sign out. See the README.")
                         .font(.footnote)
                         .foregroundStyle(Theme.textSecondary)
                 }
@@ -82,9 +84,12 @@ struct BackupView: View {
             .confirmationDialog("Mark \(removing?.name ?? "it") removed?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
                                 titleVisibility: .visible) {
                 Button("Mark removed", role: .destructive) {
-                    if let removing { result = library.markRemoved(removing.id) }
+                    let chosen = removing
                     removing = nil
-                    refreshDevices()
+                    Task {
+                        if let chosen { result = await library.markRemoved(chosen.id) }
+                        refreshDevices()
+                    }
                 }
                 Button("Cancel", role: .cancel) { removing = nil }
             } message: {
@@ -137,7 +142,7 @@ struct BackupView: View {
             } header: {
                 Text("Passphrase")
             } footer: {
-                Text("If you forget this passphrase, the backup cannot be opened - not by Friday, not by Apple, not by anyone. There is no reset. Write it down or keep it in your password manager. If the folder already has a backup, use the passphrase it was made with.")
+                Text("If you forget this passphrase, the backup cannot be opened - not by Friday, not by Apple, not by anyone. There is no reset. Write it down or keep it in your password manager. If the folder already has a backup, use the passphrase it was made with: what it holds comes onto this iPhone first, so nothing in it is lost.")
             }
         }
     }
@@ -163,7 +168,17 @@ struct BackupView: View {
 
     private var devicesSection: some View {
         Section {
-            if devices.isEmpty {
+            if loadingDevices {
+                HStack(spacing: 8) {
+                    ProgressView()
+                    Text("Reading from iCloud Drive...")
+                        .foregroundStyle(Theme.textSecondary)
+                }
+            } else if let devicesProblem {
+                Text(devicesProblem)
+                    .font(.footnote)
+                    .foregroundStyle(Theme.error)
+            } else if devices.isEmpty {
                 Text("No devices yet. Each iPhone with Friday adds itself when it backs up.")
                     .font(.footnote)
                     .foregroundStyle(Theme.textSecondary)
@@ -223,7 +238,14 @@ struct BackupView: View {
         return device.lastBackup.map { "Last backup " + formatter.string(from: $0) } ?? "No backup yet"
     }
 
+    /// Read away from the screen: iCloud Drive may have to download the list first.
     private func refreshDevices() {
-        devices = library.devices()
+        loadingDevices = true
+        Task {
+            let read = await library.devices()
+            devices = read.devices
+            devicesProblem = read.problem
+            loadingDevices = false
+        }
     }
 }

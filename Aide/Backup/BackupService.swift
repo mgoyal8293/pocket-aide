@@ -31,6 +31,8 @@ struct BackupManifest: Codable, Equatable, Sendable {
     var check: Data
     var updatedAt: Date?
     var updatedBy: String?
+    /// The install that wrote last; a restore takes its settings.
+    var updatedByInstall: String?
     var items: [String: String] = [:]
     var counts: BackupCounts?
 }
@@ -81,6 +83,13 @@ final class BackupSettings: @unchecked Sendable {
         static let setUpAt = "backupInstallSetUpAt"
         static let restoreOfferDone = "backupRestoreOfferDone"
         static let wipedNotice = "backupWipedNotice"
+        static let ownedPaths = "backupOwnedPaths"
+    }
+
+    /// The files this phone put in the backup last time: the only ones a backup may delete.
+    var ownedPaths: Set<String> {
+        get { Set(defaults.stringArray(forKey: Keys.ownedPaths) ?? []) }
+        set { defaults.set(newValue.sorted(), forKey: Keys.ownedPaths) }
     }
 
     let defaults: UserDefaults
@@ -149,16 +158,22 @@ final class BackupSettings: @unchecked Sendable {
     }
 }
 
+
 /// The weekly backup to the iCloud Drive folder he picked once, its restore, and the device list.
 ///
 /// Layout, in a "Friday backup" folder inside the one he picked:
 /// - `manifest.json` - how it is locked, and a fingerprint per file (plain, no contents).
 /// - `index.txt` - what is in it, readable, with no numbers.
-/// - `documents/`, `files/`, `note-pictures/`, `notes.sealed`, `medicines.sealed`,
-///   `settings.sealed` - each sealed with AES-256-GCM under the passphrase's key.
+/// - `documents/`, `files/`, `note-pictures/` - one sealed file per document, scan and picture.
+/// - `installs/<install>/notes.sealed`, `medicines.sealed`, `settings.sealed` - each install's own,
+///   so two phones backing up to one folder never write over each other.
 /// - `devices/<install>.json` - each install's name and last backup, and whether it was removed.
 ///
-/// Only files that changed are written; files no longer on the phone are removed.
+/// Everything is sealed with AES-256-GCM under the passphrase's key; a document's numbers are
+/// sealed again inside it so that only the passphrase opens them. Only what changed is written. A
+/// backup never deletes what another phone wrote: it removes only files this phone held and has
+/// since deleted. Setting the passphrase on a folder that already holds a backup first brings that
+/// backup onto this phone.
 final class BackupService: @unchecked Sendable {
     static let folderName = "Friday backup"
     static let interval: TimeInterval = 7 * 24 * 60 * 60
@@ -193,6 +208,7 @@ final class BackupService: @unchecked Sendable {
 
     var hasPassphrase: Bool { keys.load() != nil }
     var isSetUp: Bool { folder() != nil && hasPassphrase }
+    var thisDeviceID: String { settings.installID }
 
     func isDue(at date: Date) -> Bool {
         guard isSetUp else { return false }
@@ -200,28 +216,39 @@ final class BackupService: @unchecked Sendable {
         return date.timeIntervalSince(last) >= Self.interval || date < last
     }
 
+    /// This install's own notes, medicines and settings in the folder.
+    static func ownPath(_ install: String, _ name: String) -> String {
+        "installs/\(install)/\(name).sealed"
+    }
+
     // MARK: Setting up
 
     /// Locks the backup with his passphrase. A folder that already holds a backup keeps its salt,
-    /// so the passphrase must be the one it was made with.
-    func setUp(passphrase: String) async throws {
+    /// so the passphrase must be the one it was made with, and what it holds comes onto this phone
+    /// first - nothing in it is lost. Returns how much came in, when anything did.
+    @discardableResult
+    func setUp(passphrase: String) async throws -> BackupCounts? {
         guard let folder = folder() else { throw BackupError.notSetUp }
         let iterations = self.iterations
-        let key = try await timed { [self] () throws -> BackupKey in
+        return try await timed(limits.backup) { [self] () throws -> BackupCounts? in
             let root = try Self.root(in: folder)
             if let manifest = try Self.manifest(in: folder, root: root) {
-                let key = try BackupKey.make(passphrase: passphrase, salt: manifest.salt, iterations: manifest.iterations)
-                try Self.verify(manifest, key: key)
-                return key
+                let unlock = try BackupUnlock.make(passphrase: passphrase, salt: manifest.salt, iterations: manifest.iterations)
+                try Self.verify(manifest, key: unlock.key)
+                try keys.save(unlock.key)
+                let counts = try Self.restoreAll(from: folder, root: root, manifest: manifest, key: unlock.key, unlock: unlock,
+                                                 into: phone, merging: true)
+                try writeDevice(in: folder, lastBackup: settings.lastBackup)
+                return manifest.items.isEmpty ? nil : counts
             }
             let key = try BackupKey.make(passphrase: passphrase, salt: BackupCrypto.newSalt(), iterations: iterations)
             let manifest = BackupManifest(iterations: key.iterations, salt: key.salt,
                                           check: try BackupCrypto.seal(BackupCrypto.checkText, key: key.symmetric))
             try folder.write(root + "manifest.json", try Self.encoder.encode(manifest))
-            return key
+            try keys.save(key)
+            try writeDevice(in: folder, lastBackup: settings.lastBackup)
+            return nil
         }
-        try keys.save(key)
-        try writeDevice(in: folder, lastBackup: settings.lastBackup)
     }
 
     // MARK: Backing up
@@ -241,7 +268,7 @@ final class BackupService: @unchecked Sendable {
         }
         defer { lock.withLock { running = false } }
         do {
-            let report = try await timed { [self] () throws -> BackupReport in try run(folder: folder, key: key) }
+            let report = try await timed(limits.backup) { [self] () throws -> BackupReport in try run(folder: folder, key: key) }
             settings.lastBackup = report.at
             settings.lastProblem = nil
             return report
@@ -257,6 +284,7 @@ final class BackupService: @unchecked Sendable {
         guard manifest.salt == key.salt else { throw BackupError.otherPassphrase }
         let symmetric = key.symmetric
         let at = now()
+        let install = thisDeviceID
         var wanted: [String: String] = [:]
         var written = 0
         var unchanged = 0
@@ -287,24 +315,31 @@ final class BackupService: @unchecked Sendable {
                 try put("files/\(file.name).sealed", tag: "file:" + file.name) { phone.vault.fileData(file.name) }
             }
         }
-        try putData("notes.sealed", try phone.notesData())
+        try putData(Self.ownPath(install, "notes"), try phone.notesData())
         for name in phone.notePictureNames() {
             try put("note-pictures/\(name).sealed", tag: "file:" + name) { phone.noteImages.data(name) }
         }
-        try putData("medicines.sealed", try phone.medicinesData())
-        try putData("settings.sealed", try phone.settingsData())
+        try putData(Self.ownPath(install, "medicines"), try phone.medicinesData())
+        try putData(Self.ownPath(install, "settings"), try phone.settingsData())
 
+        // Only what this phone held and has since deleted is removed; what another phone wrote stays.
+        let owned = settings.ownedPaths
         var removed = 0
-        for path in manifest.items.keys where wanted[path] == nil {
+        var items = manifest.items
+        for path in manifest.items.keys where wanted[path] == nil && owned.contains(path) {
             try? folder.remove(root + path)
+            items[path] = nil
             removed += 1
         }
+        for (path, tag) in wanted { items[path] = tag }
         let counts = phone.counts()
-        manifest.items = wanted
+        manifest.items = items
         manifest.updatedAt = at
         manifest.updatedBy = settings.deviceName
+        manifest.updatedByInstall = install
         manifest.counts = counts
         try folder.write(root + "manifest.json", try Self.encoder.encode(manifest))
+        settings.ownedPaths = Set(wanted.keys)
         try folder.write(root + "index.txt", Data(index(counts: counts, at: at).utf8))
         try writeDevice(in: folder, lastBackup: at)
         return BackupReport(written: written, unchanged: unchanged, removed: removed, counts: counts,
@@ -344,17 +379,19 @@ final class BackupService: @unchecked Sendable {
     /// Everything in the backup comes back into `target`: the passphrase opens it, every file's
     /// tag is checked, and the documents' numbers are sealed again for this phone's Face ID.
     func restore(passphrase: String, from folder: any BackupFolder, into target: PhoneData) async throws -> BackupCounts {
-        try await timed { () throws -> BackupCounts in
+        try await timed(limits.backup) { () throws -> BackupCounts in
             let root = try Self.root(in: folder)
             guard let manifest = try Self.manifest(in: folder, root: root) else { throw BackupError.noBackupHere }
-            let key = try BackupKey.make(passphrase: passphrase, salt: manifest.salt, iterations: manifest.iterations)
-            try Self.verify(manifest, key: key)
-            return try Self.restoreAll(from: folder, root: root, manifest: manifest, key: key, into: target)
+            let unlock = try BackupUnlock.make(passphrase: passphrase, salt: manifest.salt, iterations: manifest.iterations)
+            try Self.verify(manifest, key: unlock.key)
+            return try Self.restoreAll(from: folder, root: root, manifest: manifest, key: unlock.key, unlock: unlock,
+                                       into: target, merging: false)
         }
     }
 
     /// The self-test: the backup in the picked folder, restored with the key on this phone into a
-    /// scratch store, and the counts compared with what the backup says it holds.
+    /// scratch store, and the counts compared with what the backup holds. The documents' numbers
+    /// stay sealed: only the passphrase opens them.
     func restoreTest() async -> (passed: Bool, detail: String) {
         guard let folder = folder(), let key = keys.load() else {
             return (false, "Backup isn't set up, so there is nothing to restore.")
@@ -362,47 +399,72 @@ final class BackupService: @unchecked Sendable {
         let scratch = PhoneData.scratch()
         defer { scratch.wipe(keys: MemoryBackupKeyStore()) }
         do {
-            let restored = try await timed { () throws -> (BackupCounts, BackupCounts?) in
+            let (restored, expected, empty) = try await timed(limits.backup) { () throws -> (BackupCounts, BackupCounts, Bool) in
                 let root = try Self.root(in: folder)
                 guard let manifest = try Self.manifest(in: folder, root: root) else { throw BackupError.noBackupHere }
                 try Self.verify(manifest, key: key)
-                let counts = try Self.restoreAll(from: folder, root: root, manifest: manifest, key: key, into: scratch)
-                return (counts, manifest.counts)
+                let counts = try Self.restoreAll(from: folder, root: root, manifest: manifest, key: key, unlock: nil,
+                                                 into: scratch, merging: false)
+                func count(_ prefix: String) -> Int { manifest.items.keys.filter { $0.hasPrefix(prefix) }.count }
+                var expected = counts
+                expected.documents = count("documents/")
+                expected.documentFiles = count("files/")
+                expected.notePictures = count("note-pictures/")
+                return (counts, expected, manifest.items.isEmpty)
             }
-            guard let expected = restored.1 else {
+            guard !empty else {
                 return (false, "The backup has not run yet: tap Back up now first.")
             }
-            if restored.0 == expected {
-                return (true, "Restored from \(folder.name) into a scratch store: \(restored.0.line) - the same as the backup holds.")
+            if restored == expected {
+                return (true, "Restored from \(folder.name) into a scratch store: \(restored.line) - every file the backup lists.")
             }
-            return (false, "Restored \(restored.0.line), but the backup says it holds \(expected.line).")
+            return (false, "Restored \(restored.line), but the backup lists \(expected.line).")
         } catch {
             return (false, "The restore failed: \(error.localizedDescription).")
         }
     }
 
+    /// Reads every file the manifest lists into `target`. `merging` brings in only what the phone
+    /// lacks and keeps its own settings. Without
+    /// `unlock` (no passphrase typed) documents come back without their numbers.
     static func restoreAll(from folder: any BackupFolder, root: String, manifest: BackupManifest, key: BackupKey,
-                           into target: PhoneData) throws -> BackupCounts {
+                           unlock: BackupUnlock?, into target: PhoneData, merging: Bool) throws -> BackupCounts {
         let symmetric = key.symmetric
         // The key first, so restored documents get their backup copy sealed too.
         try target.vault.backupKeys.save(key)
+        let haveDocuments = Set(((try? target.vault.all()) ?? []).map(\.id))
+        let settingsPaths = manifest.items.keys.filter { $0.hasSuffix("/settings.sealed") }.sorted()
+        let settingsPath = manifest.updatedByInstall.map { ownPath($0, "settings") }.flatMap { settingsPaths.contains($0) ? $0 : nil }
+            ?? settingsPaths.first
         for path in manifest.items.keys.sorted() {
+            let name = String((path as NSString).lastPathComponent.dropLast(".sealed".count))
+            if merging {
+                if path.hasPrefix("documents/"), let id = UUID(uuidString: name), haveDocuments.contains(id) { continue }
+                if path.hasPrefix("files/"), target.vault.fileData(name) != nil { continue }
+                if path.hasPrefix("note-pictures/"), target.noteImages.data(name) != nil { continue }
+            }
+            if path.hasSuffix("/settings.sealed"), merging || path != settingsPath { continue }
             guard let sealed = try folder.read(root + path) else { throw BackupError.missing(path) }
             let plain = try BackupCrypto.open(sealed, key: symmetric)
-            let name = String((path as NSString).lastPathComponent.dropLast(".sealed".count))
             if path.hasPrefix("documents/") {
                 let item = try decoder.decode(DocumentBackupItem.self, from: plain)
-                let secrets = try item.secrets.map { try decoder.decode([String: String].self, from: BackupCrypto.open($0, key: symmetric)) }
-                try target.vault.restore(item.document, secrets: secrets)
+                if let unlock, let sealedSecrets = item.secrets {
+                    let secrets = try decoder.decode([String: String].self, from: unlock.openSecrets(sealedSecrets))
+                    try target.vault.restore(item.document, secrets: secrets)
+                } else {
+                    var document = item.document
+                    document.lastFour = [:]
+                    try target.vault.restore(document, secrets: nil)
+                }
             } else if path.hasPrefix("files/") {
                 try target.vault.addFile(plain, named: name)
             } else if path.hasPrefix("note-pictures/") {
                 try target.restoreNotePicture(plain, named: name)
-            } else if path == "notes.sealed" {
+            } else if path.hasSuffix("/notes.sealed") {
                 try target.restoreNotes(plain)
-            } else if path == "medicines.sealed" {
-                try target.restoreMedicines(plain)
-            } else if path == "settings.sealed" {
+            } else if path.hasSuffix("/medicines.sealed") {
+                try target.restoreMedicines(plain, onlyNew: merging)
+            } else if path.hasSuffix("/settings.sealed") {
                 try target.restoreSettings(plain)
             }
         }
@@ -411,50 +473,59 @@ final class BackupService: @unchecked Sendable {
 
     /// After a restore onto this phone: the folder and key are kept, and this install joins the
     /// device list.
-    func finishRestore(folder url: URL?, passphraseKeyFrom target: PhoneData) throws {
+    func finishRestore(folder url: URL?, passphraseKeyFrom target: PhoneData) async throws {
         if let url { try settings.setFolder(url) }
         if let key = target.vault.backupKeys.load(), keys.load() == nil { try keys.save(key) }
         settings.restoreOfferDone = true
-        if let folder = folder() { try writeDevice(in: folder, lastBackup: nil) }
+        guard let folder = folder() else { return }
+        try await timed(limits.reading) { [self] () throws -> Void in try writeDevice(in: folder, lastBackup: nil) }
     }
 
     // MARK: Devices
 
-    /// Every install that has written to the backup folder.
-    func devices() throws -> [DeviceRecord] {
+    /// Every install that has written to the backup folder, read away from the screen under a limit.
+    func devices() async throws -> [DeviceRecord] {
         guard let folder = folder() else { return [] }
-        let root = try Self.root(in: folder)
-        return try folder.list(root + "devices").compactMap { name in
-            guard name.hasSuffix(".json"), let data = try folder.read(root + "devices/" + name) else { return nil }
-            return try? Self.decoder.decode(DeviceRecord.self, from: data)
-        }.sorted { ($0.lastBackup ?? $0.setUpAt) > ($1.lastBackup ?? $1.setUpAt) }
+        return try await timed(limits.reading) { () throws -> [DeviceRecord] in
+            let root = try Self.root(in: folder)
+            return try folder.list(root + "devices").compactMap { name in
+                guard name.hasSuffix(".json"), let data = try folder.read(root + "devices/" + name) else { return nil }
+                return try? Self.decoder.decode(DeviceRecord.self, from: data)
+            }.sorted { ($0.lastBackup ?? $0.setUpAt) > ($1.lastBackup ?? $1.setUpAt) }
+        }
     }
-
-    var thisDeviceID: String { settings.installID }
 
     /// Marks another install removed. It wipes its own data the next time it opens with the
     /// folder reachable.
-    func markRemoved(_ id: String) throws {
+    func markRemoved(_ id: String) async throws {
         guard id != thisDeviceID else { return }
         guard let folder = folder() else { throw BackupError.notSetUp }
-        let root = try Self.root(in: folder)
-        let path = root + "devices/\(id).json"
-        guard let data = try folder.read(path) else { return }
-        var record = try Self.decoder.decode(DeviceRecord.self, from: data)
-        record.removed = true
-        record.removedAt = now()
-        record.removedBy = settings.deviceName
-        try folder.write(path, try Self.encoder.encode(record))
+        let by = settings.deviceName
+        let at = now()
+        try await timed(limits.reading) { () throws -> Void in
+            let root = try Self.root(in: folder)
+            let path = root + "devices/\(id).json"
+            guard let data = try folder.read(path) else { return }
+            var record = try Self.decoder.decode(DeviceRecord.self, from: data)
+            record.removed = true
+            record.removedAt = at
+            record.removedBy = by
+            try folder.write(path, try Self.encoder.encode(record))
+        }
     }
 
     /// Whether another phone marked this install removed. If it did, everything Friday keeps here
-    /// is wiped now. Nothing happens when the folder cannot be reached.
+    /// is wiped now. Nothing happens when the folder cannot be reached in time.
     @discardableResult
-    func wipeIfRemoved() -> Bool {
-        guard let folder = folder(), let root = try? Self.root(in: folder),
-              let data = try? folder.read(root + "devices/\(thisDeviceID).json"),
-              let record = try? Self.decoder.decode(DeviceRecord.self, from: data), record.removed
-        else { return false }
+    func wipeIfRemoved() async -> Bool {
+        guard let folder = folder() else { return false }
+        let id = thisDeviceID
+        let removed = (try? await timed(limits.reading) { () throws -> Bool in
+            let root = try Self.root(in: folder)
+            guard let data = try folder.read(root + "devices/\(id).json") else { return false }
+            return try Self.decoder.decode(DeviceRecord.self, from: data).removed
+        }) ?? false
+        guard removed else { return false }
         phone.wipe(keys: keys)
         settings.wipedNotice = true
         return true
@@ -489,9 +560,10 @@ final class BackupService: @unchecked Sendable {
         }
     }
 
-    /// Runs backup work away from the screen, under the backup's limit.
-    private func timed<T: Sendable>(_ work: @escaping @Sendable () throws -> T) async throws -> T {
-        try await Wait.run(within: limits.backup) {
+    /// Runs folder work away from the screen, under a limit: iCloud Drive may have to download a
+    /// file first, and a stuck download must not hold the screen.
+    private func timed<T: Sendable>(_ limit: Duration, _ work: @escaping @Sendable () throws -> T) async throws -> T {
+        try await Wait.run(within: limit) {
             try await Task.detached(priority: .userInitiated) { try work() }.value
         }
     }

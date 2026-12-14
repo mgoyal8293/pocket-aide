@@ -74,7 +74,9 @@ struct PictureNoteDesk {
         var kind = PictureKind.label(words: words, picture: recognised)
         if kind == nil, !recognised.isEmpty {
             let labeler = self.labeler
-            let text = recognised
+            // The model only labels the kind; any ID, card or account number read from the
+            // picture is masked before it is given the text.
+            let text = SensitiveText.redacted(recognised)
             kind = PictureKind.accepted(try? await Wait.run(within: limits.model) { await labeler.label(text) })
         }
 

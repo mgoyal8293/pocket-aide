@@ -48,14 +48,6 @@ enum DocumentKind: String, Codable, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    /// How often a bill of this kind comes: water monthly, property tax yearly.
-    var cycle: BillCycle? {
-        switch self {
-        case .waterBill: return .monthly
-        case .propertyTax: return .yearly
-        default: return nil
-        }
-    }
 
     /// The fields the form shows for this kind, in order.
     var fields: [FieldKey] {
@@ -123,9 +115,6 @@ enum DocumentGroup: String, Codable, Sendable {
     }
 }
 
-enum BillCycle: String, Codable, Sendable {
-    case monthly, yearly
-}
 
 /// The fields a document can hold. The sensitive ones are kept sealed and shown masked.
 enum FieldKey: String, Codable, CaseIterable, Identifiable, Sendable {
@@ -184,10 +173,6 @@ enum FieldKey: String, Codable, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    /// Typed by him only, never read from a picture.
-    var isTypedOnly: Bool {
-        self == .cvv
-    }
 }
 
 /// A field found in the text or his words, before it is saved.
