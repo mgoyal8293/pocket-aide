@@ -8,7 +8,7 @@ import FoundationModels
 final class ScenarioWorld {
     /// Tuesday 15 December 2026, 10:00 - the catalogue's fixed test clock - in India.
     static let defaultClock = "2026-12-15T10:00"
-    static let timeZone = TimeZone(identifier: "Asia/Kolkata")!
+    nonisolated static let timeZone = TimeZone(identifier: "Asia/Kolkata")!
     static let locale = Locale(identifier: "en_IN")
 
     static var calendar: Calendar {
@@ -130,7 +130,7 @@ final class ScenarioWorld {
     }
 
     /// The due date as the scenario files write it.
-    static func dueText(_ due: DueDate?) -> String {
+    nonisolated static func dueText(_ due: DueDate?) -> String {
         guard let due else { return "none" }
         let stamp = DueDateFormat.localTimestamp(due.date, timeZone: timeZone)
         return due.hasTime ? stamp : String(stamp.prefix(10))
