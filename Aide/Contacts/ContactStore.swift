@@ -111,6 +111,10 @@ final class MemoryContactStore: ContactStore, @unchecked Sendable {
     }
 
     func requestAccess() async -> ContactAccess {
+        answerAccessRequest()
+    }
+
+    private func answerAccessRequest() -> ContactAccess {
         lock.lock(); defer { lock.unlock() }
         if _access == .notDetermined {
             _accessRequests += 1

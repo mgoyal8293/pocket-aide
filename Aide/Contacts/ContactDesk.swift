@@ -425,7 +425,7 @@ struct ContactDesk {
             let text = "Contacts access is restricted on this iPhone (by Screen Time or a profile), so Friday can't use your contacts."
             return ContactOutput(text: text, spoken: text)
         case .denied, .notDetermined:
-            let text = "Friday isn't allowed to use your contacts. To allow it, go to \(settingsPath) and choose Full Access."
+            let text = "Friday isn't allowed to use your contacts. To allow it, go to \(Self.settingsPath) and choose Full Access."
             return ContactOutput(text: text, spoken: "Friday isn't allowed to use your contacts.")
         }
     }
