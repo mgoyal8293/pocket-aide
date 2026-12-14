@@ -61,8 +61,31 @@ over the old one).
   nothing is lost if a 7-day refresh is missed. Say *"export my notes"*, or use **Copy notes to
   Files now** in the **...** menu at the top right, for a copy at once; **Choose folder for notes
   copy** in the same menu picks another folder once.
+- **News.** Say *"news"*, *"what's the news"* or *"news about cricket"* (also *"cricket news"*).
+  Friday shows 5 to 8 current stories, each with the publisher's own headline exactly as published,
+  the source, how old it is (*2h*), and up to two lines of the feed's own description. Tap a story to
+  read it in Safari. Spoken replies say only *"Here are 6 stories"*; the list is shown. The phone
+  fetches each feed (RSS or Atom) straight from the publisher, with no account, key or server in
+  between, and keeps it for 15 minutes so asking again is instant. If a source can't be read, the
+  reply names it. With a topic, only stories whose headline or description mention it are shown;
+  when your sources have fewer than three, Friday also searches Google News for it in your region.
+  - **Which stories.** The on-device model only picks the most important stories, orders them and
+    drops ones that report the same event twice; it sees numbered headlines and answers with
+    numbers, so it never rewrites a headline. Repeats are also removed in code. If the model is
+    unavailable, or takes longer than 8 seconds, the newest stories are shown in time order. A news
+    request worded so the quick commands don't recognise it (*"anything in the news about the
+    floods?"*) goes to the model, which fetches the news itself; the model is busy with that
+    message then, so those stories are also shown newest first.
+  - **Sources.** News starts from **Google News top stories** for your iPhone's own language and
+    region (*Settings > General > Language & Region*). *"Add news from BBC"* adds a source,
+    *"remove Google News"* removes one, *"news sources"* lists them. The list is kept on the phone;
+    the last source stays, so there is always somewhere to look. Friday knows the feeds of BBC News,
+    The Guardian, NPR, Al Jazeera, The Hindu and NDTV by name; for any other name it asks for the
+    website (for example *"samplenews.com"*) and finds the feed from the feed link the site
+    publishes in its own page.
 - **Quick commands.** *"Remind me to X at 6pm"* (also *tomorrow*, *tonight*, *on Friday*),
-  *"note: ..."*, *"show today's reminders"*, *"when did I last ..."* and *"export my notes"* are
+  *"note: ..."*, *"show today's reminders"*, *"when did I last ..."*, *"export my notes"*, and the
+  news commands above are
   read by the app's own code first, which is far quicker than the on-device model; anything the code
   cannot read completely goes to the model as before. These also work while Apple Intelligence is
   unavailable.
@@ -93,7 +116,7 @@ over the old one).
   send notifications; if you say no, the line at the top of the screen still tells you when you open
   Friday, for example *"Metformin runs out in 8 days."*
 - **Plain questions** get a plain, short answer. Anything Friday has no tool for yet (contacts,
-  mail, news and so on) gets "I can't do that yet" and a list of what it can do.
+  mail and so on) gets "I can't do that yet" and a list of what it can do.
 - The first time you ask for or about a reminder, iOS asks whether the app may use Reminders. If you say no,
   it tells you so and where to turn it on: **Settings > Privacy & Security > Reminders > Friday**.
 - If Apple Intelligence is off, still downloading its model, or not supported on the phone, Aide
@@ -223,10 +246,11 @@ Code layout:
 | `Aide/Chat` | The chat screen and its view model |
 | `Aide/Model` | The on-device model session, its instructions, availability messages, the quick-command parser and the tool router |
 | `Aide/Notes` | Notes: the store (a JSON file in Application Support), the backwards date reader, matching, answers, the weekly copy |
+| `Aide/News` | News: the feed parser (Foundation's `XMLParser`, RSS and Atom), the fetcher with its 15-minute cache, the sources list, Google News addresses, the topic filter, duplicate removal, and the model's pick by numbers |
 | `Aide/SelfTest` | The on-phone self-test screen |
 | `Aide/Tools` | One file per tool, and `ToolRegistry.swift`, the one place tools are registered |
 | `Aide/Reminders` | Due-date checks and the EventKit reminder store |
 | `Aide/Medicines` | The medicine planner: its arithmetic (`MedicineMaths`), the store on the phone, the conversation and the refill notifications |
-| `AideTests` | Unit tests (nothing in them needs the model) |
+| `AideTests` | Unit tests (nothing in them needs the model or the network); `AideTests/Feeds` holds the sample RSS, Atom and HTML pages the news tests read |
 
 To add a capability: add a tool file under `Aide/Tools` and one line in `ToolRegistry.swift`.

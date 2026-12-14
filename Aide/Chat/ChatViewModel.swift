@@ -171,9 +171,10 @@ final class ChatViewModel {
             confirmation: reply.confirmation.map { ChatMessage.Confirmation(changeID: $0) },
             actions: reply.actions,
             sharedNotes: reply.sharedNotes,
-            undo: reply.undoNote.map { ChatMessage.Undo(noteID: $0) }
+            undo: reply.undoNote.map { ChatMessage.Undo(noteID: $0) },
+            news: reply.news
         ))
-        speakIfOn(reply.text)
+        speakIfOn(reply.spoken ?? reply.text)
         refreshLowStock()
         if reply.asksNotificationPermission {
             // Asked only after the reply saying why is on screen.

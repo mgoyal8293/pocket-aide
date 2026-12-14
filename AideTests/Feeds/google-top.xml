@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<!-- A synthetic sample in the shape of Google News top stories (RSS 2.0): titles end in
+     " - Publisher", <source> names the publisher, and the description is escaped HTML that only
+     repeats the headline and related stories. Every story here is invented. -->
+<rss xmlns:media="http://search.yahoo.com/mrss/" version="2.0">
+  <channel>
+    <generator>NFE/5.0</generator>
+    <title>Top stories - Google News</title>
+    <link>https://news.google.com/?hl=en-US&amp;gl=US&amp;ceid=US:en</link>
+    <language>en-US</language>
+    <webMaster>news-webmaster@google.com</webMaster>
+    <copyright>Copyright Google</copyright>
+    <lastBuildDate>Mon, 14 Dec 2026 14:00:00 GMT</lastBuildDate>
+    <description>Google News</description>
+    <item>
+      <title>City council approves new river bridge after long debate - Example Times</title>
+      <link>https://news.google.com/rss/articles/sample-bridge?oc=5</link>
+      <guid isPermaLink="false">sample-bridge</guid>
+      <pubDate>Mon, 14 Dec 2026 12:05:00 GMT</pubDate>
+      <description>&lt;ol&gt;&lt;li&gt;&lt;a href="https://news.google.com/rss/articles/sample-bridge?oc=5" target="_blank"&gt;City council approves new river bridge after long debate&lt;/a&gt;&amp;nbsp;&amp;nbsp;&lt;font color="#6f6f6f"&gt;Example Times&lt;/font&gt;&lt;/li&gt;&lt;li&gt;&lt;a href="https://news.google.com/rss/articles/sample-bridge-2?oc=5" target="_blank"&gt;Bridge vote passes 9 to 4&lt;/a&gt;&amp;nbsp;&amp;nbsp;&lt;font color="#6f6f6f"&gt;Sample Daily&lt;/font&gt;&lt;/li&gt;&lt;/ol&gt;</description>
+      <source url="https://www.example-times.test">Example Times</source>
+    </item>
+    <item>
+      <title>Storm brings heavy snow to the north, schools closed - Sample Daily</title>
+      <link>https://news.google.com/rss/articles/sample-storm?oc=5</link>
+      <guid isPermaLink="false">sample-storm</guid>
+      <pubDate>Mon, 14 Dec 2026 13:20:00 GMT</pubDate>
+      <description>&lt;a href="https://news.google.com/rss/articles/sample-storm?oc=5" target="_blank"&gt;Storm brings heavy snow to the north, schools closed&lt;/a&gt;&amp;nbsp;&amp;nbsp;&lt;font color="#6f6f6f"&gt;Sample Daily&lt;/font&gt;</description>
+      <source url="https://www.sample-daily.test">Sample Daily</source>
+    </item>
+    <item>
+      <title>Central bank holds interest rates steady for third month - Sample Business</title>
+      <link>https://news.google.com/rss/articles/sample-rates?oc=5</link>
+      <guid isPermaLink="false">sample-rates</guid>
+      <pubDate>Mon, 14 Dec 2026 10:45:00 GMT</pubDate>
+      <description>&lt;a href="https://news.google.com/rss/articles/sample-rates?oc=5" target="_blank"&gt;Central bank holds interest rates steady for third month&lt;/a&gt;&amp;nbsp;&amp;nbsp;&lt;font color="#6f6f6f"&gt;Sample Business&lt;/font&gt;</description>
+      <source url="https://www.sample-business.test">Sample Business</source>
+    </item>
+    <item>
+      <title>Home side wins the cricket test by six wickets - Sample Sport</title>
+      <link>https://news.google.com/rss/articles/sample-cricket?oc=5</link>
+      <guid isPermaLink="false">sample-cricket</guid>
+      <pubDate>Mon, 14 Dec 2026 08:00:00 GMT</pubDate>
+      <description>&lt;a href="https://news.google.com/rss/articles/sample-cricket?oc=5" target="_blank"&gt;Home side wins the cricket test by six wickets&lt;/a&gt;&amp;nbsp;&amp;nbsp;&lt;font color="#6f6f6f"&gt;Sample Sport&lt;/font&gt;</description>
+      <source url="https://www.sample-sport.test">Sample Sport</source>
+    </item>
+    <item>
+      <title>Museum reopens after two-year restoration - Example Times</title>
+      <link>https://news.google.com/rss/articles/sample-museum?oc=5</link>
+      <guid isPermaLink="false">sample-museum</guid>
+      <pubDate>Mon, 14 Dec 2026 06:30:00 GMT</pubDate>
+      <description>&lt;a href="https://news.google.com/rss/articles/sample-museum?oc=5" target="_blank"&gt;Museum reopens after two-year restoration&lt;/a&gt;&amp;nbsp;&amp;nbsp;&lt;font color="#6f6f6f"&gt;Example Times&lt;/font&gt;</description>
+      <source url="https://www.example-times.test">Example Times</source>
+    </item>
+  </channel>
+</rss>

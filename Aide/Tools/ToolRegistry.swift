@@ -27,6 +27,12 @@ enum ToolRegistry {
         /// The weekly copy of the notes to Files, and "export my notes". Nil in tests that do not
         /// need it.
         var notesExporter: NotesExporter?
+        /// The news sources, their 15-minute cache and the choosing of stories. The default never
+        /// touches the network; the app uses `live()`, and news tests give it recorded feeds.
+        var newsDesk = NewsDesk(loader: OfflineNewsLoader(), store: MemoryNewsSourceStore(),
+                                picker: TimeOrderPicker(), locale: Locale(identifier: "en_US"), now: { Date() })
+        /// The stories the reply shows, and a source name waiting for its website.
+        var newsState = NewsConversationState()
 
         static func live() -> Dependencies {
             let notes = FileNoteStore.live()
@@ -38,7 +44,8 @@ enum ToolRegistry {
                 medicineStore: FileMedicineStore(),
                 medicineNotifier: LocalMedicineNotifier(),
                 noteStore: notes,
-                notesExporter: NotesExporter(store: notes)
+                notesExporter: NotesExporter(store: notes),
+                newsDesk: NewsDesk.live(locale: .autoupdatingCurrent)
             )
         }
 
@@ -59,6 +66,9 @@ enum ToolRegistry {
         if domains.contains(.medicines) {
             tools += medicineTools(dependencies)
         }
+        if domains.contains(.news) {
+            tools.append(newsTool(dependencies))
+        }
         return tools
     }
 
@@ -69,6 +79,10 @@ enum ToolRegistry {
             FindNotesTool(book: book, state: dependencies.noteState, board: dependencies.replyBoard),
             DeleteNoteTool(book: book, state: dependencies.noteState, board: dependencies.replyBoard),
         ]
+    }
+
+    static func newsTool(_ dependencies: Dependencies) -> NewsTool {
+        NewsTool(desk: dependencies.newsDesk, state: dependencies.newsState, board: dependencies.replyBoard)
     }
 
     static func reminderTools(_ dependencies: Dependencies) -> [any Tool] {

@@ -5,7 +5,10 @@ enum ToolDomain: Hashable, Sendable {
     case reminders
     case notes
     case medicines
+    case news
 
+    /// What an unclear message is given. News joins only when the message names news or
+    /// headlines, so its tool never takes room in the model's small window otherwise.
     static let all: Set<ToolDomain> = [.reminders, .notes, .medicines]
 }
 
@@ -28,6 +31,8 @@ enum ToolRouter {
         "\\bdosage\\b", "\\bdoses?\\b", "\\bquantity\\b",
     ]
 
+    private static let newsCues = ["\\bnews\\b", "\\bheadlines?\\b"]
+
     static func domains(for message: String) -> Set<ToolDomain> {
         let text = message.lowercased().replacingOccurrences(of: "\u{2019}", with: "'")
         func matches(_ cues: [String]) -> Bool {
@@ -37,8 +42,13 @@ enum ToolRouter {
             (ToolDomain.notes, matches(notesCues)),
             (ToolDomain.reminders, matches(remindersCues)),
             (ToolDomain.medicines, matches(medicinesCues)),
+            (ToolDomain.news, matches(newsCues)),
         ].filter { $0.1 }.map { $0.0 }
-        // Exactly one area named narrows to it; none, or more than one, keeps every tool.
-        return matched.count == 1 ? [matched[0]] : ToolDomain.all
+        // Exactly one area named narrows to it; none, or more than one, keeps every tool, with
+        // news added when it was named.
+        if matched.count == 1 {
+            return [matched[0]]
+        }
+        return matched.contains(.news) ? ToolDomain.all.union([.news]) : ToolDomain.all
     }
 }

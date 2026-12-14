@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- A synthetic sample in the shape of a publisher's own RSS 2.0 feed: CDATA titles and
+     descriptions, numeric time zone offsets, a guid permalink, and one item ten days old. Every
+     story here is invented. -->
+<rss xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:atom="http://www.w3.org/2005/Atom" version="2.0">
+  <channel>
+    <title><![CDATA[Sample Herald - Top Stories]]></title>
+    <description><![CDATA[The latest stories from the Sample Herald]]></description>
+    <link>https://www.sample-herald.test</link>
+    <atom:link href="https://www.sample-herald.test/rss.xml" rel="self" type="application/rss+xml"/>
+    <item>
+      <title><![CDATA[City council approves new river bridge after a long debate]]></title>
+      <description><![CDATA[<p>The vote ends <b>three years</b> of argument over where the crossing should go, and work could start in spring.</p>]]></description>
+      <link>https://www.sample-herald.test/news/bridge-vote</link>
+      <guid isPermaLink="true">https://www.sample-herald.test/news/bridge-vote</guid>
+      <pubDate>Mon, 14 Dec 2026 17:15:00 +0530</pubDate>
+    </item>
+    <item>
+      <title><![CDATA[Farmers' markets see record winter crowds]]></title>
+      <description><![CDATA[Stall holders say mild weather and new opening hours brought more visitors than any December since the markets began, with some selling out before noon on Saturday and Sunday alike.]]></description>
+      <link>https://www.sample-herald.test/news/markets</link>
+      <guid isPermaLink="true">https://www.sample-herald.test/news/markets</guid>
+      <pubDate>Mon, 14 Dec 2026 07:40:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>Rail line &amp; station upgrade &#8211; what changes for commuters</title>
+      <description>Timetables change from Monday &amp;mdash; here is what to expect.</description>
+      <guid isPermaLink="true">https://www.sample-herald.test/news/rail</guid>
+      <pubDate>Mon, 14 Dec 2026 09:00:00 -0500</pubDate>
+    </item>
+    <item>
+      <title><![CDATA[Cricket: young bowler called up to the national squad]]></title>
+      <description><![CDATA[The 19-year-old took 40 wickets this season.]]></description>
+      <link>https://www.sample-herald.test/sport/bowler</link>
+      <pubDate>Sun, 13 Dec 2026 22:10:00 GMT</pubDate>
+    </item>
+    <item>
+      <title><![CDATA[An old story that is no longer news]]></title>
+      <description><![CDATA[This item is ten days old.]]></description>
+      <link>https://www.sample-herald.test/news/old</link>
+      <pubDate>Fri, 04 Dec 2026 10:00:00 GMT</pubDate>
+    </item>
+  </channel>
+</rss>

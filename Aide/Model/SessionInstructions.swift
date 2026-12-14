@@ -52,6 +52,8 @@ enum SessionInstructions {
 
         \(notesRule)
 
+        \(newsRule)
+
         \(followUpRule)
 
         \(medicineRule)
@@ -86,8 +88,14 @@ enum SessionInstructions {
         with: OK. Never answer a question about the past from your own knowledge.
         """
 
+    /// When to use the news tool. The stories are shown from the feeds; the model never words them.
+    static let newsRule = """
+        When the owner asks for the news or headlines, call getNews once, with the topic if they \
+        named one. The owner sees the stories exactly as the tool built them, so reply only with: OK.
+        """
+
     /// What Aide can do today, named when it is asked for something it cannot do yet.
-    static let capabilities = "create a reminder; list your reminders for today, tomorrow, a date, overdue ones, or the next few days; delete or move a reminder once you tap Yes; save notes and answer questions from them, such as when you last bought oil; and keep your medicines: list them, refill, update quantity, change dosage, add and remove"
+    static let capabilities = "create a reminder; list your reminders for today, tomorrow, a date, overdue ones, or the next few days; delete or move a reminder once you tap Yes; save notes and answer questions from them, such as when you last bought oil; keep your medicines: list them, refill, update quantity, change dosage, add and remove; and show the latest news, or news about a topic"
 
     /// The rule that stops the model answering from nothing.
     static let neverClaimRule = """

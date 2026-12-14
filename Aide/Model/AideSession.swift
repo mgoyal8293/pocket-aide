@@ -12,7 +12,7 @@ import FoundationModels
 ///
 /// Before the model is asked, `FastPath` tries the commonest commands in code ("remind me to X
 /// at Y", "note: ...", today's reminders, "when did I last ...", "when was that?", "export my
-/// notes"); only a message it cannot read completely goes to the model, and then with only the
+/// notes", and the news commands); only a message it cannot read completely goes to the model, and then with only the
 /// tools `ToolRouter` picks for it.
 @MainActor
 final class AideSession {
@@ -26,6 +26,7 @@ final class AideSession {
     private var medicineState: MedicineConversationState { dependencies.medicineState }
     private var medicines: MedicineDesk { ToolRegistry.medicines(dependencies) }
     private var notes: NoteConversationState { dependencies.noteState }
+    private var news: NewsConversationState { dependencies.newsState }
 
     /// The reply shown to the owner. When a tool built its reply in code (a reminder listing, or a
     /// delete or move waiting for Yes), that text is shown as it is and the model's own words are
@@ -36,12 +37,14 @@ final class AideSession {
         if startedFresh {
             medicineState.reset()
             notes.reset()
+            news.reset()
         }
         var message = text
         if let rest = FreshStart.request(in: text) {
             state.reset()
             medicineState.reset()
             notes.reset()
+            news.reset()
             startedFresh = true
             guard !rest.isEmpty else {
                 return AideReply(text: FreshStart.reply, confirmation: nil, startedFresh: true)
@@ -51,7 +54,9 @@ final class AideSession {
 
         // A medicine question's answer, "medicines", or "refill it with 30" is handled in code.
         // The fast path's commands ("note: ...", a reminder at a time) go first.
-        if FastPath.parse(message, now: dependencies.now(), calendar: dependencies.calendar) == nil,
+        // A website given for a news source just named is the news answer, not a medicine one.
+        let givesNewsSite = news.awaitingSite != nil && FeedDiscovery.site(from: message) != nil
+        if !givesNewsSite, FastPath.parse(message, now: dependencies.now(), calendar: dependencies.calendar) == nil,
            let direct = await medicines.direct(message) {
             notes.moveOn()
             state.setTopic("medicines")
@@ -62,6 +67,7 @@ final class AideSession {
         dependencies.replyBoard.clear()
         _ = state.takeOffered()
         _ = medicineState.takeTurn()
+        _ = news.takeTurn()
         notes.beginTurn(message: message)
 
         let shown: String
@@ -90,7 +96,9 @@ final class AideSession {
         if waiting == nil {
             waiting = medicineTurn?.confirmation
         }
+        let newsTurn = news.takeTurn()
         state.recordTurn(owner: message, reply: shown)
+        let shownAt = dependencies.now()
         return AideReply(
             text: shown,
             confirmation: waiting,
@@ -98,7 +106,9 @@ final class AideSession {
             sharedNotes: noteTurn.shown.map { SharedNote($0, locale: dependencies.locale) },
             undoNote: noteTurn.saved?.id,
             actions: built.isEmpty ? [] : medicineTurn?.actions ?? [],
-            asksNotificationPermission: medicineTurn?.asksNotificationPermission ?? false
+            asksNotificationPermission: medicineTurn?.asksNotificationPermission ?? false,
+            news: newsTurn.stories.map { NewsCard($0, now: shownAt) },
+            spoken: newsTurn.spoken
         )
     }
 
@@ -126,6 +136,9 @@ final class AideSession {
     /// Whether `text` can be answered with the model unavailable: a fast-path command, or a
     /// medicine request handled in code.
     func answersWithoutModel(_ text: String) -> Bool {
+        if news.awaitingSite != nil, FeedDiscovery.site(from: text) != nil {
+            return true
+        }
         guard let command = FastPath.parse(text, now: dependencies.now(), calendar: dependencies.calendar) else {
             return medicines.answersInCode(text)
         }
@@ -139,9 +152,23 @@ final class AideSession {
     /// one that needs the model after all ("when was that?" with no note shown).
     func fastReply(to message: String) async -> String? {
         let now = dependencies.now()
+        // The website for a source he just named, asked for in the last reply.
+        let awaiting = news.awaitingSite
+        news.awaitSite(for: nil)
+        if let name = awaiting, FeedDiscovery.site(from: message) != nil {
+            return await addNewsSource(message, name: name)
+        }
         guard let command = FastPath.parse(message, now: now, calendar: dependencies.calendar) else { return nil }
         let book = dependencies.noteBook
         switch command {
+        case .news(let topic):
+            return await ToolRegistry.newsTool(dependencies).perform(topic: topic, usePicker: true)
+        case .newsSources:
+            return NewsSourceList.reply(await dependencies.newsDesk.sources())
+        case .addNewsSource(let request):
+            return await addNewsSource(request, name: nil)
+        case .removeNewsSource(let name):
+            return NewsReply.removed(await dependencies.newsDesk.remove(name), name: name)
         case .note(let body):
             return SaveNoteTool(book: book, state: notes, board: dependencies.replyBoard).perform(text: body)
         case .lastTime(let subject):
@@ -171,6 +198,16 @@ final class AideSession {
                 return "Not created: \(error.localizedDescription)"
             }
         }
+    }
+
+    /// "add news from BBC", or a website; a name with no known feed asks for its website, and his
+    /// next message, if it is one, is read as the answer.
+    private func addNewsSource(_ request: String, name: String?) async -> String {
+        let outcome = await dependencies.newsDesk.add(request, name: name)
+        if case .needsSite(let unknown) = outcome {
+            news.awaitSite(for: unknown)
+        }
+        return NewsReply.added(outcome)
     }
 
     /// The owner tapped Undo under a saved note: it is deleted by its id, no model involved.
@@ -214,6 +251,7 @@ final class AideSession {
         state.reset()
         medicineState.reset()
         notes.reset()
+        news.reset()
     }
 
     private func modelReply(to text: String) async -> String {

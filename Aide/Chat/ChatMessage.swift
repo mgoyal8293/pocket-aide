@@ -37,6 +37,8 @@ struct ChatMessage: Identifiable, Equatable {
     /// Notes shown in the reply, each with a Share button.
     var sharedNotes: [SharedNote] = []
     var undo: Undo?
+    /// News stories shown under the reply, each opening its article in Safari.
+    var news: [NewsCard] = []
 }
 
 /// A note as a reply shows it: what the Share button hands to the share sheet, and its label.
@@ -67,6 +69,11 @@ struct AideReply: Equatable, Sendable {
     /// Set on the first medicine added: iOS is asked for notifications once the reply, which
     /// says why, has been shown.
     var asksNotificationPermission = false
+    /// News stories the reply shows as cards.
+    var news: [NewsCard] = []
+    /// What is read aloud instead of the text, when the text is not meant to be read: for news,
+    /// only "Here are 6 stories."
+    var spoken: String?
 }
 
 extension AideReply {

@@ -396,6 +396,9 @@ private struct MessageRow: View {
                 if !message.sharedNotes.isEmpty || message.undo != nil {
                     NoteButtons(notes: message.sharedNotes, undo: message.undo, enabled: canAnswer, onUndo: onUndo)
                 }
+                if !message.news.isEmpty {
+                    NewsCards(cards: message.news)
+                }
             }
         case .notice:
             Text(message.text)
@@ -451,6 +454,46 @@ private struct ConfirmationButtons: View {
             .font(.footnote)
             .foregroundStyle(Theme.textSecondary)
             .padding(.leading, 4)
+    }
+}
+
+/// News under a reply: per story the publisher's headline, "Source · 2h" and two lines of the
+/// feed's description. Tapping a story opens the article in Safari.
+private struct NewsCards: View {
+    let cards: [NewsCard]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(cards) { card in
+                Link(destination: card.link) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(card.headline)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Theme.textPrimary)
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Text(card.byline)
+                            .font(.caption)
+                            .foregroundStyle(Theme.textSecondary)
+                        if !card.summary.isEmpty {
+                            Text(card.summary)
+                                .font(.footnote)
+                                .foregroundStyle(Theme.textSecondary)
+                                .lineLimit(2)
+                                .multilineTextAlignment(.leading)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .background(Theme.panel, in: RoundedRectangle(cornerRadius: 14))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("\(card.headline). \(card.byline)")
+                .accessibilityHint("Opens the article in Safari")
+            }
+        }
+        .padding(.trailing, 24)
     }
 }
 

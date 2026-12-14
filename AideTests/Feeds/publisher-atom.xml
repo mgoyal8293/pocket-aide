@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A synthetic sample in the shape of an Atom 1.0 feed: alternate and self links, ISO 8601 dates
+     with and without fractional seconds, an HTML summary, xhtml content, and an entry carrying a
+     nested <source>. Every story here is invented. -->
+<feed xmlns="http://www.w3.org/2005/Atom" xml:lang="en">
+  <title type="text">Sample Weekly</title>
+  <id>urn:uuid:sample-weekly</id>
+  <updated>2026-12-14T13:00:00Z</updated>
+  <link rel="self" href="https://sample-weekly.test/feed.atom"/>
+  <link rel="alternate" href="https://sample-weekly.test/"/>
+  <entry>
+    <title>New library opens with a rooftop reading garden</title>
+    <id>urn:uuid:library</id>
+    <link rel="self" href="https://sample-weekly.test/api/library"/>
+    <link rel="alternate" type="text/html" href="https://sample-weekly.test/2026/12/library"/>
+    <published>2026-12-14T11:30:00.000Z</published>
+    <updated>2026-12-14T12:00:00Z</updated>
+    <summary type="html">&lt;p&gt;The &lt;em&gt;three-storey&lt;/em&gt; building holds 200,000 books.&lt;/p&gt;</summary>
+  </entry>
+  <entry>
+    <title type="html">Scientists map the deepest cave in the region</title>
+    <id>urn:uuid:cave</id>
+    <link href="https://sample-weekly.test/2026/12/cave"/>
+    <updated>2026-12-14T09:15:00+01:00</updated>
+    <content type="xhtml"><div xmlns="http://www.w3.org/1999/xhtml"><p>A team spent <b>eleven days</b> underground.</p></div></content>
+    <source>
+      <title>Another Feed Title</title>
+      <link rel="alternate" href="https://another.test/"/>
+    </source>
+  </entry>
+</feed>

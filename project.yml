@@ -38,6 +38,11 @@ targets:
     platform: iOS
     sources:
       - path: AideTests
+        excludes:
+          - "Feeds/**"
+      # Recorded sample feeds the news tests read from the test bundle.
+      - path: AideTests/Feeds
+        buildPhase: resources
     dependencies:
       - target: Aide
     settings:
