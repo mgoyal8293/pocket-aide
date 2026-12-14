@@ -106,12 +106,15 @@ final class SecondPhoneTestTests: XCTestCase {
         }
         let aide = AideSession(dependencies: dependencies)
 
+        // The request is read in code now: every month on the 30th, at 9:00 AM since no time was said.
         _ = await aide.reply(to: Self.salaryRequest)
-        XCTAssertEqual(model.prompts.count, 1)
+        XCTAssertEqual(model.prompts.count, 0)
         let created = try XCTUnwrap(store.items.first)
+        XCTAssertEqual(store.saved.first?.repeats, .monthly(day: 30))
+        XCTAssertEqual(created.due, DueDate(date: TestClock.date(2026, 12, 30, 9, 0), hasTime: true))
 
         let asking = await aide.reply(to: "Change its time to 10 AM")
-        XCTAssertEqual(model.prompts.count, 1, "Resolved in code, with no model turn")
+        XCTAssertEqual(model.prompts.count, 0, "Resolved in code, with no model turn")
         XCTAssertFalse(asking.text.contains("couldn't find"), asking.text)
         XCTAssertEqual(state.pending?.reminder.id, created.id, "The reminder just created, by its id")
         XCTAssertEqual(state.pending?.kind, .move(to: DueDate(date: TestClock.date(2026, 12, 30, 10, 0), hasTime: true)),

@@ -121,6 +121,9 @@ struct AideReply: Equatable, Sendable {
     var undoPhotos: UUID?
     /// Notes saved with a picture that the reply shows as cards.
     var pictureNotes: [PictureNoteCard] = []
+    /// The card a typed or spoken "yes" or "no" answered, so its buttons show the answer.
+    var answeredCard: UUID?
+    var answeredYes = false
 }
 
 extension AideReply {

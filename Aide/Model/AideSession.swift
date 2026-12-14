@@ -40,6 +40,227 @@ final class AideSession {
     /// dropped, so nothing it lists can be made up. `confirmation` is set when the reply needs
     /// Yes and Cancel buttons.
     func reply(to text: String) async -> AideReply {
+        // "yes", "haan, delete karo", "no leave it", "cancel" while a card is on screen answer it,
+        // exactly as its buttons would.
+        if let card = openCard, YesWords.isYes(text) || YesWords.isNo(text) {
+            let yes = YesWords.isYes(text)
+            _ = state.takeSpoken()
+            var answered = await answer(card, yes: yes)
+            answered.answeredCard = card
+            answered.answeredYes = yes
+            state.setOwnerMessage(text)
+            return answered
+        }
+        // "undo" typed after photos were saved: the same as the Undo button under them.
+        if ["undo", "undo it", "undo that", "undo this"].contains(YesWords.normalized(text)), let last = lastUndo,
+           !(dependencies.reminderState.lastMove != nil) {
+            lastUndo = nil
+            state.setOwnerMessage(text)
+            switch last {
+            case .photos(let token): return AideReply(text: await undoPhotos(token), startedFresh: false)
+            case .contact(let token): return AideReply(text: undoContact(token), startedFresh: false)
+            case .note(let id):
+                if noteHasReminder(id) { return AideReply(text: await undoPictureNote(id), startedFresh: false) }
+                return AideReply(text: undoNote(id), startedFresh: false)
+            }
+        }
+        let reply = await replyToMessage(text)
+        remember(reply)
+        return reply
+    }
+
+    /// The newest Undo button on screen, for a typed "undo".
+    private enum UndoButton {
+        case photos(UUID)
+        case note(UUID)
+        case contact(UUID)
+    }
+
+    private var lastUndo: UndoButton?
+
+    /// What a reply leaves on screen that a later message can answer: its card and its Undo.
+    private func remember(_ reply: AideReply) {
+        if let card = reply.confirmation {
+            openCard = card
+        }
+        if let token = reply.undoPhotos {
+            lastUndo = .photos(token)
+        } else if let id = reply.undoNote {
+            lastUndo = .note(id)
+        } else if let token = reply.undoContact {
+            lastUndo = .contact(token)
+        }
+    }
+
+    /// A reminder or another thing that can be changed was shown after the reminder "it" means.
+    private var otherItemSinceFocus = false
+
+    /// The last web answer, for "save that in notes".
+    private var lastWebAnswer: (text: String, link: WebLink?)?
+
+    /// The newest card with Yes and Cancel still waiting on screen.
+    private var openCard: UUID?
+
+    /// The reminder requests answered in code.
+    private var reminderDesk: ReminderDesk {
+        ReminderDesk(store: dependencies.reminderStore, state: state, calendar: dependencies.calendar,
+                     locale: dependencies.locale, now: dependencies.now)
+    }
+
+    /// A reminder reply built in code: the other areas move on, and it is recorded as a turn.
+    private func reminderReply(_ output: ReminderFollowUpOutput, to message: String, startedFresh: Bool) -> AideReply {
+        notes.moveOn()
+        medicineState.setPrompt(nil)
+        contactState.setPrompt(nil)
+        messageState.setPrompt(nil)
+        photoState.moveOn()
+        state.setTopic("reminders")
+        otherItemSinceFocus = false
+        lastWebAnswer = nil
+        news.moveOn()
+        state.recordTurn(owner: message, reply: output.text)
+        return AideReply(text: output.text, confirmation: output.confirmation, startedFresh: startedFresh,
+                         spoken: output.spoken, messageChoices: output.choices)
+    }
+
+    /// A short reply built in code that changes nothing.
+    private func plainReply(_ text: String, to message: String, startedFresh: Bool, links: [WebLink] = [],
+                            sharedNotes: [SharedNote] = []) -> AideReply {
+        state.recordTurn(owner: message, reply: text)
+        return AideReply(text: text, startedFresh: startedFresh, sharedNotes: sharedNotes, links: links)
+    }
+
+    /// Answers in code that need no model: "ok", a pocket press, office mail, "what can you do",
+    /// "open the second one" after news, adding to the note just shown, "save that in notes" after
+    /// a web answer. Nil for anything else.
+    private func quickReply(_ message: String, startedFresh: Bool) async -> AideReply? {
+        if let ack = QuickReplies.acknowledgement(message) {
+            return plainReply(ack, to: message, startedFresh: startedFresh)
+        }
+        if state.draft == nil, photoState.prompt == nil, QuickReplies.isGibberish(message) {
+            return plainReply(QuickReplies.didNotGetThat, to: message, startedFresh: startedFresh)
+        }
+        if let line = QuickReplies.outOfReach(message) ?? QuickReplies.capabilities(message) {
+            return plainReply(line, to: message, startedFresh: startedFresh)
+        }
+        // "open the second one", "tell me more about the 2nd" after headlines.
+        let stories = news.lastShown
+        if !stories.isEmpty, let position = Self.storyPosition(message), position <= stories.count {
+            let story = stories[position - 1]
+            var text = "\(position). \(story.headline)"
+            if !story.description.isEmpty, story.description != story.headline {
+                text += "\n\(story.description)"
+            }
+            text += "\n\(story.source.isEmpty ? "" : "From \(story.source). ")Open the link for the full story."
+            return plainReply(text, to: message, startedFresh: startedFresh,
+                              links: [WebLink(title: story.source.isEmpty ? story.headline : story.source, url: story.link)])
+        }
+        // "save that in notes" straight after a web answer: the answer and where it came from.
+        if let web = lastWebAnswer, YesWords.normalized(message).range(of: "^(please )?(save|note|keep|add) (that|this|it)( down)?( in| to| into| as)?( my)?( a)? ?(notes?)?$", options: .regularExpression) != nil {
+            lastWebAnswer = nil
+            var body = web.text
+            if let link = web.link { body += " (source: \(link.url.absoluteString))" }
+            notes.beginTurn(message: body)
+            let saved = SaveNoteTool(book: dependencies.noteBook, state: notes, board: ToolReplyBoard()).perform(text: body)
+            let turn = notes.takeTurn()
+            state.recordTurn(owner: message, reply: saved)
+            return AideReply(text: saved, startedFresh: startedFresh,
+                             sharedNotes: turn.shown.map { SharedNote($0, locale: dependencies.locale) }, undoNote: turn.saved?.id)
+        }
+        // Adding to, or sharing, the note just shown or saved.
+        if let note = notes.noteJustShown {
+            if let line = await addToNote(note, message: message) {
+                return line
+            }
+            if YesWords.normalized(message).range(of: "(send|share|copy|export|save|move) (this|that|it|the)( note)? (to|in|into) apple notes", options: .regularExpression) != nil {
+                notes.beginTurn(message: message)
+                notes.show([note])
+                let turn = notes.takeTurn()
+                let line = "Tap Share on the note below and choose Notes - you finish it there, so I can't see whether it was saved."
+                state.recordTurn(owner: message, reply: line)
+                return AideReply(text: line, startedFresh: startedFresh, sharedNotes: turn.shown.map { SharedNote($0, locale: dependencies.locale) })
+            }
+        }
+        return nil
+    }
+
+    /// "show reminders and delete the gym one": the listing, then the delete card for the one named.
+    private func listAndChange(_ message: String) async -> ReminderFollowUpOutput? {
+        guard let split = message.range(of: " and ", options: .caseInsensitive) else { return nil }
+        let first = String(message[..<split.lowerBound])
+        let second = String(message[split.upperBound...])
+        let desk = reminderDesk
+        guard let ask = desk.listAsk(first),
+              let match = second.range(of: "^(?:please )?(?:delete|remove) (?:the )?(.+?)(?: one| reminder)?[.!]?$", options: [.regularExpression, .caseInsensitive])
+        else { return nil }
+        let named = String(second[match])
+            .replacingOccurrences(of: "^(?:please )?(?:delete|remove) (?:the )?", with: "", options: [.regularExpression, .caseInsensitive])
+            .replacingOccurrences(of: "(?: one| reminder)?[.!]?$", with: "", options: [.regularExpression, .caseInsensitive])
+        let listing = await desk.list(ask)
+        let finder = ReminderFinder(store: dependencies.reminderStore, state: state, calendar: dependencies.calendar, now: dependencies.now)
+        guard case .found(let item) = await finder.find(title: named, time: nil) else {
+            return ReminderFollowUpOutput(text: listing.text + "\n\n" + ReminderChangeReply.noMatch(title: named, time: nil), spoken: listing.spoken)
+        }
+        guard var card = reminderFollowUps.offer(.delete, for: item) else { return listing }
+        card.text = listing.text + "\n\n" + card.text
+        return card
+    }
+
+    /// "tell neha I'll be late and remind me at 8 to call her": the message opened and the
+    /// reminder made, in one reply.
+    private func messageAndReminder(_ message: String, startedFresh: Bool) async -> AideReply? {
+        guard let split = message.range(of: " and remind me ", options: .caseInsensitive) else { return nil }
+        let first = String(message[..<split.lowerBound])
+        let second = "remind me " + message[split.upperBound...]
+        guard messages.answersInCode(first), let made = await reminderDesk.request(second),
+              let sent = await messages.direct(first)
+        else { return nil }
+        otherItemSinceFocus = false
+        state.setTopic("reminders")
+        let text = sent.text + "\n\n" + made.text
+        state.recordTurn(owner: message, reply: text)
+        var reply = AideReply(sent, startedFresh: startedFresh)
+        reply.text = text
+        reply.spoken = (sent.spoken ?? sent.text) + " " + made.spoken
+        return reply
+    }
+
+    /// "open the second one", "tell me more about the 2nd", "read the first": its position.
+    static func storyPosition(_ message: String) -> Int? {
+        let lower = YesWords.normalized(message)
+        guard let match = lower.range(of: "^(open|read|show|tell me more about|more about|more on|details of|what about) (the )?(\\w+)( one| story| headline| news| link)?$", options: .regularExpression) else { return nil }
+        let words = String(lower[match]).split(separator: " ").map(String.init)
+        for word in words.reversed() {
+            if let position = ReminderMatcher.ordinal(word, count: 99), word != "last" { return position }
+        }
+        return nil
+    }
+
+    /// "add eggs and bread", "add 'neighbour's name is Rakesh' to that note": added to the note
+    /// just shown, which is shown again.
+    private func addToNote(_ note: Note, message: String) async -> AideReply? {
+        let trimmed = message.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let match = trimmed.range(of: "^(?:please |also |and )?(?:add|append|put|include)\\s+(.+?)(?:\\s+(?:to|in|into|on)\\s+(?:that|this|the|it|my)?\\s*(?:note|list|it)?)?[.!]?$", options: [.regularExpression, .caseInsensitive]) else { return nil }
+        var added = String(trimmed[match]).replacingOccurrences(of: "^(?:please |also |and )?(?:add|append|put|include)\\s+", with: "", options: [.regularExpression, .caseInsensitive])
+        added = added.replacingOccurrences(of: "\\s+(?:to|in|into|on)\\s+(?:that|this|the|it|my)?\\s*(?:note|list|it)?[.!]?$", with: "", options: [.regularExpression, .caseInsensitive])
+        added = added.trimmingCharacters(in: CharacterSet(charactersIn: " '\"\u{2018}\u{2019}\u{201C}\u{201D}"))
+        guard !added.isEmpty, !ToolRouter.namesOtherArea(added) else { return nil }
+        let items = added.components(separatedBy: CharacterSet(charactersIn: ",")).flatMap { $0.components(separatedBy: " and ") }
+            .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        let isList = note.text.contains(":") || note.text.contains(",")
+        let text = isList ? note.text + ", " + items.joined(separator: ", ") : note.text + "\n" + added
+        let updated = Note(id: note.id, text: text, savedAt: note.savedAt, savedDay: note.savedDay, about: note.about, picture: note.picture)
+        guard (try? dependencies.noteStore.update(updated)) == true else { return nil }
+        notes.beginTurn(message: message)
+        notes.show([updated])
+        let turn = notes.takeTurn()
+        let line = "Added to your note. It now reads:\n\(text)"
+        state.recordTurn(owner: message, reply: line)
+        otherItemSinceFocus = true
+        return AideReply(text: line, startedFresh: false, sharedNotes: turn.shown.map { SharedNote($0, locale: dependencies.locale) })
+    }
+
+    private func replyToMessage(_ text: String) async -> AideReply {
         var startedFresh = state.noteMessage(at: dependencies.now())
         if startedFresh {
             medicineState.reset()
@@ -74,6 +295,63 @@ final class AideSession {
         _ = state.takeSpoken()
         state.setOwnerMessage(message)
 
+        if let quick = await quickReply(message, startedFresh: startedFresh) {
+            return quick
+        }
+
+        let desk = reminderDesk
+        // A reminder being put together: "Each month", "30th", "afternoon" answer its question.
+        if state.draft != nil, let answered = await desk.answerDraft(message) {
+            return reminderReply(answered, to: message, startedFresh: startedFresh)
+        }
+        // "done" for the reminder just talked about or just due: completed on Yes.
+        if let done = await desk.done(message) {
+            return reminderReply(done, to: message, startedFresh: startedFresh)
+        }
+        // "afternoon", "no make it 4:30", "wait 6 not 7" straight after a reminder was made or put
+        // on a card: a new card for that one, never a second reminder.
+        if photoState.prompt == nil, let corrected = desk.correction(message) {
+            return reminderReply(corrected, to: message, startedFresh: startedFresh)
+        }
+        // "saturday one" after "Which one do you mean?".
+        if let picked = desk.pick(message) {
+            return reminderReply(picked, to: message, startedFresh: startedFresh)
+        }
+        // "later, 30 min", "prepone dentist by 1 hour", "rename it to call HDFC", "delete all
+        // reminders": cards built in code.
+        if let changed = await desk.snooze(message) {
+            return reminderReply(changed, to: message, startedFresh: startedFresh)
+        }
+        if let changed = await desk.shift(message) {
+            return reminderReply(changed, to: message, startedFresh: startedFresh)
+        }
+        if let changed = desk.rename(message) {
+            return reminderReply(changed, to: message, startedFresh: startedFresh)
+        }
+        if let changed = await desk.deleteSeveral(message) {
+            return reminderReply(changed, to: message, startedFresh: startedFresh)
+        }
+        if let changed = await desk.undo(message) {
+            return reminderReply(changed, to: message, startedFresh: startedFresh)
+        }
+        if let changed = desk.lastAdded(message) {
+            return reminderReply(changed, to: message, startedFresh: startedFresh)
+        }
+        if let old = await desk.oldReminders(message) {
+            return reminderReply(old, to: message, startedFresh: startedFresh)
+        }
+        if state.topic == "reminders", let again = await desk.sameAgain(message) {
+            return reminderReply(again, to: message, startedFresh: startedFresh)
+        }
+        // "show reminders and delete the gym one": the list, then the card.
+        if let both = await listAndChange(message) {
+            return reminderReply(both, to: message, startedFresh: startedFresh)
+        }
+        // "tell neha I'll be late and remind me at 8 to call her": the message and the reminder.
+        if let both = await messageAndReminder(message, startedFresh: startedFresh) {
+            return both
+        }
+
         // "Can you delete this?", "want to delete it?", "move it to 5pm" right after reminders
         // were shown: "this" is resolved in code and the Yes and Cancel card comes at once.
         if let followUp = reminderFollowUp(message) {
@@ -86,6 +364,22 @@ final class AideSession {
             state.recordTurn(owner: message, reply: followUp.text)
             return AideReply(text: followUp.text, confirmation: followUp.confirmation, startedFresh: startedFresh,
                              spoken: followUp.spoken, messageChoices: followUp.choices)
+        }
+
+        // "note down X and remind me to Y sunday 5pm": the note and the reminder, both.
+        if let both = await noteAndReminder(message) {
+            return reminderReply(both, to: message, startedFresh: startedFresh)
+        }
+        // "Show reminders", "Today's reminders, show me", "do I have reminder for rent?": listed
+        // in code from Reminders.
+        if photoState.prompt == nil, news.awaitingSite == nil, let ask = desk.listAsk(message) {
+            return reminderReply(await desk.list(ask), to: message, startedFresh: startedFresh)
+        }
+        // "remind me ...", "add a reminder ...", "tmrw 7am gym": read and made in code, with the
+        // one missing part asked for when something is missing.
+        if photoState.prompt == nil, news.awaitingSite == nil, FastPath.noteBody(message) == nil,
+           FastPath.news(message) == nil, let made = await desk.request(message) {
+            return reminderReply(made, to: message, startedFresh: startedFresh)
         }
 
         // A medicine question's answer, "medicines", or "refill it with 30" is handled in code.
@@ -103,6 +397,7 @@ final class AideSession {
             medicineState.setPrompt(nil)
             contactState.setPrompt(nil)
             photoState.moveOn()
+            otherItemSinceFocus = true
             state.setTopic("messages")
             state.recordTurn(owner: message, reply: sent.text)
             return AideReply(sent, startedFresh: startedFresh)
@@ -140,6 +435,7 @@ final class AideSession {
                 contactState.setPrompt(nil)
                 messageState.setPrompt(nil)
                 photoState.moveOn()
+                otherItemSinceFocus = true
                 state.setTopic("notes")
                 state.recordTurn(owner: message, reply: direct.text)
                 return AideReply(direct, startedFresh: startedFresh)
@@ -153,6 +449,7 @@ final class AideSession {
             medicineState.setPrompt(nil)
             contactState.setPrompt(nil)
             messageState.setPrompt(nil)
+            otherItemSinceFocus = true
             state.setTopic("photos")
             state.recordTurn(owner: message, reply: direct.text)
             return AideReply(direct, startedFresh: startedFresh)
@@ -163,6 +460,7 @@ final class AideSession {
             notes.moveOn()
             medicineState.setPrompt(nil)
             photoState.moveOn()
+            otherItemSinceFocus = true
             state.setTopic("contacts")
             state.recordTurn(owner: message, reply: direct.text)
             return AideReply(direct, startedFresh: startedFresh)
@@ -171,11 +469,17 @@ final class AideSession {
             notes.moveOn()
             contactState.setPrompt(nil)
             photoState.moveOn()
+            otherItemSinceFocus = true
             state.setTopic("medicines")
             state.recordTurn(owner: message, reply: direct.text)
             return AideReply(direct, startedFresh: startedFresh)
         }
 
+        // "petrol price today", "SBI customer care number", "can I take crocin with telma": looked up
+        // on the web, never answered from the model's memory.
+        if !isFastCommand, let lookup = QuickReplies.medicalQuestion(message) ?? QuickReplies.webLookup(message) {
+            return await webReply(to: message, question: lookup, startedFresh: startedFresh)
+        }
         // A plain factual question none of Friday's own tools covers is answered from the web.
         if !isFastCommand, let question = webQuestion(in: message) {
             return await webReply(to: message, question: question, startedFresh: startedFresh)
@@ -204,8 +508,11 @@ final class AideSession {
             if built.isEmpty {
                 // The model's own words: a copied send-time line is taken out, and a claim that a
                 // reminder was created or changed, or to tap Yes, that no tool backs is replaced.
+                // No tool built a reply, so no card can come with it: "tap Yes" in the model's own
+                // words is never backed, and a claim that something was done, with no tool at all,
+                // is not either.
                 shown = ReplyCleanup.checked(modelReply, reminderToolAnswered: !asides.isEmpty,
-                                             waitingForYes: waitingForYes)
+                                             waitingForYes: false, anyToolActed: !asides.isEmpty)
             } else {
                 shown = (asides + built).joined(separator: "\n\n")
             }
@@ -250,6 +557,12 @@ final class AideSession {
         if waiting == nil, let photoWaiting = photoShown?.confirmation, photoState.pending?.id == photoWaiting {
             waiting = photoWaiting
         }
+        if !noteTurn.shown.isEmpty || noteTurn.saved != nil || contactTurn != nil || photoTurn != nil || medicineTurn != nil {
+            otherItemSinceFocus = true
+        }
+        if state.topic == "reminders", built.contains(where: { $0.contains("Delete this reminder?") || $0.contains("Move this reminder?") }) {
+            otherItemSinceFocus = false
+        }
         state.recordTurn(owner: message, reply: shown)
         let shownAt = dependencies.now()
         let contactShown = built.isEmpty ? nil : contactTurn
@@ -292,7 +605,10 @@ final class AideSession {
     /// The delete or move "this" asks for, only while the reply just before was about reminders
     /// (a note saved with a reminder is about the note, so "delete it" there is left as before).
     private func reminderFollowUpRequest(_ message: String) -> ReminderFollowUp? {
-        guard state.shownJustBefore, state.topic == "reminders", photoState.prompt == nil else { return nil }
+        // "it" is the reminder just shown; or, after only talk, news or answers since, the reminder
+        // last talked about - never once a note, photo or contact has been shown since.
+        let stillTheReminder = state.shownJustBefore || (state.focus != nil && !otherItemSinceFocus)
+        guard stillTheReminder, state.topic == "reminders", photoState.prompt == nil else { return nil }
         return ReminderFollowUp.parse(message, now: dependencies.now(), calendar: dependencies.calendar)
     }
 
@@ -490,6 +806,17 @@ final class AideSession {
         if reminderFollowUpRequest(text) != nil {
             return true
         }
+        // Reminders read and listed in code, the draft's answer, and the short replies.
+        let reader = ReminderRequestReader(now: dependencies.now(), calendar: dependencies.calendar,
+                                           locale: dependencies.locale, focus: state.focus)
+        if reminderDesk.listAsk(text) != nil || reader.read(text) != nil
+            || state.draft.map({ reader.answer(text, to: $0) != nil || YesWords.isNo(text) }) == true
+            || (openCard != nil && (YesWords.isYes(text) || YesWords.isNo(text)))
+            || QuickReplies.acknowledgement(text) != nil || QuickReplies.isGibberish(text)
+            || QuickReplies.outOfReach(text) != nil || QuickReplies.capabilities(text) != nil
+            || QuickReplies.webLookup(text) != nil || QuickReplies.medicalQuestion(text) != nil {
+            return true
+        }
         guard let command = FastPath.parse(text, now: dependencies.now(), calendar: dependencies.calendar) else {
             return messages.answersInCode(text) || pictureNotes.answersInCode(text) || photos.answersInCode(text)
                 || contacts.answersInCode(text) || medicines.answersInCode(text) || webQuestion(in: text) != nil
@@ -582,9 +909,38 @@ final class AideSession {
                                  summarizer: dependencies.webSummarizer,
                                  limits: dependencies.waits)
         let answer = await tool.answer(question)
+        var text = answer.text
+        if QuickReplies.medicalQuestion(message) != nil {
+            text += "\n\n" + QuickReplies.askYourDoctor
+        }
+        // A reminder still waiting for its time is not forgotten.
+        if let draft = state.draft, !draft.title.isEmpty {
+            text += "\n\nYour reminder to \(ReminderRequestReader.lowerFirst(draft.title)) is still waiting for a time - tell me when."
+        }
+        lastWebAnswer = (answer.text, answer.links.first)
         state.setTopic("a question answered from the web")
-        state.recordTurn(owner: message, reply: answer.text)
-        return AideReply(text: answer.text, startedFresh: startedFresh, links: answer.links)
+        state.recordTurn(owner: message, reply: text)
+        return AideReply(text: text, startedFresh: startedFresh, links: answer.links)
+    }
+
+    /// "note down Raju's flat no is B-302 and remind me to visit him sunday 5pm": the note is saved
+    /// and the reminder made, and the reply says both. Nil for any other message.
+    private func noteAndReminder(_ message: String) async -> ReminderFollowUpOutput? {
+        guard FastPath.noteBody(message) != nil,
+              let split = message.range(of: " and remind me ", options: .caseInsensitive)
+        else { return nil }
+        let notePart = String(message[..<split.lowerBound])
+        let reminderPart = "remind me " + message[split.upperBound...]
+        guard let body = FastPath.noteBody(notePart),
+              let made = await reminderDesk.request(reminderPart)
+        else { return nil }
+        notes.beginTurn(message: notePart)
+        let saved = SaveNoteTool(book: dependencies.noteBook, state: notes, board: ToolReplyBoard()).perform(text: body)
+        _ = notes.takeTurn()
+        var output = made
+        output.text = saved + "\n\n" + made.text
+        output.spoken = "Saved the note, and " + made.spoken
+        return output
     }
 
     /// The owner tapped Undo under a saved note: it is deleted by its id, no model involved.
@@ -654,10 +1010,14 @@ final class AideSession {
     /// Undo; a note saved with a picture may ask about its reminder with its own card; a reminder
     /// deleted or moved is read title first; Cancel changes nothing.
     func answer(_ id: UUID, yes: Bool) async -> AideReply {
+        if openCard == id {
+            openCard = nil
+        }
         guard yes else {
             return AideReply(text: cancel(id), startedFresh: false)
         }
         if let sorted = await confirmPhotos(id) {
+            remember(sorted)
             return sorted
         }
         if let deleted = await confirmNote(id) {
@@ -680,6 +1040,7 @@ final class AideSession {
 
     /// The owner started a new conversation from the top bar: everything remembered is dropped.
     func startOver() {
+        openCard = nil
         state.reset()
         medicineState.reset()
         notes.reset()

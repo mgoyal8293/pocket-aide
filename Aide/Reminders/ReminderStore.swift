@@ -7,6 +7,8 @@ struct ReminderDraft: Equatable, Sendable {
     var notes: String?
     /// Nil for a one-off.
     var repeats: ReminderRepeat? = nil
+    /// The last day a repeat comes on; nil for no end.
+    var repeatEnds: Date? = nil
 }
 
 /// A reminder as it was read back from the Reminders app.
@@ -62,4 +64,18 @@ protocol ReminderStore: Sendable {
     func delete(id: String) async throws
     /// Gives one reminder a new due date, and a matching alert when it has a time.
     func reschedule(id: String, to due: DueDate) async throws
+    /// Marks one reminder completed; it stays in Reminders with its history.
+    func complete(id: String) async throws
+    /// Gives one reminder a new title.
+    func rename(id: String, to title: String) async throws
+}
+
+extension ReminderStore {
+    func complete(id: String) async throws {
+        throw ReminderStoreError.notFound
+    }
+
+    func rename(id: String, to title: String) async throws {
+        throw ReminderStoreError.notFound
+    }
 }

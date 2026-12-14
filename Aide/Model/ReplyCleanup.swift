@@ -48,7 +48,7 @@ enum ReplyCleanup {
     /// The model's reply, or plain words in its place when it claims what no tool did.
     /// `reminderToolAnswered` is true when a reminder tool's outcome is known this turn;
     /// `waitingForYes` when some change is waiting for its Yes button.
-    static func checked(_ reply: String, reminderToolAnswered: Bool, waitingForYes: Bool) -> String {
+    static func checked(_ reply: String, reminderToolAnswered: Bool, waitingForYes: Bool, anyToolActed: Bool = true) -> String {
         let text = withoutSentLine(reply)
         if text.isEmpty {
             return nothingSaid
@@ -58,11 +58,40 @@ enum ReplyCleanup {
             lower.range(of: pattern, options: .regularExpression) != nil
         }
         if !waitingForYes, has(tapYes) {
-            return noButtons
+            // Only the sentences that send him to a button are dropped; an answer beside them stays.
+            let kept = sentences(text).filter { sentence in
+                sentence.lowercased().replacingOccurrences(of: "\u{2019}", with: "'")
+                    .range(of: tapYes, options: .regularExpression) == nil
+            }
+            let rest = kept.joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines)
+            return rest.isEmpty ? noButtons : rest
         }
         if !reminderToolAnswered, lower.contains("reminder"), changeClaims.contains(where: has) {
             return unbackedClaim
         }
+        if !anyToolActed, actionClaims.contains(where: has) {
+            return nothingDone
+        }
         return text
+    }
+
+    /// Says something was done - set, saved, sent, deleted - in a reply no tool backs.
+    private static let actionClaims = [
+        "^\\s*(?:done|sent|saved|deleted|added|created|scheduled|updated|moved)\\b",
+        "\\bi(?:'ve| have)\\s+(?:now\\s+|just\\s+|successfully\\s+)?(?:set|created|added|deleted|removed|moved|saved|sent|scheduled|updated|changed|cancell?ed|marked|renamed|stopped|booked)\\b",
+        "\\b(?:message|it|that|note|reminder|alarm)\\s+(?:has been|was|is)\\s+(?:sent|saved|set|deleted|added|created|delivered)\\b",
+        "\\bi(?:'ll| will) remember\\b",
+        "\\b(?:your )?alarm is set\\b",
+    ]
+
+    /// Shown in place of a reply that claims something was done when nothing was.
+    static let nothingDone = "I haven't done anything with that, so nothing was changed. Please say it again a little differently."
+
+    private static func sentences(_ text: String) -> [String] {
+        var found: [String] = []
+        text.enumerateSubstrings(in: text.startIndex..., options: .bySentences) { substring, _, _, _ in
+            if let substring { found.append(substring.trimmingCharacters(in: .whitespacesAndNewlines)) }
+        }
+        return found.isEmpty ? [text] : found
     }
 }

@@ -125,6 +125,9 @@ enum ScenarioRunner {
         var undoContact: UUID?
 
         mutating func show(_ reply: AideReply) {
+            if let answered = reply.answeredCard, answered == card {
+                card = nil
+            }
             if let confirmation = reply.confirmation {
                 card = confirmation
             }

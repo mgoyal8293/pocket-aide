@@ -20,6 +20,8 @@ enum ReminderAccessText {
 /// the store returned - the model never writes it.
 enum ReminderListReply {
     static let settingsPath = "Settings > Privacy & Security > Reminders > Friday"
+    /// Lists longer than this are numbered.
+    static let numberedFrom = 5
 
     /// "3 reminders today:" and one line per reminder, sorted by due time, or "No reminders due
     /// today." when the read succeeded and found none. `earlierOverdue` adds one extra line.
@@ -44,8 +46,14 @@ enum ReminderListReply {
                 }
             }
             lines.append(header)
-            for item in sorted(items) {
-                lines.append(line(for: item, range: range, calendar: calendar, locale: locale))
+            // A long list is numbered, so "the 7th one" has a fixed meaning.
+            let numbered = items.count > numberedFrom
+            for (index, item) in sorted(items).enumerated() {
+                var shown = line(for: item, range: range, calendar: calendar, locale: locale)
+                if numbered {
+                    shown = "\(index + 1). " + shown.dropFirst(2)
+                }
+                lines.append(shown)
             }
         }
         if earlierOverdue > 0 {
@@ -86,7 +94,8 @@ enum ReminderListReply {
         let title = item.title.trimmingCharacters(in: .whitespacesAndNewlines)
         let shownTitle = title.isEmpty ? "(no title)" : title
         let done = item.isCompleted ? " (done)" : ""
-        return "• \(when(item.due, range: range, calendar: calendar, locale: locale)) - \(shownTitle)\(done)"
+        let repeats = item.repeats.map { " (\($0.text(locale: locale)))" } ?? ""
+        return "• \(when(item.due, range: range, calendar: calendar, locale: locale)) - \(shownTitle)\(repeats)\(done)"
     }
 
     private static func when(_ due: DueDate?, range: ReminderRange, calendar: Calendar, locale: Locale) -> String {

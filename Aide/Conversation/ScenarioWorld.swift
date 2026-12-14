@@ -112,7 +112,7 @@ final class ScenarioWorld {
             saved: reminders.saved.count,
             deleted: reminders.deleted,
             moved: reminders.movedTo,
-            completed: reminders.items.filter(\.isCompleted).map(\.id),
+            completed: reminders.items.filter(\.isCompleted).map(\.id) + reminders.renamed.map { "renamed:\($0)" },
             notes: ((try? notes.all()) ?? []).map { "\($0.id)|\($0.text)" },
             contacts: ((try? contacts.all()) ?? []).map { "\($0.id)|\($0.name)|\($0.phones.map(\.number))|\($0.emails)|\($0.note)" },
             albums: Dictionary(photos.allAlbums.map { ($0.title, $0.members.count) }, uniquingKeysWith: { first, _ in first }))
@@ -211,6 +211,7 @@ final class ScenarioReminderStore: ReminderStore, @unchecked Sendable {
     private var _saved: [ReminderDraft] = []
     private var _deleted: [String] = []
     private var _movedTo: [String: String] = [:]
+    private var _renamed: [String] = []
     private let access: ReminderAccess
     private let writeFails: Bool
 
@@ -275,6 +276,26 @@ final class ScenarioReminderStore: ReminderStore, @unchecked Sendable {
         guard _items.contains(where: { $0.id == id }) else { throw ReminderStoreError.notFound }
         _items.removeAll { $0.id == id }
         _deleted.append(id)
+    }
+
+    func rename(id: String, to title: String) async throws {
+        if writeFails { throw WriteFailure() }
+        lock.lock(); defer { lock.unlock() }
+        guard let index = _items.firstIndex(where: { $0.id == id }) else { throw ReminderStoreError.notFound }
+        _items[index].title = title
+        _renamed.append(id)
+    }
+
+    var renamed: [String] {
+        lock.lock(); defer { lock.unlock() }
+        return _renamed
+    }
+
+    func complete(id: String) async throws {
+        if writeFails { throw WriteFailure() }
+        lock.lock(); defer { lock.unlock() }
+        guard let index = _items.firstIndex(where: { $0.id == id }) else { throw ReminderStoreError.notFound }
+        _items[index].isCompleted = true
     }
 
     func reschedule(id: String, to due: DueDate) async throws {

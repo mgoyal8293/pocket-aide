@@ -258,6 +258,8 @@ final class NewsConversationState: @unchecked Sendable {
     private var _shown: [NewsStory] = []
     private var _spoken: String?
     private var _awaitingSite: String?
+    /// The stories last shown, in order, so "open the second one" means one of them.
+    private var _lastShown: [NewsStory] = []
 
     init() {}
 
@@ -266,6 +268,20 @@ final class NewsConversationState: @unchecked Sendable {
         lock.lock(); defer { lock.unlock() }
         _shown = stories
         _spoken = spoken
+        if !stories.isEmpty {
+            _lastShown = stories
+        }
+    }
+
+    var lastShown: [NewsStory] {
+        lock.lock(); defer { lock.unlock() }
+        return _lastShown
+    }
+
+    /// Another area answered: "the second one" no longer means a story.
+    func moveOn() {
+        lock.lock(); defer { lock.unlock() }
+        _lastShown = []
     }
 
     func takeTurn() -> (stories: [NewsStory], spoken: String?) {
@@ -292,6 +308,7 @@ final class NewsConversationState: @unchecked Sendable {
         _shown = []
         _spoken = nil
         _awaitingSite = nil
+        _lastShown = []
     }
 }
 

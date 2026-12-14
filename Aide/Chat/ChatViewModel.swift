@@ -435,6 +435,12 @@ final class ChatViewModel {
     }
 
     private func show(_ reply: AideReply) async {
+        if let answered = reply.answeredCard {
+            for index in messages.indices where messages[index].confirmation?.changeID == answered
+                && messages[index].confirmation?.state == .waiting {
+                messages[index].confirmation?.state = reply.answeredYes ? .confirmed : .cancelled
+            }
+        }
         if reply.confirmation != nil {
             expireWaitingConfirmations()
         }

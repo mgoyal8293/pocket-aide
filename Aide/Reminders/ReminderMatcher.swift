@@ -42,15 +42,43 @@ struct ReminderMatcher {
         return items.filter { item in
             if !words.isEmpty {
                 let title = item.title.lowercased()
-                guard words.allSatisfy({ title.contains($0) }) else { return false }
+                guard words.allSatisfy({ Self.titleHas(title, $0) }) else { return false }
             }
             if let time {
                 guard let due = item.due, due.hasTime else { return false }
                 let parts = calendar.dateComponents([.hour, .minute], from: due.date)
-                guard parts.hour == time.hour, parts.minute == time.minute else { return false }
+                // "12:00" or "1:00" with no am or pm names either half of the day: "the 12:00 one"
+                // is the reminder at 12:00 AM too.
+                let halfSaid = rawTime.map { $0.lowercased().contains("am") || $0.lowercased().contains("pm") } ?? false
+                let sameHour = halfSaid || time.hour > 12 ? parts.hour == time.hour : (parts.hour ?? -1) % 12 == time.hour % 12
+                guard sameHour, parts.minute == time.minute else { return false }
             }
             return true
         }
+    }
+
+    /// Whether a title holds the word, allowing one slip in a longer word ("electrcity").
+    static func titleHas(_ title: String, _ word: String) -> Bool {
+        if title.contains(word) { return true }
+        guard word.count >= 5 else { return false }
+        let titleWords = title.components(separatedBy: CharacterSet.alphanumerics.inverted).filter { $0.count >= 4 }
+        return titleWords.contains { distance($0, word) <= (word.count >= 8 ? 2 : 1) }
+    }
+
+    /// Edit distance: letters added, removed or changed.
+    static func distance(_ a: String, _ b: String) -> Int {
+        let a = Array(a), b = Array(b)
+        guard !a.isEmpty else { return b.count }
+        guard !b.isEmpty else { return a.count }
+        var previous = Array(0...b.count)
+        for i in 1...a.count {
+            var current = [i] + Array(repeating: 0, count: b.count)
+            for j in 1...b.count {
+                current[j] = min(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + (a[i - 1] == b[j - 1] ? 0 : 1))
+            }
+            previous = current
+        }
+        return previous[b.count]
     }
 
     static func words(_ raw: String?) -> [String] {

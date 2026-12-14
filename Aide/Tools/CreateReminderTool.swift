@@ -89,6 +89,7 @@ struct CreateReminderTool: Tool {
             let saved = try await store.save(draft)
             // The reminder "move it" or "delete it" means next.
             state?.setFocus(saved)
+            state?.noteCreated(saved)
             state?.noteSpoken(Self.spoken(saved, now: now(), calendar: calendar, locale: locale))
         } catch {
             return "Not created: Reminders could not save it (\(error.localizedDescription))."

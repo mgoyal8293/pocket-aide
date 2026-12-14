@@ -188,17 +188,19 @@ final class DeleteFlowTests: XCTestCase {
         XCTAssertEqual(done.spoken, "buy medicine, moved to today at 5:00 PM.")
     }
 
-    func testCancelItWhileACardWaitsNeverOffersADelete() async throws {
+    func testCancelItWhileACardWaitsClosesTheCardAndNeverOffersADelete() async throws {
         let model = FakeModel()
         let (aide, store) = session([medicine], model: model, otherwise: "OK.")
         _ = await aide.reply(to: "Can you show me reminders?")
         let move = await aide.reply(to: "move it to 5pm")
         let moveID = try XCTUnwrap(move.confirmation)
 
+        // "cancel it" answers the card on screen, as its Cancel button would.
         let reply = await aide.reply(to: "cancel it")
         XCTAssertNil(reply.confirmation, "No new card: \(reply.text)")
         XCTAssertFalse(reply.text.hasPrefix("Delete this reminder?"), reply.text)
-        XCTAssertEqual(aide.dependencies.reminderState.pending?.id, moveID, "The move on screen is not replaced")
+        XCTAssertEqual(reply.answeredCard, moveID)
+        XCTAssertNil(aide.dependencies.reminderState.pending, "The move is closed, not done")
         XCTAssertFalse(store.changedAnything)
     }
 
@@ -216,7 +218,8 @@ final class DeleteFlowTests: XCTestCase {
             ReminderFollowUp.parse(text, now: TestClock.now, calendar: TestClock.calendar)
         }
         for text in ["Can you delete this?", "Want to delete it?", "delete it", "Delete that one.", "please remove it",
-                     "ok, delete this reminder", "Could you remove it please", "get rid of it"] {
+                     "ok, delete this reminder", "Could you remove it please", "get rid of it",
+                     "cancel it", "cancel that", "Could you cancel it please"] {
             XCTAssertEqual(parse(text), .delete, text)
         }
         XCTAssertEqual(parse("move it to 5pm"), .move(newDate: nil, newTime: "17:00"))
@@ -226,8 +229,7 @@ final class DeleteFlowTests: XCTestCase {
         XCTAssertEqual(parse("move it to tomorrow 6pm"), .move(newDate: "2026-12-15T18:00", newTime: nil))
         XCTAssertEqual(parse("reschedule that to friday at 18:00"), .move(newDate: "2026-12-18T18:00", newTime: nil))
         for text in ["delete the buy medicine one", "delete", "move it", "move it somewhere nice", "delete the news",
-                     "delete my Uber coupon", "cancel", "cancel it", "cancel that", "Could you cancel it please",
-                     "clear it"] {
+                     "delete my Uber coupon", "cancel", "clear it"] {
             XCTAssertNil(parse(text), text)
         }
     }
