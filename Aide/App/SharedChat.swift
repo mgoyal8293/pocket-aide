@@ -6,4 +6,10 @@ import Foundation
 @MainActor
 enum SharedChat {
     static let model = ChatViewModel(inbox: FileChatInbox())
+
+    /// The morning notice's background refresh: new mail read into digests, and the count that
+    /// needs him.
+    static func prepareMail() async -> Int? {
+        await model.prepareMail()
+    }
 }

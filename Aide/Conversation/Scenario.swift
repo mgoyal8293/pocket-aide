@@ -113,6 +113,33 @@ struct ScenarioSetup: Codable, Sendable {
         var members: [String]?
     }
 
+    /// A made-up Gmail: the accounts signed in and the messages in them. Never real mail.
+    struct Mail: Codable, Sendable {
+        struct Account: Codable, Sendable {
+            var address: String
+            /// Google ended this sign-in.
+            var signedOut: Bool?
+        }
+
+        struct Message: Codable, Sendable {
+            var id: String
+            /// The account's address; the first account when nil.
+            var account: String?
+            /// "HDFC Bank <alerts@bank.example>".
+            var from: String
+            var subject: String
+            var snippet: String?
+            var body: String?
+            /// Minutes before the clock it arrived; 60 when nil.
+            var ago: Int?
+            /// Gmail's labels; ["INBOX"] when nil.
+            var labels: [String]?
+        }
+
+        var accounts: [Account]
+        var messages: [Message]?
+    }
+
     /// A saved document: its kind (a `DocumentKind` raw value: "pan", "passport", "card"), whose
     /// ("me" when nil, or a name from `people`), its title, its plain fields and the numbers kept
     /// sealed (both by `FieldKey` raw value: "bank", "dueDay", "number", "cardNumber"), and when it
@@ -149,6 +176,7 @@ struct ScenarioSetup: Codable, Sendable {
     var photoAccess: String?
     /// The text read from any picture given in the chat.
     var pictureText: String?
+    var mail: Mail?
 }
 
 /// One turn: something he says or taps, what the stand-in model does if the message reaches it,
@@ -263,6 +291,8 @@ struct ScenarioExpect: Codable, Sendable {
     var notesShown: Int?
     /// At least this many contact cards shown.
     var contactsShown: Int?
+    /// Emails sent this turn.
+    var mailsSent: Int?
     /// After a dictation: exactly what the message box holds.
     var box: String?
     /// After a dictation: whether anything was sent to Friday.

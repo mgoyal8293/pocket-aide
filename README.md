@@ -249,6 +249,41 @@ over the old one).
   - **Nothing reads your messages** - iOS gives apps no way to - and nothing is sent without your own
     tap in WhatsApp or the composer. **Open WhatsApp again** / **Open Messages again** under the
     reply reopens it.
+- **Gmail, across your accounts.** Set up once in **...** > **Gmail** (see
+  [Connecting Gmail](#connecting-gmail)); then:
+  - **"What did I miss?"** (also *"any important mail"*, *"check mail"*, *"check my second
+    gmail"* for one account) gives a short summary of the mail that came since the last one,
+    across every account: **Needs you** first, grouped by person, then other mail, in about 120
+    words, with *"read N of M"* at the top. Promotions and Social are left out of it and only
+    counted. Under the reply is a link for every mail listed, which opens that message in Gmail
+    in its own account. Every name, date and amount is copied from the mail (its sender, subject
+    and Gmail's own snippet) and checked in code; nothing is written by the model. A word that
+    names no signed-in account (*"check my office gmail"*) gets *"Which account do you mean?"*.
+  - **Find and open.** *"Mails from HDFC this week"*, *"did amazon mail me"*, *"hdfc payment done
+    mail came?"* list what matches, newest first, each with its link; *"open the first"* fetches that
+    mail and shows it. *"Show the Uber receipt"* opens the newest match at once. A mail's text is
+    fetched only when you open it, shown, and never kept.
+  - **Card bills.** *"Anything about card bills"* lists statement and bill mail from the last 45
+    days with the card's last four digits when the mail names them, and says so when it does not.
+    It changes no reminder.
+  - **Send.** *"Email Rahul I'll be late"* (also *"email rahul@example.com about rent: paid
+    today"*) finds Rahul's email in Contacts and shows the whole email - from, to, subject and
+    text - with **Yes** and **Cancel**. It is sent only on **Yes** (a typed *"yes"* works too), from
+    the account you name (*"... from second"*) or the one you sent from last. Nothing is ever sent
+    by itself.
+  - **What is kept on the iPhone.** One line per new mail (sender, subject, a due date or amount
+    from it) - never a mail's text - in Friday's own storage, readable after the phone's first
+    unlock so the morning notice can work. A line goes once it has been summarised, or after 7 days.
+    The sign-in tokens and the client ID are in the iPhone's Keychain, also readable after first
+    unlock and never moved to another device. **Sign out everywhere** deletes all of it.
+  - **Morning notice.** Turn on **Morning mail notice** in the same screen and pick a time: a
+    notification then says *"Mail summary ready - 4 need you"*. iOS decides whether Friday gets
+    time in the background before it; when it does not, the notice says to open Friday, and the
+    summary is built when you do.
+  - **When Google ends a sign-in.** While the Google project is in *Testing*, Google ends each
+    account's sign-in after 7 days (a password change does it too). Friday then says *"Sign in to
+    first@example.com again"*: a line at the top of the chat opens Google's sign-in for that account
+    in one tap, as does **Sign in again** in **...** > **Gmail**.
 - **Photos.** Friday sorts photos into your albums and saves pictures you give it. It **never
   deletes a photo** from your library - ask it to and it says *"deleting photos is not something I
   do"*.
@@ -288,8 +323,8 @@ over the old one).
   nothing changes until you tap **Yes**. A WhatsApp or a text opens Friday, which then opens WhatsApp
   or the message composer with your words filled in (and *"Which Rahul?"* opens Friday on its
   buttons). Every exchange is added to the chat, so it is there when you next open Friday.
-- **Plain questions** get a plain, short answer. Anything Friday has no tool for yet (mail and so
-  on) gets "I can't do that yet" and a list of what it can do.
+- **Plain questions** get a plain, short answer. Anything Friday has no tool for yet (the weather
+  and so on) gets "I can't do that yet" and a list of what it can do.
 - The first time you ask for or about a reminder, iOS asks whether the app may use Reminders. If you say no,
   it tells you so and where to turn it on: **Settings > Privacy & Security > Reminders > Friday**.
 - If Apple Intelligence is off, still downloading its model, or not supported on the phone, Aide
@@ -378,6 +413,30 @@ downloads from Apple and sound far more natural - download one once:
 Friday's voice picker shows a one-line reminder of these steps while only standard voices are
 installed. Siri's own voices cannot be used: Apple does not make them available to apps, so
 Friday cannot sound exactly like Siri.
+
+### Connecting Gmail
+
+Friday talks to Gmail straight from the iPhone - there is no server - through a Google Cloud
+project of your own. The project, its Gmail API, its sign-in screen (in *Testing*, with each of your
+Gmail accounts added as a test user) and one **iOS** OAuth client are made once in the Google Cloud
+console. The client has no secret, and nothing about it is in this repository.
+
+1. In the Google Cloud console, open your iOS client and copy its **Client ID** (it ends in
+   `.apps.googleusercontent.com`).
+2. In Friday, tap **...** at the top right, then **Gmail**. Paste the client ID and tap **Save
+   client ID**. It is kept in the iPhone's Keychain.
+3. Tap **Add account**. Google's own sign-in page opens in a system sheet (never inside Friday);
+   pick the account, and allow reading and sending mail. Repeat for each account.
+
+Friday asks Google for `gmail.readonly` (read and search) and `gmail.modify` (which also lets it
+send; Google lists it among the scopes `messages.send` accepts -
+[users.messages.send](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages/send)).
+It never archives or deletes mail. Sign-in uses Google's flow for installed apps with PKCE and the
+reversed client ID as the return address
+([OAuth 2.0 for mobile and desktop apps](https://developers.google.com/identity/protocols/oauth2/native-app)).
+**Sign out** next to an account signs that one out; **Sign out everywhere** signs out every account
+and deletes every token and every mail line on the iPhone. You can also remove Friday's access from
+your Google account's security page.
 
 ### If an iPhone is lost or replaced
 

@@ -34,6 +34,8 @@ final class AideSession {
     private var photoState: PhotoConversationState { dependencies.photoState }
     private var photos: PhotoDesk { dependencies.photos }
     private var pictureNotes: PictureNoteDesk { dependencies.pictureNotes }
+    private var mail: MailDesk { dependencies.mail }
+    private var mailState: MailConversationState { dependencies.mailState }
     private var documents: DocumentDesk { dependencies.documents }
 
     /// Keeps one exchange for the conversation's memory, with any ID, card or account number in
@@ -134,6 +136,7 @@ final class AideSession {
         contactState.setPrompt(nil)
         messageState.setPrompt(nil)
         photoState.moveOn()
+        mailState.moveOn()
         state.setTopic("reminders")
         otherItemSinceFocus = false
         lastWebAnswer = nil
@@ -352,6 +355,7 @@ final class AideSession {
             lastUndo = nil
         }
         if startedFresh {
+            mailState.reset()
             medicineState.reset()
             notes.reset()
             news.reset()
@@ -417,6 +421,19 @@ final class AideSession {
         // A reminder being put together: "Each month", "30th", "afternoon" answer its question.
         if state.draft != nil, let answered = await desk.answerDraft(message) {
             return reminderReply(answered, to: message, startedFresh: startedFresh)
+        }
+        // "What did I miss?", "mails from HDFC this week", "show the Uber receipt", "email Rahul
+        // ...": Gmail, read and answered in code; an email is sent only after Yes.
+        if photoState.prompt == nil, messageState.prompt == nil, contactState.prompt == nil,
+           medicineState.prompt == nil, let direct = await mail.direct(message) {
+            notes.moveOn()
+            photoState.moveOn()
+            news.moveOn()
+            otherItemSinceFocus = true
+            lastWebAnswer = nil
+            state.setTopic("mail")
+            record(owner: message, reply: direct.recorded ?? direct.text)
+            return AideReply(direct, startedFresh: startedFresh)
         }
         // "done" for the reminder just talked about or just due: completed on Yes.
         if let done = await desk.done(message) {
@@ -634,6 +651,7 @@ final class AideSession {
             return await webReply(to: message, question: question, startedFresh: startedFresh)
         }
 
+        mailState.moveOn()
         dependencies.replyBoard.clear()
         _ = state.takeOffered()
         _ = medicineState.takeTurn()
@@ -1075,7 +1093,7 @@ final class AideSession {
             return true
         }
         guard let command = FastPath.parse(text, now: dependencies.now(), calendar: dependencies.calendar) else {
-            return messages.answersInCode(text) || pictureNotes.answersInCode(text) || photos.answersInCode(text)
+            return mail.answersInCode(text) || messages.answersInCode(text) || pictureNotes.answersInCode(text) || photos.answersInCode(text)
                 || contacts.answersInCode(text) || medicines.answersInCode(text) || webQuestion(in: text) != nil
         }
         if command == .whenWasThat {
@@ -1296,7 +1314,12 @@ final class AideSession {
             openCard = nil
         }
         let reply: AideReply
-        if !yes {
+        if let sent = await mail.answer(id, yes: yes) {
+            // An email: sent only on Yes, from the account the card names.
+            state.noteTap(at: dependencies.now())
+            record(owner: yes ? "(tapped Yes)" : "(tapped Cancel)", reply: sent.text)
+            reply = AideReply(sent, startedFresh: false)
+        } else if !yes {
             reply = AideReply(text: cancel(id), startedFresh: false)
         } else if let sorted = await confirmPhotos(id) {
             reply = sorted
@@ -1329,6 +1352,7 @@ final class AideSession {
     func startOver() {
         openCard = nil
         lastUndo = nil
+        mailState.reset()
         state.reset()
         medicineState.reset()
         notes.reset()

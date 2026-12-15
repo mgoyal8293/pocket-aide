@@ -61,6 +61,12 @@ enum ToolRegistry {
         var pictureReader: any PictureTextReading = NoPictureText()
         /// Labels what kind of item a picture is when code cannot tell. Nothing by default.
         var itemLabeler: any ItemLabeling = NoItemLabel()
+        /// Gmail. No mail by default, so tests never reach Google; the scenarios give a fake mailbox.
+        var mailService: any MailService = NoMailService()
+        /// The one-line digests of new mail, kept 7 days or until summarised.
+        var mailDigests: any MailDigestStore = MemoryMailDigestStore()
+        /// The mail last listed, the email waiting for Yes, and the account last sent from.
+        var mailState = MailConversationState()
         /// The owner's documents: a vault in a new temporary folder with an in-memory box by
         /// default, so tests never touch the Keychain or the Secure Enclave.
         var documentVault: DocumentVault = .temporary()
@@ -109,6 +115,9 @@ enum ToolRegistry {
                 noteImages: noteImages,
                 pictureReader: VisionTextReader(),
                 itemLabeler: OnDeviceItemLabel(),
+                mailService: GmailService(auth: .shared),
+                mailDigests: FileMailDigestStore.live(),
+                mailState: MailConversationState(defaults: .standard),
                 documentVault: vault,
                 documentPeople: DocumentPeople(defaults: .standard),
                 documentLabeler: OnDeviceDocumentLabel(),
@@ -133,6 +142,12 @@ enum ToolRegistry {
         var cardReminders: CardDueReminders {
             CardDueReminders(vault: documentVault, reminders: reminderStore, defaults: appDefaults, calendar: calendar,
                              locale: locale, now: now)
+        }
+
+        /// Gmail: what he missed, search, open, and sending after Yes.
+        var mail: MailDesk {
+            MailDesk(service: mailService, digests: mailDigests, state: mailState, contacts: contactStore,
+                     calendar: calendar, locale: locale, now: now, limits: waits)
         }
 
         /// Notes saved from pictures: reading them, the reminder, finding and deleting them.

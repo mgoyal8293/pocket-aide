@@ -23,6 +23,8 @@ struct ChatView: View {
     @State private var composing: MessageSend?
     /// The voice picker, opened from the More menu.
     @State private var choosingVoice = false
+    /// Settings > Gmail, opened from the More menu.
+    @State private var gmailSettings: GmailSettingsModel?
     /// Documents, opened from the More menu, a reply's button, or a document card.
     @State private var showingDocuments: DocumentsSheet?
     /// Backup opened from "Restore from backup?".
@@ -77,6 +79,17 @@ struct ChatView: View {
                     if let lowStock = model.lowStockNotice {
                         topNotice(lowStock)
                     }
+                    if let account = model.mailSignInNeeded {
+                        // Google ended a Gmail sign-in: one tap opens its sign-in again.
+                        Button {
+                            Task { await model.signInToMailAgain(account) }
+                        } label: {
+                            topNotice("Google ended the Gmail sign-in for \(account). Tap to sign in again.")
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(model.isResponding)
+                        .accessibilityHint("Opens Google's sign-in for this account")
+                    }
                 }
             }
             .navigationTitle("Friday")
@@ -111,6 +124,9 @@ struct ChatView: View {
             }
             .sheet(isPresented: $choosingVoice) {
                 VoicePicker(preferences: model.preferences) { choosingVoice = false }
+            }
+            .sheet(item: $gmailSettings) { settings in
+                GmailSettingsView(model: settings) { gmailSettings = nil }
             }
             .sheet(item: $showingDocuments) { sheet in
                 DocumentsView(library: model.documents, opening: sheet.opening)
@@ -507,6 +523,11 @@ struct ChatView: View {
                 choosingVoice = true
             } label: {
                 Label("Voice", systemImage: "waveform.circle")
+            }
+            Button {
+                gmailSettings = model.makeGmailSettings()
+            } label: {
+                Label("Gmail", systemImage: "envelope")
             }
             Button {
                 showingDocuments = DocumentsSheet()

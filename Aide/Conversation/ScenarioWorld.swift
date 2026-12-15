@@ -24,6 +24,8 @@ final class ScenarioWorld {
     let contacts: MemoryContactStore
     let photos: MemoryPhotoStore
     let medicines: InMemoryMedicineStore
+    /// A made-up Gmail; nothing real.
+    let mail: MemoryMailService
     /// The documents vault: a new temporary folder with an in-memory box, never the phone's own.
     let documents: DocumentVault
     /// What the setup could not build; any of it fails the scenario.
@@ -109,6 +111,24 @@ final class ScenarioWorld {
         setupProblems = problems
 
         let offline = setup.offline ?? false
+        let mailAccounts = (setup.mail?.accounts ?? []).map {
+            MailAccount(address: $0.address, needsSignIn: $0.signedOut ?? false)
+        }
+        let firstAccount = mailAccounts.first?.address ?? ""
+        mail = MemoryMailService(
+            accounts: mailAccounts,
+            messages: (setup.mail?.messages ?? []).map { message in
+                let sender = MailFacts.sender(message.from)
+                let snippet = message.snippet ?? String((message.body ?? message.subject).prefix(120))
+                return MemoryMailService.Stored(
+                    message: MailMessage(id: message.id, account: message.account ?? firstAccount,
+                                         fromName: sender.name, fromAddress: sender.address,
+                                         subject: message.subject, snippet: snippet,
+                                         date: now.addingTimeInterval(-TimeInterval((message.ago ?? 60) * 60)),
+                                         labels: message.labels ?? ["INBOX"]),
+                    body: message.body ?? snippet)
+            },
+            offline: offline)
         let model = ScenarioModelBox()
         self.model = model
         var dependencies = ToolRegistry.Dependencies(
@@ -128,6 +148,7 @@ final class ScenarioWorld {
             try await model.current.respond(instructions, tools, prompt)
         }
         dependencies.pictureReader = ScenarioPictureReader(text: setup.pictureText)
+        dependencies.mailService = mail
         dependencies.documentVault = vault
         dependencies.documentPeople = DocumentPeople.temporary(setup.people ?? [])
         self.dependencies = dependencies
@@ -144,6 +165,7 @@ final class ScenarioWorld {
         var notes: [String]
         var contacts: [String]
         var albums: [String: Int]
+        var mailsSent: Int
         var documents: Int
     }
 
@@ -156,6 +178,7 @@ final class ScenarioWorld {
             notes: ((try? notes.all()) ?? []).map { "\($0.id)|\($0.text)" },
             contacts: ((try? contacts.all()) ?? []).map { "\($0.id)|\($0.name)|\($0.phones.map(\.number))|\($0.emails)|\($0.note)" },
             albums: Dictionary(photos.allAlbums.map { ($0.title, $0.members.count) }, uniquingKeysWith: { first, _ in first }),
+            mailsSent: mail.sent.count,
             documents: ((try? documents.all()) ?? []).count)
     }
 

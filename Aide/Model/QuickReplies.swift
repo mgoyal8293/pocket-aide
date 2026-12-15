@@ -68,6 +68,7 @@ enum QuickReplies {
             • Contacts - find a number, save a new contact.
             • Messages - open WhatsApp or Messages with your words filled in; you tap Send.
             • Medicines - your doses, what's left, and refill reminders.
+            • Mail - what you missed across your accounts, find or open a mail, send one after you say Yes.
             • News and quick answers from the web, with the links they came from.
             """
     }
