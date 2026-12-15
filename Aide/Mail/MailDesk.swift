@@ -11,6 +11,8 @@ struct MailOutput: Equatable, Sendable {
     var recorded: String?
     /// The cleanup a typed "undo" straight after this reply reverses.
     var undo: UUID?
+    /// "Which card is it?": the cards to tap.
+    var choices: [MessageChoice] = []
 }
 
 /// An email written from what he said, shown in full and sent only on Yes.
@@ -32,6 +34,7 @@ final class MailConversationState: @unchecked Sendable {
     private var _lastSendAccount: String?
     private var _pendingCleanup: PendingMailCleanup?
     private var _lastCleanup: MailCleanupRecord?
+    private var _billQuestion: BillQuestion?
     private let defaults: UserDefaults?
     static let lastSendKey = "mailLastSendAccount"
 
@@ -95,6 +98,17 @@ final class MailConversationState: @unchecked Sendable {
         _lastCleanup = record
     }
 
+    /// The question about a bill mail waiting for a tap.
+    var billQuestion: BillQuestion? {
+        lock.lock(); defer { lock.unlock() }
+        return _billQuestion
+    }
+
+    func setBillQuestion(_ question: BillQuestion?) {
+        lock.lock(); defer { lock.unlock() }
+        _billQuestion = question
+    }
+
     /// Another area answered: "the second one" no longer means a mail.
     func moveOn() {
         lock.lock(); defer { lock.unlock() }
@@ -106,6 +120,7 @@ final class MailConversationState: @unchecked Sendable {
         _lastShown = []
         _pending = nil
         _pendingCleanup = nil
+        _billQuestion = nil
     }
 }
 
@@ -123,6 +138,8 @@ struct MailDesk {
     let limits: WaitLimits
     /// Where a long count or cleanup says how far it has got.
     var progress: RequestProgress?
+    /// Bills from mail: the card and bill reminders set, updated and completed from it.
+    var billDesk: BillDesk?
 
     /// The most messages read per account for one summary.
     static let perAccount = 25
@@ -155,6 +172,7 @@ struct MailDesk {
         case .search(let search):
             return await find(search)
         case .bills:
+            if let billDesk { return await billDesk.reply() }
             return await bills()
         case .send(let rest):
             return await draft(rest)
@@ -247,7 +265,11 @@ struct MailDesk {
         digests.save(digests.digests().filter { !summarised.contains($0.account + "/" + $0.id) })
         digests.setLastSummary(now, accounts: read)
         state.show([])
-        return MailOutput(text: built.text, spoken: built.spoken, links: built.links)
+        // "2 card bills due this week, 1 paid", from the bills already read from mail.
+        guard let bills = billDesk?.summaryLine() else {
+            return MailOutput(text: built.text, spoken: built.spoken, links: built.links)
+        }
+        return MailOutput(text: built.text + "\nBills: " + bills + ".", spoken: built.spoken + " " + bills + ".", links: built.links)
     }
 
     /// Where an account's next summary starts: its last summary, or a day back the first time.

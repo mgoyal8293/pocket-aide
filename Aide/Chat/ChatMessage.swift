@@ -163,7 +163,7 @@ extension AideReply {
 
     init(_ output: MailOutput, startedFresh: Bool) {
         self.init(text: output.text, confirmation: output.confirmation, startedFresh: startedFresh,
-                  spoken: output.spoken, links: output.links)
+                  spoken: output.spoken, links: output.links, messageChoices: output.choices)
         undoMail = output.undo
     }
 

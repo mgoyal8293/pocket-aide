@@ -150,7 +150,19 @@ enum ToolRegistry {
         /// sender, category and age after Yes.
         var mail: MailDesk {
             MailDesk(service: mailService, digests: mailDigests, state: mailState, contacts: contactStore,
-                     calendar: calendar, locale: locale, now: now, limits: waits, progress: progress)
+                     calendar: calendar, locale: locale, now: now, limits: waits, progress: progress, billDesk: bills)
+        }
+
+        /// The link between each card (or biller), its bill cycles and their reminders, and the
+        /// bill mail already read.
+        var billLedger: BillLedger {
+            BillLedger(defaults: appDefaults)
+        }
+
+        /// Card statements and bills from mail set the due reminder; payment mail completes it.
+        var bills: BillDesk {
+            BillDesk(service: mailService, vault: documentVault, reminders: reminderStore, ledger: billLedger,
+                     state: mailState, calendar: calendar, locale: locale, now: now, limits: waits)
         }
 
         /// Notes saved from pictures: reading them, the reminder, finding and deleting them.

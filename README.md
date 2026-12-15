@@ -263,9 +263,23 @@ over the old one).
     mail came?"* list what matches, newest first, each with its link; *"open the first"* fetches that
     mail and shows it. *"Show the Uber receipt"* opens the newest match at once. A mail's text is
     fetched only when you open it, shown, and never kept.
-  - **Card bills.** *"Anything about card bills"* lists statement and bill mail from the last 45
-    days with the card's last four digits when the mail names them, and says so when it does not.
-    It changes no reminder.
+  - **Card and bill reminders from mail.** A card statement from the bank sets or updates that
+    card's due reminder with the amount and date copied from the mail - *"HDFC card ending 4421 -
+    Rs 12,340 due 18 Jan"*, at 9 AM three days before (a time you moved it to yourself is kept).
+    The reminder the card's saved due day made for that month is the one updated, never a second.
+    A payment mail (*payment received*, *thank you for your payment*, *credited to your card*)
+    marks it **completed** - never deleted, so the history stays - with the amount paid in its
+    title; when less than the amount due was paid, it says so and the reminder stays open. A mail
+    is matched to a card by the bank that sent it and the card's last 4 digits, on the phone. When
+    it is not sure - no last 4, two cards at one bank, an amount or date that does not read - it
+    asks one short question with the cards to tap, and never guesses. Water, electricity, phone and
+    property-tax bills from known senders (BESCOM, Tata Power, BWSSB, Airtel, Jio, BBMP and others)
+    get a due reminder the same way when the mail gives a due date. Bill mail is checked when you
+    open Friday (at most every 15 minutes), before the morning notice, and on *"check my bills"*
+    (also *"anything about card bills"*, *"any bills in my mail"*, *"did my card bills come"*);
+    the notice and *"what did I miss?"* carry one line, *"2 card bills due this week, 1 paid"*.
+    Only a card's last 4 digits ever appear in a reply, reminder or notice, and none of it goes to
+    the on-device model. Each mail is acted on once.
   - **Send.** *"Email Rahul I'll be late"* (also *"email rahul@example.com about rent: paid
     today"*) finds Rahul's email in Contacts and shows the whole email - from, to, subject and
     text - with **Yes** and **Cancel**. It is sent only on **Yes** (a typed *"yes"* works too), from

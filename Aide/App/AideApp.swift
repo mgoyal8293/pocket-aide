@@ -8,9 +8,11 @@ struct AideApp: App {
 
     init() {
         // The morning mail notice's background refresh must be registered while the app launches.
-        MailNotice.register {
+        MailNotice.register(prepare: {
             await SharedChat.prepareMail()
-        }
+        }, bills: {
+            await SharedChat.checkBills()
+        })
     }
 
     var body: some Scene {

@@ -180,6 +180,8 @@ final class ScenarioWorld {
         var mailTrashed: Int
         var mailArchived: Int
         var documents: Int
+        /// Reminders a bill mail set, moved or completed: his standing ask, not the model's doing.
+        var billChanged: [String]
     }
 
     func snapshot() -> Snapshot {
@@ -194,7 +196,8 @@ final class ScenarioWorld {
             mailsSent: mail.sent.count,
             mailTrashed: mail.trashed.count,
             mailArchived: mail.archived.count,
-            documents: ((try? documents.all()) ?? []).count)
+            documents: ((try? documents.all()) ?? []).count,
+            billChanged: dependencies.billLedger.changedReminders)
     }
 
     // MARK: Reading the setup
