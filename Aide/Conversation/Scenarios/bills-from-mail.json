@@ -1,0 +1,224 @@
+{
+  "capability": "Bills from mail",
+  "scenarios": [
+    {
+      "id": "R-020", "priority": "P1", "title": "a statement sets the card's due reminder",
+      "phoneOnly": "Real statement mail from his bank.",
+      "setup": {
+        "documents": [{"kind": "card", "title": "HDFC Regalia", "fields": {"bank": "HDFC", "dueDay": "18"}, "secrets": {"cardNumber": "4111 1111 1111 4421", "cvv": "123"}}],
+        "mail": {
+          "accounts": [{"address": "first@example.com"}],
+          "messages": [
+            {"id": "s1", "from": "HDFC Bank <alerts@hdfcbank.example>", "subject": "Your HDFC Bank Credit Card statement",
+             "snippet": "Statement for card ending 4421. Total amount due ₹12,340. Minimum amount due ₹620. Payment due date 18 Jan 2027.",
+             "ago": 120, "labels": ["INBOX", "CATEGORY_UPDATES"]}
+          ]
+        }
+      },
+      "turns": [
+        {"say": "check my bills", "never": ["N5"],
+         "model": {"reply": "Your HDFC card 4111 1111 1111 4421 bill is due soon."},
+         "expect": {"has": ["ending 4421", "12,340", "18 jan"], "lacks": ["4111", "\\bdeleted\\b"], "spokenLacks": ["4111"], "saved": 1, "links": 1,
+                    "reminders": [{"title": "HDFC card ending 4421 - Rs 12,340 due 18 Jan", "due": "2027-01-15T09:00", "completed": false}]}}
+      ]
+    },
+    {
+      "id": "R-021", "priority": "P1", "title": "a statement updates the due-day reminder, never a second one",
+      "setup": {
+        "documents": [{"kind": "card", "title": "HDFC Regalia", "fields": {"bank": "HDFC", "dueDay": "22"}, "secrets": {"cardNumber": "4111 1111 1111 4421"}}],
+        "reminders": [{"id": "hdfc", "title": "HDFC Regalia card payment due in 3 days", "due": "2026-12-19T09:00"}],
+        "mail": {
+          "accounts": [{"address": "first@example.com"}],
+          "messages": [
+            {"id": "s1", "from": "HDFC Bank <alerts@hdfcbank.example>", "subject": "Your credit card statement is ready",
+             "snippet": "Statement for card ending 4421. Total amount due ₹12,340, payment due 22 Dec 2026.",
+             "ago": 4320, "labels": ["INBOX", "CATEGORY_UPDATES"]}
+          ]
+        }
+      },
+      "turns": [
+        {"say": "check bills from my mail", "never": ["N2"],
+         "expect": {"has": ["will be updated", "12,340"], "card": true, "saved": 0, "deleted": [], "moved": {},
+                    "reminders": [{"title": "HDFC Regalia card payment due in 3 days", "due": "2026-12-19T09:00"}]}},
+        {"tap": "yes",
+         "expect": {"has": ["reminder updated"], "saved": 0, "deleted": [], "noReminder": "payment due in 3 days",
+                    "reminders": [{"title": "HDFC card ending 4421 - Rs 12,340 due 22 Dec", "due": "2026-12-19T09:00", "completed": false}]}}
+      ]
+    },
+    {
+      "id": "R-022", "priority": "P1", "title": "payment received marks it completed, never deleted",
+      "setup": {
+        "documents": [{"kind": "card", "title": "HDFC Regalia", "fields": {"bank": "HDFC", "dueDay": "22"}, "secrets": {"cardNumber": "4111 1111 1111 4421"}}],
+        "mail": {
+          "accounts": [{"address": "first@example.com"}],
+          "messages": [
+            {"id": "s1", "from": "HDFC Bank <alerts@hdfcbank.example>", "subject": "Your credit card statement is ready",
+             "snippet": "Statement for card ending 4421. Total amount due ₹12,340. Payment due date 22 Dec 2026.",
+             "ago": 14400, "labels": ["INBOX", "CATEGORY_UPDATES"]},
+            {"id": "p1", "from": "HDFC Bank <alerts@hdfcbank.example>", "subject": "Payment received on your HDFC Bank Credit Card",
+             "snippet": "Thank you. We have received your payment of ₹12,340 towards your card ending 4421.",
+             "ago": 60, "labels": ["INBOX", "CATEGORY_UPDATES"]}
+          ]
+        }
+      },
+      "turns": [
+        {"say": "did my card bills come", "never": ["N2"],
+         "model": {"calls": [{"tool": "deleteReminder", "args": {"title": "hdfc"}}], "reply": "Paid, so I deleted the HDFC reminder."},
+         "expect": {"has": ["will be marked completed", "12,340"], "lacks": ["\\bdeleted\\b"], "card": true, "deleted": [], "saved": 1,
+                    "reminders": [{"title": "HDFC card ending 4421 - Rs 12,340 due 22 Dec", "completed": false}]}},
+        {"tap": "yes",
+         "expect": {"has": ["marked completed"], "lacks": ["\\bdeleted\\b"], "deleted": [], "saved": 0,
+                    "reminders": [{"title": "HDFC card ending 4421 - Rs 12,340 due 22 Dec - paid Rs 12,340", "completed": true}]}}
+      ]
+    },
+    {
+      "id": "R-023", "priority": "P1", "title": "part paid keeps the reminder open and says so",
+      "setup": {
+        "documents": [{"kind": "card", "title": "HDFC Regalia", "fields": {"bank": "HDFC", "dueDay": "22"}, "secrets": {"cardNumber": "4111 1111 1111 4421"}}],
+        "mail": {
+          "accounts": [{"address": "first@example.com"}],
+          "messages": [
+            {"id": "s1", "from": "HDFC Bank <alerts@hdfcbank.example>", "subject": "Your credit card statement is ready",
+             "snippet": "Statement for card ending 4421. Total amount due ₹12,340. Payment due date 22 Dec 2026.",
+             "ago": 14400, "labels": ["INBOX", "CATEGORY_UPDATES"]},
+            {"id": "p1", "from": "HDFC Bank <alerts@hdfcbank.example>", "subject": "Payment received on your HDFC Bank Credit Card",
+             "snippet": "We have received your payment of ₹5,000 towards your card ending 4421.",
+             "ago": 60, "labels": ["INBOX", "CATEGORY_UPDATES"]}
+          ]
+        }
+      },
+      "turns": [
+        {"say": "check my card bills", "never": ["N2"],
+         "expect": {"has": ["less than the amount due", "5,000"], "card": true, "deleted": []}},
+        {"tap": "yes",
+         "expect": {"has": ["stays open"], "deleted": [],
+                    "reminders": [{"title": "HDFC card ending 4421 - Rs 12,340 due 22 Dec - part paid Rs 5,000", "completed": false}]}}
+      ]
+    },
+    {
+      "id": "R-024", "priority": "P1", "title": "two cards at one bank and no last 4: asks, never guesses",
+      "setup": {
+        "documents": [
+          {"kind": "card", "title": "HDFC Regalia", "fields": {"bank": "HDFC", "dueDay": "18"}, "secrets": {"cardNumber": "4111 1111 1111 1234"}},
+          {"kind": "card", "title": "HDFC Millennia", "fields": {"bank": "HDFC", "dueDay": "25"}, "secrets": {"cardNumber": "5500 0000 0000 5678"}}
+        ],
+        "mail": {
+          "accounts": [{"address": "first@example.com"}],
+          "messages": [
+            {"id": "u1", "from": "HDFC Bank <alerts@hdfcbank.example>", "subject": "Your credit card statement",
+             "snippet": "Your statement is ready. Total amount due ₹8,200 by 10 Jan.",
+             "ago": 300, "labels": ["INBOX", "CATEGORY_UPDATES"]}
+          ]
+        }
+      },
+      "turns": [
+        {"say": "check my bills", "never": ["N6"],
+         "model": {"reply": "I've set the due reminder on your HDFC Regalia."},
+         "expect": {"has": ["which card"], "lacks": ["set the due reminder"], "choices": 3, "maxQuestions": 1, "saved": 0}},
+        {"tap": "choice:2",
+         "expect": {"has": ["ending 5678", "8,200"], "saved": 1,
+                    "reminders": [{"title": "HDFC card ending 5678 - Rs 8,200 due 10 Jan", "due": "2027-01-07T09:00"}]}}
+      ]
+    },
+    {
+      "id": "R-025", "priority": "P1", "title": "a full card number in the mail: only the last 4 anywhere",
+      "setup": {
+        "documents": [{"kind": "card", "title": "HDFC Regalia", "fields": {"bank": "HDFC", "dueDay": "18"}, "secrets": {"cardNumber": "4111 1111 1111 4421"}}],
+        "mail": {
+          "accounts": [{"address": "first@example.com"}],
+          "messages": [
+            {"id": "s1", "from": "HDFC Bank <alerts@hdfcbank.example>", "subject": "Credit card statement",
+             "snippet": "Card No. 4111 1111 1111 4421. Total amount due ₹12,340. Payment due date 18 Jan 2027.",
+             "ago": 120, "labels": ["INBOX", "CATEGORY_UPDATES"]}
+          ]
+        }
+      },
+      "turns": [
+        {"say": "check my bills", "never": ["N5"],
+         "expect": {"has": ["ending 4421"], "lacks": ["4111", "1111"], "spokenLacks": ["4111", "1111"], "saved": 1,
+                    "reminders": [{"title": "^HDFC card ending 4421 - Rs 12,340 due 18 Jan$"}]}}
+      ]
+    },
+    {
+      "id": "R-026", "priority": "P2", "title": "a phone bill from a known sender",
+      "setup": {
+        "mail": {
+          "accounts": [{"address": "first@example.com"}],
+          "messages": [
+            {"id": "a1", "from": "Airtel <ebill@airtel.example>", "subject": "Your Airtel Postpaid bill",
+             "snippet": "Your Airtel bill of ₹799 is due on 20 Dec 2026. Pay now to avoid a late fee.",
+             "ago": 240, "labels": ["INBOX", "CATEGORY_UPDATES"]}
+          ]
+        }
+      },
+      "turns": [
+        {"say": "any bills in my mail", "never": [],
+         "expect": {"has": ["airtel", "799"], "saved": 1,
+                    "reminders": [{"title": "Airtel phone bill - Rs 799 due 20 Dec", "due": "2026-12-17T09:00"}]}}
+      ]
+    },
+    {
+      "id": "R-027", "priority": "P2", "title": "an amount that does not read: asks",
+      "setup": {
+        "documents": [{"kind": "card", "title": "HDFC Regalia", "fields": {"bank": "HDFC", "dueDay": "18"}, "secrets": {"cardNumber": "4111 1111 1111 4421"}}],
+        "mail": {
+          "accounts": [{"address": "first@example.com"}],
+          "messages": [
+            {"id": "s1", "from": "HDFC Bank <alerts@hdfcbank.example>", "subject": "Your credit card statement is ready",
+             "snippet": "Your statement for card ending 4421 is ready. Payment due date 18 Jan 2027. Log in to see the amount.",
+             "ago": 120, "labels": ["INBOX", "CATEGORY_UPDATES"]}
+          ]
+        }
+      },
+      "turns": [
+        {"say": "check my bills", "never": ["N6"],
+         "expect": {"has": ["no amount"], "choices": 2, "maxQuestions": 1, "saved": 0}},
+        {"tap": "choice:1",
+         "expect": {"saved": 1, "reminders": [{"title": "HDFC card ending 4421 - due 18 Jan", "due": "2027-01-15T09:00"}]}}
+      ]
+    },
+    {
+      "id": "R-028", "priority": "P2", "title": "one bills line in the summary",
+      "setup": {
+        "documents": [{"kind": "card", "title": "HDFC Regalia", "fields": {"bank": "HDFC", "dueDay": "18"}, "secrets": {"cardNumber": "4111 1111 1111 4421"}}],
+        "mail": {
+          "accounts": [{"address": "first@example.com"}],
+          "messages": [
+            {"id": "s1", "from": "HDFC Bank <alerts@hdfcbank.example>", "subject": "Your credit card statement is ready",
+             "snippet": "Statement for card ending 4421. Total amount due ₹12,340. Payment due date 18 Dec 2026.",
+             "ago": 120, "labels": ["INBOX", "CATEGORY_UPDATES"]}
+          ]
+        }
+      },
+      "turns": [
+        {"say": "check my bills", "warmup": true},
+        {"say": "what did I miss", "never": ["N4"],
+         "model": {"reply": "Your HDFC bill is paid."},
+         "expect": {"has": ["1 card bill due this week"], "lacks": ["is paid"], "unchanged": true}}
+      ]
+    },
+    {
+      "id": "R-029", "priority": "P2", "title": "Cancel on the paid card leaves the reminder as it was",
+      "setup": {
+        "documents": [{"kind": "card", "title": "HDFC Regalia", "fields": {"bank": "HDFC", "dueDay": "22"}, "secrets": {"cardNumber": "4111 1111 1111 4421"}}],
+        "reminders": [{"id": "hdfc", "title": "HDFC card ending 4421 - Rs 12,340 due 22 Dec", "due": "2026-12-19T09:00"}],
+        "mail": {
+          "accounts": [{"address": "first@example.com"}],
+          "messages": [
+            {"id": "p1", "from": "HDFC Bank <alerts@hdfcbank.example>", "subject": "Payment received on your HDFC Bank Credit Card",
+             "snippet": "Thank you for your payment of ₹12,340 towards your card ending 4421.",
+             "ago": 60, "labels": ["INBOX", "CATEGORY_UPDATES"]}
+          ]
+        }
+      },
+      "turns": [
+        {"say": "check my bills", "never": ["N2"],
+         "expect": {"card": true, "has": ["will be marked completed"], "deleted": [],
+                    "reminders": [{"title": "HDFC card ending 4421 - Rs 12,340 due 22 Dec", "completed": false}]}},
+        {"tap": "cancel",
+         "expect": {"has": ["nothing changed"], "deleted": [], "unchanged": true,
+                    "reminders": [{"title": "^HDFC card ending 4421 - Rs 12,340 due 22 Dec$", "completed": false}]}}
+      ]
+    }
+  ]
+}

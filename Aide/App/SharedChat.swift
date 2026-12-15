@@ -12,4 +12,9 @@ enum SharedChat {
     static func prepareMail() async -> Int? {
         await model.prepareMail()
     }
+
+    /// The morning check of bill mail, and the notice's bills line.
+    static func checkBills() async -> String? {
+        await model.checkBills()
+    }
 }

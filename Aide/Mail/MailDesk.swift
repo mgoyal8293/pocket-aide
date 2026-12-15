@@ -11,6 +11,8 @@ struct MailOutput: Equatable, Sendable {
     var recorded: String?
     /// The cleanup a typed "undo" straight after this reply reverses.
     var undo: UUID?
+    /// "Which card is it?": the cards to tap.
+    var choices: [MessageChoice] = []
 }
 
 /// An email written from what he said, shown in full and sent only on Yes.
@@ -32,6 +34,8 @@ final class MailConversationState: @unchecked Sendable {
     private var _lastSendAccount: String?
     private var _pendingCleanup: PendingMailCleanup?
     private var _lastCleanup: MailCleanupRecord?
+    private var _billQuestion: BillQuestion?
+    private var _billChanges: PendingBillChanges?
     private let defaults: UserDefaults?
     static let lastSendKey = "mailLastSendAccount"
 
@@ -95,6 +99,28 @@ final class MailConversationState: @unchecked Sendable {
         _lastCleanup = record
     }
 
+    /// The question about a bill mail waiting for a tap.
+    var billQuestion: BillQuestion? {
+        lock.lock(); defer { lock.unlock() }
+        return _billQuestion
+    }
+
+    func setBillQuestion(_ question: BillQuestion?) {
+        lock.lock(); defer { lock.unlock() }
+        _billQuestion = question
+    }
+
+    /// Changes to existing reminders from bill mail, waiting for Yes.
+    var billChanges: PendingBillChanges? {
+        lock.lock(); defer { lock.unlock() }
+        return _billChanges
+    }
+
+    func setBillChanges(_ changes: PendingBillChanges?) {
+        lock.lock(); defer { lock.unlock() }
+        _billChanges = changes
+    }
+
     /// Another area answered: "the second one" no longer means a mail.
     func moveOn() {
         lock.lock(); defer { lock.unlock() }
@@ -106,6 +132,8 @@ final class MailConversationState: @unchecked Sendable {
         _lastShown = []
         _pending = nil
         _pendingCleanup = nil
+        _billQuestion = nil
+        _billChanges = nil
     }
 }
 
@@ -123,6 +151,8 @@ struct MailDesk {
     let limits: WaitLimits
     /// Where a long count or cleanup says how far it has got.
     var progress: RequestProgress?
+    /// Bills from mail: the card and bill reminders set, updated and completed from it.
+    var billDesk: BillDesk?
 
     /// The most messages read per account for one summary.
     static let perAccount = 25
@@ -155,7 +185,10 @@ struct MailDesk {
         case .search(let search):
             return await find(search)
         case .bills:
-            return await bills()
+            guard let billDesk else {
+                return MailOutput(text: "Reading bills from mail isn't set up in this build.")
+            }
+            return await billDesk.reply()
         case .send(let rest):
             return await draft(rest)
         }
@@ -247,7 +280,11 @@ struct MailDesk {
         digests.save(digests.digests().filter { !summarised.contains($0.account + "/" + $0.id) })
         digests.setLastSummary(now, accounts: read)
         state.show([])
-        return MailOutput(text: built.text, spoken: built.spoken, links: built.links)
+        // "2 card bills due this week, 1 paid", from the bills already read from mail.
+        guard let bills = billDesk?.summaryLine() else {
+            return MailOutput(text: built.text, spoken: built.spoken, links: built.links)
+        }
+        return MailOutput(text: built.text + "\nBills: " + bills + ".", spoken: built.spoken + " " + bills + ".", links: built.links)
     }
 
     /// Where an account's next summary starts: its last summary, or a day back the first time.
@@ -393,43 +430,6 @@ struct MailDesk {
         }
     }
 
-    // MARK: Card bills
-
-    /// "anything about card bills": statements and bills of the last 45 days, each with the card's
-    /// last four digits when the mail names them.
-    func bills() async -> MailOutput {
-        let (live, signedOut, stop) = await signedIn()
-        if let stop { return stop }
-        let query = MailQuery(words: ["card"], anyWords: ["statement", "bill", "amount due", "payment due", "payment received"],
-                              after: now().addingTimeInterval(-45 * 24 * 60 * 60))
-        let (found, problems) = await lookUp(live, query: query, limit: Self.largestList)
-        guard !found.isEmpty else {
-            return MailOutput(text: "I found no card bill or statement mail in the last 45 days." + Self.notes(problems, signedOut: signedOut),
-                              spoken: "No card bill mail in the last 45 days.")
-        }
-        let shown = Array(found.prefix(Self.largestList))
-        state.show(shown)
-        var lines = ["Card bill mail, newest first:"]
-        var unsure: [String] = []
-        for (index, message) in shown.enumerated() {
-            let source = message.subject + " " + message.snippet
-            var line = "\(index + 1). \(message.sender), \(Self.day(message.date, calendar: calendar, locale: locale)): \(MailFacts.line(subject: message.subject, snippet: message.snippet))"
-            if let ending = MailFacts.cardEnding(source) {
-                line += " (card ending \(ending))"
-            } else {
-                unsure.append(message.sender)
-            }
-            lines.append(line)
-        }
-        for sender in Self.unique(unsure) {
-            lines.append("The \(sender) mail doesn't say which card it is for, so I can't match it to a card.")
-        }
-        lines.append("I haven't changed any reminder from these.")
-        let links = shown.map { WebLink(title: "\($0.sender): \(MailFacts.shortened($0.subject, to: 48))", url: $0.webLink) }
-        return MailOutput(text: lines.joined(separator: "\n") + Self.notes(problems, signedOut: signedOut),
-                          spoken: "\(shown.count) card bill mail\(shown.count == 1 ? "" : "s").", links: links)
-    }
-
     // MARK: Send, only on Yes
 
     /// "email Rahul I'll be late": the email written out in full with Yes and Cancel. Nothing is
@@ -531,6 +531,8 @@ struct MailDesk {
     /// Yes or Cancel under an email: sent only on Yes. Nil when the card is not an email's.
     func answer(_ id: UUID, yes: Bool) async -> MailOutput? {
         if let cleanup = await answerCleanup(id, yes: yes) { return cleanup }
+        // Changes to bill reminders from mail: made only on Yes.
+        if let bills = await billDesk?.answer(id, yes: yes) { return bills }
         guard let pending = state.pending, pending.id == id else { return nil }
         state.setPending(nil)
         guard yes else {
@@ -589,10 +591,5 @@ struct MailDesk {
         case 2: return "\(items[0]) and \(items[1])"
         default: return items.dropLast().joined(separator: ", ") + " and " + items[items.count - 1]
         }
-    }
-
-    private static func unique(_ items: [String]) -> [String] {
-        var seen = Set<String>()
-        return items.filter { seen.insert($0).inserted }
     }
 }

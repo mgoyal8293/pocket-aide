@@ -61,20 +61,25 @@ enum MailNotice {
         return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
     }
 
-    /// What the notice says: the count when the digests were read in time.
-    static func body(needYou: Int?) -> String {
-        guard let needYou else { return "Mail summary - open Friday and ask \"what did I miss?\"" }
+    /// What the notice says: the count when the digests were read in time, and the bills line
+    /// ("2 card bills due this week, 1 paid") when there is one.
+    static func body(needYou: Int?, bills: String? = nil) -> String {
+        let main: String
         switch needYou {
-        case 0: return "Mail summary ready - nothing needs you"
-        case 1: return "Mail summary ready - 1 needs you"
-        default: return "Mail summary ready - \(needYou) need you"
+        case nil: main = "Mail summary - open Friday and ask \"what did I miss?\""
+        case 0?: main = "Mail summary ready - nothing needs you"
+        case 1?: main = "Mail summary ready - 1 needs you"
+        case let count?: main = "Mail summary ready - \(count) need you"
         }
+        guard let bills, !bills.isEmpty else { return main }
+        return main + ". " + bills.prefix(1).uppercased() + String(bills.dropFirst())
     }
 
     // MARK: On the phone
 
     /// Registers the background refresh. Called once while the app launches.
-    static func register(prepare: @escaping @Sendable () async -> Int?) {
+    static func register(prepare: @escaping @Sendable () async -> Int?,
+                         bills: @escaping @Sendable () async -> String? = { nil }) {
         BGTaskScheduler.shared.register(forTaskWithIdentifier: taskIdentifier, using: nil) { task in
             guard let refresh = task as? BGAppRefreshTask else {
                 task.setTaskCompleted(success: false)
@@ -82,7 +87,8 @@ enum MailNotice {
             }
             let work = Task {
                 let count = await prepare()
-                await schedule(needYou: count, prepared: count != nil)
+                let line = await bills()
+                await schedule(needYou: count, bills: line, prepared: count != nil)
                 refresh.setTaskCompleted(success: count != nil)
             }
             refresh.expirationHandler = { work.cancel() }
@@ -97,19 +103,19 @@ enum MailNotice {
     /// The next two notices: the coming one (with the count when `needYou` is known) and the one
     /// after it, plain. A notice already waiting is kept unless a count replaces it, so the next
     /// day's notice is always set even when iOS gives no background time and Friday is not opened.
-    static func plan(needYou: Int?, now: Date, settings: Settings, calendar: Calendar)
+    static func plan(needYou: Int?, bills: String? = nil, now: Date, settings: Settings, calendar: Calendar)
         -> [(identifier: String, fire: Date, body: String, replaces: Bool)] {
         let first = next(after: now, hour: settings.hour, minute: settings.minute, calendar: calendar)
         let second = next(after: first, hour: settings.hour, minute: settings.minute, calendar: calendar)
         return [
-            (identifier(first, calendar: calendar), first, body(needYou: needYou), needYou != nil),
+            (identifier(first, calendar: calendar), first, body(needYou: needYou, bills: bills), needYou != nil),
             (identifier(second, calendar: calendar), second, body(needYou: nil), false),
         ]
     }
 
     /// Sets the next two notices and asks iOS for background time 30 minutes before the next one
     /// still to be counted.
-    static func schedule(needYou: Int? = nil, prepared: Bool = false, now: Date = Date(),
+    static func schedule(needYou: Int? = nil, bills: String? = nil, prepared: Bool = false, now: Date = Date(),
                          calendar: Calendar = .autoupdatingCurrent) async {
         let settings = Settings.read()
         let center = UNUserNotificationCenter.current()
@@ -123,7 +129,7 @@ enum MailNotice {
         if prepared {
             UserDefaults.standard.set(dayKey(now, calendar: calendar), forKey: Keys.preparedDay)
         }
-        let planned = plan(needYou: needYou, now: now, settings: settings, calendar: calendar)
+        let planned = plan(needYou: needYou, bills: bills, now: now, settings: settings, calendar: calendar)
         // Notices for a time he no longer picks go.
         let stale = waiting.filter { id in !planned.contains { $0.identifier == id } }
         center.removePendingNotificationRequests(withIdentifiers: stale)

@@ -1284,6 +1284,13 @@ final class AideSession {
             remember(reply)
             return reply
         }
+        // A card under "Which card is it?" about a bill mail: its reminder set or completed.
+        if let bill = await dependencies.bills.choose(choice.id) {
+            notes.moveOn()
+            state.setTopic("mail")
+            record(owner: "(tapped \(choice.title))", reply: bill.text)
+            return AideReply(bill, startedFresh: false)
+        }
         let output = await messages.choose(choice.id)
         notes.moveOn()
         state.setTopic("messages")

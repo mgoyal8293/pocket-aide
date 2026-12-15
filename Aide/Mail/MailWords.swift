@@ -143,8 +143,19 @@ enum MailWords {
 
     // MARK: Bills
 
-    private static func isBills(_ text: String) -> Bool {
-        text.range(of: "^(?:anything|any|is there anything|any mail|any e-?mail|check|show|did i get any)(?: new)? (?:about|on|for|regarding|from)? ?(?:my )?(?:credit )?card (?:bills?|statements?)(?: (?:mails?|e-?mails?|came))?$", options: .regularExpression) != nil
+    /// "anything about card bills", "check my bills", "any bills in my mail", "are my card bills
+    /// paid": the bills read from mail. "show my bills" stays with Documents.
+    static func isBills(_ text: String) -> Bool {
+        let mailPlace = "(?: (?:in|from|on) (?:my )?(?:mails?|e-?mails?|gmail|inbox))?"
+        let patterns = [
+            "^(?:anything|any|is there anything|any mail|any e-?mail|check|show|did i get any)(?: new)? (?:about|on|for|regarding|from)? ?(?:my )?(?:credit )?card (?:bills?|statements?)(?: (?:mails?|e-?mails?|came))?$",
+            "^(?:please )?(?:check|scan|update|refresh|look at|go through)(?: my| the| all)?(?: credit)?(?: card)? (?:bills?|bill mails?|bill e-?mails?|statements?|card payments?)\(mailPlace)(?: (?:now|please|once|again|today))?$",
+            "^(?:any|anything|did i get any|have i got any|got any)(?: new)?(?: card)? (?:bills?|bill mails?|statements?)\(mailPlace)(?: (?:today|this week|this month))?$",
+            "^(?:did|has|have) (?:my |the )?(?:card )?(?:bills?|statements?) (?:come|came|arrived?)(?: in)?(?: (?:today|this week|this month))?$",
+            "^(?:are|is|were|was) (?:my |the |all )?(?:my )?(?:card )?bills? paid(?: (?:this month|yet))?$",
+            "^(?:my )?(?:card )?bills? status$|^status of (?:my )?(?:card )?bills?$|^bills? from (?:my )?(?:mails?|e-?mails?|gmail)$",
+        ]
+        return patterns.contains { text.range(of: $0, options: .regularExpression) != nil }
     }
 
     // MARK: Send

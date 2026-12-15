@@ -306,6 +306,10 @@ final class ChatViewModel {
                 messages.append(ChatMessage(role: .notice, text: "Weekly backup: " + report.line))
             }
             await cards.sync()
+            // Card statements and payments that came in: their reminders set or completed.
+            if let bills = await self.session.dependencies.bills.checkOnOpen() {
+                messages.append(ChatMessage(role: .notice, text: bills))
+            }
             checkingBackup = false
         }
     }
@@ -353,6 +357,14 @@ final class ChatViewModel {
         await session.dependencies.mail.prepare()
     }
 
+    /// The morning check of bill mail; the notice's bills line ("2 card bills due this week, 1
+    /// paid"), or nil.
+    func checkBills() async -> String? {
+        let bills = session.dependencies.bills
+        _ = await bills.check()
+        return bills.summaryLine()
+    }
+
     /// On every open the next two morning notices are set again, so one is always waiting. When
     /// today's notice time has passed and iOS gave no background time for it, the digests are
     /// read now, so "what did I miss?" is ready.
@@ -365,6 +377,7 @@ final class ChatViewModel {
             var prepared = false
             if due, let self {
                 prepared = await self.prepareMail() != nil
+                _ = await self.checkBills()
             }
             await MailNotice.schedule(needYou: nil, prepared: prepared)
         }
