@@ -133,6 +133,8 @@ struct AideReply: Equatable, Sendable {
     /// The card a typed or spoken "yes" or "no" answered, so its buttons show the answer.
     var answeredCard: UUID?
     var answeredYes = false
+    /// The mail cleanup a typed "undo" straight after this reply reverses.
+    var undoMail: UUID?
 }
 
 extension AideReply {
@@ -154,6 +156,7 @@ extension AideReply {
     init(_ output: MailOutput, startedFresh: Bool) {
         self.init(text: output.text, confirmation: output.confirmation, startedFresh: startedFresh,
                   spoken: output.spoken, links: output.links)
+        undoMail = output.undo
     }
 
     init(_ output: MessageOutput, startedFresh: Bool) {

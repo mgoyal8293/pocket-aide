@@ -9,6 +9,8 @@ struct MailOutput: Equatable, Sendable {
     var confirmation: UUID?
     /// What the conversation keeps in place of the text, when the text holds a message's body.
     var recorded: String?
+    /// The cleanup a typed "undo" straight after this reply reverses.
+    var undo: UUID?
 }
 
 /// An email written from what he said, shown in full and sent only on Yes.
@@ -28,6 +30,8 @@ final class MailConversationState: @unchecked Sendable {
     private var _lastShown: [MailMessage] = []
     private var _pending: PendingMailSend?
     private var _lastSendAccount: String?
+    private var _pendingCleanup: PendingMailCleanup?
+    private var _lastCleanup: MailCleanupRecord?
     private let defaults: UserDefaults?
     static let lastSendKey = "mailLastSendAccount"
 
@@ -69,6 +73,28 @@ final class MailConversationState: @unchecked Sendable {
         defaults?.set(account, forKey: Self.lastSendKey)
     }
 
+    /// The cleanup counted and shown, waiting for Yes.
+    var pendingCleanup: PendingMailCleanup? {
+        lock.lock(); defer { lock.unlock() }
+        return _pendingCleanup
+    }
+
+    func setPendingCleanup(_ pending: PendingMailCleanup?) {
+        lock.lock(); defer { lock.unlock() }
+        _pendingCleanup = pending
+    }
+
+    /// The last cleanup done, by the ids it touched, for Undo. Kept until undone or replaced.
+    var lastCleanup: MailCleanupRecord? {
+        lock.lock(); defer { lock.unlock() }
+        return _lastCleanup
+    }
+
+    func setLastCleanup(_ record: MailCleanupRecord?) {
+        lock.lock(); defer { lock.unlock() }
+        _lastCleanup = record
+    }
+
     /// Another area answered: "the second one" no longer means a mail.
     func moveOn() {
         lock.lock(); defer { lock.unlock() }
@@ -79,6 +105,7 @@ final class MailConversationState: @unchecked Sendable {
         lock.lock(); defer { lock.unlock() }
         _lastShown = []
         _pending = nil
+        _pendingCleanup = nil
     }
 }
 
@@ -94,6 +121,8 @@ struct MailDesk {
     let locale: Locale
     let now: @Sendable () -> Date
     let limits: WaitLimits
+    /// Where a long count or cleanup says how far it has got.
+    var progress: RequestProgress?
 
     /// The most messages read per account for one summary.
     static let perAccount = 25
@@ -107,10 +136,14 @@ struct MailDesk {
     // MARK: Handled without the model
 
     func answersInCode(_ text: String) -> Bool {
-        MailWords.request(text) != nil || openPosition(text) != nil
+        MailCleanupWords.request(text) != nil || MailWords.request(text) != nil || openPosition(text) != nil
     }
 
     func direct(_ text: String) async -> MailOutput? {
+        // Counting and clearing first: "list 5 senders ... then delete all mails from myntra".
+        if let cleanup = MailCleanupWords.request(text) {
+            return await self.cleanup(cleanup)
+        }
         if let position = openPosition(text) {
             let shown = state.lastShown
             return await open(shown[position - 1], others: 0)
@@ -146,7 +179,7 @@ struct MailDesk {
     // MARK: Accounts
 
     /// The accounts a request can use; a reply instead when none can be.
-    private func signedIn() async -> (live: [MailAccount], signedOut: [String], reply: MailOutput?) {
+    func signedIn() async -> (live: [MailAccount], signedOut: [String], reply: MailOutput?) {
         let all = await service.accounts()
         guard !all.isEmpty else {
             return ([], [], MailOutput(text: Self.notConnected, spoken: "Gmail isn't connected yet."))
@@ -497,6 +530,7 @@ struct MailDesk {
 
     /// Yes or Cancel under an email: sent only on Yes. Nil when the card is not an email's.
     func answer(_ id: UUID, yes: Bool) async -> MailOutput? {
+        if let cleanup = await answerCleanup(id, yes: yes) { return cleanup }
         guard let pending = state.pending, pending.id == id else { return nil }
         state.setPending(nil)
         guard yes else {
@@ -527,7 +561,7 @@ struct MailDesk {
         return error.localizedDescription
     }
 
-    private static func notes(_ problems: [String], signedOut: [String]) -> String {
+    static func notes(_ problems: [String], signedOut: [String]) -> String {
         let all = problems + signedOut.map(MailSummary.signInAgain)
         return all.isEmpty ? "" : "\n" + all.joined(separator: "\n")
     }

@@ -35,6 +35,8 @@ final class ChatViewModel {
     private(set) var pendingSend: MessageSend?
     /// Stops the request now running: the spinner's Cancel.
     @ObservationIgnored private var cancelHandle: CancelHandle?
+    /// How far a long request has got ("Moving to Trash: 1,000 of 3,100"), beside the spinner.
+    private(set) var progressLine: String?
     /// The documents, the backup and the restore, for their screens.
     let documents: DocumentLibrary
     /// "Restore from backup?" on first launch with nothing saved; gone once answered.
@@ -64,6 +66,12 @@ final class ChatViewModel {
         // A Photos change, or a tool, that finished after Friday stopped waiting says so here.
         self.session.dependencies.lateNotices.listen { [weak self] line in
             Task { @MainActor in self?.showLateText(line) }
+        }
+        self.session.dependencies.progress.listen { [weak self] line in
+            Task { @MainActor in
+                guard let self, self.isResponding else { return }
+                self.progressLine = line
+            }
         }
     }
 
@@ -145,8 +153,10 @@ final class ChatViewModel {
                                       late: @escaping @MainActor @Sendable (T) -> Void) async -> T? {
         let handle = CancelHandle()
         cancelHandle = handle
+        progressLine = nil
         defer {
             if cancelHandle === handle { cancelHandle = nil }
+            progressLine = nil
         }
         let limit = session.dependencies.waits.request
         // Run apart from whoever asked: when iOS ends an Action Button request (or anything else

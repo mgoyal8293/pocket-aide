@@ -136,8 +136,23 @@ struct ScenarioSetup: Codable, Sendable {
             var labels: [String]?
         }
 
+        /// Many made-up messages from one sender, for counting and clearing: ids "<id>-1" up to
+        /// "<id>-<count>", the newest `ago` minutes before the clock and each next one `every`
+        /// minutes older.
+        struct Many: Codable, Sendable {
+            var id: String
+            var account: String?
+            var from: String
+            var subject: String
+            var count: Int
+            var ago: Int?
+            var every: Int?
+            var labels: [String]?
+        }
+
         var accounts: [Account]
         var messages: [Message]?
+        var many: [Many]?
     }
 
     /// A saved document: its kind (a `DocumentKind` raw value: "pan", "passport", "card"), whose
@@ -293,6 +308,10 @@ struct ScenarioExpect: Codable, Sendable {
     var contactsShown: Int?
     /// Emails sent this turn.
     var mailsSent: Int?
+    /// The change this turn in how many mails are in Trash (negative when Undo brought some back).
+    var mailTrashed: Int?
+    /// The change this turn in how many mails are archived.
+    var mailArchived: Int?
     /// After a dictation: exactly what the message box holds.
     var box: String?
     /// After a dictation: whether anything was sent to Friday.

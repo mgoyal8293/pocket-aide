@@ -20,18 +20,55 @@ final class MemoryMailService: MailService, @unchecked Sendable {
     private var _accounts: [MailAccount]
     private var stored: [Stored]
     private var _sent: [Sent] = []
+    private var _relabels = 0
+    private var _headerReads = 0
     /// Every request fails as if there were no network.
     private let offline: Bool
+    /// Ids per page, so tests can make Gmail's paging take several pages.
+    private let pageSize: Int
+    /// The label changes that go through before every later one fails, as when Gmail stops
+    /// answering part way through a cleanup. Nil: all go through.
+    var relabelsBeforeFailing: Int?
 
-    init(accounts: [MailAccount], messages: [Stored] = [], offline: Bool = false) {
+    init(accounts: [MailAccount], messages: [Stored] = [], offline: Bool = false, pageSize: Int = MailLimits.idPageSize) {
         _accounts = accounts
         stored = messages
         self.offline = offline
+        self.pageSize = max(1, pageSize)
     }
 
     var sent: [Sent] {
         lock.lock(); defer { lock.unlock() }
         return _sent
+    }
+
+    /// How many label-change calls were made.
+    var relabels: Int {
+        lock.lock(); defer { lock.unlock() }
+        return _relabels
+    }
+
+    /// How many messages' headers were read.
+    var headerReads: Int {
+        lock.lock(); defer { lock.unlock() }
+        return _headerReads
+    }
+
+    /// The messages now in Trash, and those archived (out of the inbox, not in Trash).
+    var trashed: [String] {
+        lock.lock(); defer { lock.unlock() }
+        return stored.filter { $0.message.labels.contains("TRASH") }.map(\.message.id)
+    }
+
+    var archived: [String] {
+        lock.lock(); defer { lock.unlock() }
+        return stored.filter { !$0.message.labels.contains("TRASH") && !$0.message.labels.contains("INBOX") }.map(\.message.id)
+    }
+
+    /// One message's labels now.
+    func labels(_ id: String) -> [String] {
+        lock.lock(); defer { lock.unlock() }
+        return stored.first { $0.message.id == id }?.message.labels ?? []
     }
 
     func accounts() async -> [MailAccount] {
@@ -50,7 +87,15 @@ final class MemoryMailService: MailService, @unchecked Sendable {
         lock.lock(); defer { lock.unlock() }
         return stored.map(\.message).filter { message in
             guard message.account == account else { return false }
+            // Gmail's search leaves Trash out.
+            if message.labels.contains("TRASH") { return false }
             if query.inboxOnly, !message.labels.contains("INBOX") { return false }
+            if let category = query.category {
+                let tagged = message.labels.contains(category.label)
+                let untagged = !message.labels.contains { $0.hasPrefix("CATEGORY_") }
+                if !(tagged || (category == .primary && untagged)) { return false }
+            }
+            if query.notFromMe, message.fromAddress.lowercased() == account.lowercased() { return false }
             switch query.bulk {
             case .any: break
             case .exclude: if message.isBulk { return false }
@@ -92,5 +137,38 @@ final class MemoryMailService: MailService, @unchecked Sendable {
         try usable(account)
         lock.lock(); defer { lock.unlock() }
         _sent.append(Sent(account: account, to: to, subject: subject, body: body))
+    }
+
+    func ids(account: String, query: MailQuery, pageToken: String?) async throws -> MailIDPage {
+        try usable(account)
+        let all = matching(account, query).map(\.id)
+        let start = min(Int(pageToken ?? "0") ?? 0, all.count)
+        let end = min(start + min(pageSize, MailLimits.idPageSize), all.count)
+        return MailIDPage(ids: Array(all[start..<end]), next: end < all.count ? String(end) : nil)
+    }
+
+    func headers(account: String, ids: [String]) async throws -> [MailMessage] {
+        try usable(account)
+        lock.lock(); defer { lock.unlock() }
+        _headerReads += ids.count
+        return ids.compactMap { id in stored.first { $0.message.account == account && $0.message.id == id }?.message }
+    }
+
+    func relabel(account: String, ids: [String], add: [String], remove: [String]) async throws {
+        try usable(account)
+        lock.lock(); defer { lock.unlock() }
+        guard ids.count <= MailLimits.largestRelabel else {
+            throw MailError.failed("Gmail answered 400: more than 1000 ids in one call")
+        }
+        if let allowed = relabelsBeforeFailing, _relabels >= allowed {
+            throw MailError.failed("Gmail answered 500")
+        }
+        _relabels += 1
+        let wanted = Set(ids)
+        for index in stored.indices where stored[index].message.account == account && wanted.contains(stored[index].message.id) {
+            var labels = stored[index].message.labels.filter { !remove.contains($0) }
+            for label in add where !labels.contains(label) { labels.append(label) }
+            stored[index].message.labels = labels
+        }
     }
 }

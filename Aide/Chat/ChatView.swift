@@ -280,6 +280,13 @@ struct ChatView: View {
                                 .padding(.horizontal, 14)
                                 .padding(.vertical, 10)
                                 .background(Theme.panel, in: RoundedRectangle(cornerRadius: 18))
+                            // A long mail cleanup says how far it has got.
+                            if let line = model.progressLine {
+                                Text(line)
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(2)
+                            }
                             // Every wait has a limit; Cancel stops waiting at once.
                             Button("Cancel", role: .cancel) {
                                 model.cancelWaiting()

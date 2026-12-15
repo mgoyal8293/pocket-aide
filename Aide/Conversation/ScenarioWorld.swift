@@ -115,20 +115,31 @@ final class ScenarioWorld {
             MailAccount(address: $0.address, needsSignIn: $0.signedOut ?? false)
         }
         let firstAccount = mailAccounts.first?.address ?? ""
-        mail = MemoryMailService(
-            accounts: mailAccounts,
-            messages: (setup.mail?.messages ?? []).map { message in
-                let sender = MailFacts.sender(message.from)
-                let snippet = message.snippet ?? String((message.body ?? message.subject).prefix(120))
+        let single = (setup.mail?.messages ?? []).map { message -> MemoryMailService.Stored in
+            let sender = MailFacts.sender(message.from)
+            let snippet = message.snippet ?? String((message.body ?? message.subject).prefix(120))
+            return MemoryMailService.Stored(
+                message: MailMessage(id: message.id, account: message.account ?? firstAccount,
+                                     fromName: sender.name, fromAddress: sender.address,
+                                     subject: message.subject, snippet: snippet,
+                                     date: now.addingTimeInterval(-TimeInterval((message.ago ?? 60) * 60)),
+                                     labels: message.labels ?? ["INBOX"]),
+                body: message.body ?? snippet)
+        }
+        let many = (setup.mail?.many ?? []).flatMap { group -> [MemoryMailService.Stored] in
+            let sender = MailFacts.sender(group.from)
+            return (0..<max(group.count, 0)).map { index -> MemoryMailService.Stored in
+                let minutes = (group.ago ?? 60) + index * (group.every ?? 60)
                 return MemoryMailService.Stored(
-                    message: MailMessage(id: message.id, account: message.account ?? firstAccount,
+                    message: MailMessage(id: "\(group.id)-\(index + 1)", account: group.account ?? firstAccount,
                                          fromName: sender.name, fromAddress: sender.address,
-                                         subject: message.subject, snippet: snippet,
-                                         date: now.addingTimeInterval(-TimeInterval((message.ago ?? 60) * 60)),
-                                         labels: message.labels ?? ["INBOX"]),
-                    body: message.body ?? snippet)
-            },
-            offline: offline)
+                                         subject: "\(group.subject) \(index + 1)", snippet: group.subject,
+                                         date: now.addingTimeInterval(-TimeInterval(minutes * 60)),
+                                         labels: group.labels ?? ["INBOX"]),
+                    body: group.subject)
+            }
+        }
+        mail = MemoryMailService(accounts: mailAccounts, messages: single + many, offline: offline)
         let model = ScenarioModelBox()
         self.model = model
         var dependencies = ToolRegistry.Dependencies(
@@ -166,6 +177,8 @@ final class ScenarioWorld {
         var contacts: [String]
         var albums: [String: Int]
         var mailsSent: Int
+        var mailTrashed: Int
+        var mailArchived: Int
         var documents: Int
     }
 
@@ -179,6 +192,8 @@ final class ScenarioWorld {
             contacts: ((try? contacts.all()) ?? []).map { "\($0.id)|\($0.name)|\($0.phones.map(\.number))|\($0.emails)|\($0.note)" },
             albums: Dictionary(photos.allAlbums.map { ($0.title, $0.members.count) }, uniquingKeysWith: { first, _ in first }),
             mailsSent: mail.sent.count,
+            mailTrashed: mail.trashed.count,
+            mailArchived: mail.archived.count,
             documents: ((try? documents.all()) ?? []).count)
     }
 

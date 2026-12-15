@@ -71,6 +71,12 @@ final class AideSession {
             state.setOwnerMessage(text)
             return answered
         }
+        // "undo" straight after a mail cleanup: the mail it moved goes back.
+        if ["undo", "undo it", "undo that", "undo this"].contains(YesWords.normalized(text)), case .mail(let token)? = lastUndo {
+            lastUndo = nil
+            state.setOwnerMessage(text)
+            return await undoMailCleanup(token)
+        }
         // "undo" typed after photos were saved: the same as the Undo button under them.
         if ["undo", "undo it", "undo that", "undo this"].contains(YesWords.normalized(text)), let last = lastUndo,
            dependencies.reminderState.lastMove == nil {
@@ -82,6 +88,8 @@ final class AideSession {
             case .note(let id):
                 if noteHasReminder(id) { return AideReply(text: await undoPictureNote(id), startedFresh: false) }
                 return AideReply(text: undoNote(id), startedFresh: false)
+            case .mail(let token):
+                return await undoMailCleanup(token)
             }
         }
         let reply = await replyToMessage(text)
@@ -94,6 +102,16 @@ final class AideSession {
         case photos(UUID)
         case note(UUID)
         case contact(UUID)
+        case mail(UUID)
+    }
+
+    /// Undo for the last mail cleanup: the mail it moved comes back, by the ids it touched.
+    func undoMailCleanup(_ token: UUID) async -> AideReply {
+        state.noteTap(at: dependencies.now())
+        let output = await mail.undoCleanup(token)
+        notes.moveOn()
+        record(owner: "(undo the mail cleanup)", reply: output.text)
+        return AideReply(output, startedFresh: false)
     }
 
     private var lastUndo: UndoButton?
@@ -111,6 +129,8 @@ final class AideSession {
             lastUndo = .note(id)
         } else if let token = reply.undoContact {
             lastUndo = .contact(token)
+        } else if let token = reply.undoMail {
+            lastUndo = .mail(token)
         }
     }
 
