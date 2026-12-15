@@ -277,7 +277,8 @@ over the old one).
     and how many were looked at (*"counted 1,240 in Promotions"*). Every matching mail is counted
     with Gmail's own paging; the brands are picked from the headers of the newest 150 per account
     (Gmail allows one account 6,000 quota units a minute and a header read costs 20, so reading
-    every header of 1,000+ mails would take minutes), then each brand's mail is counted in full.
+    every header of 1,000+ mails would take minutes), then every brand picked in any account is
+    counted in full in every account.
   - **Clear by sender, category and age.** *"Trash all Myntra mails in Promotions"*, *"archive
     promotions older than a month"*, *"clear social from last year"*, or the count and the clear in
     one message (*"list down 5 senders in promotion, then delete all mails from myntra in
@@ -289,8 +290,10 @@ over the old one).
     *"Moving to Trash: 1,000 of 3,100"* beside the spinner and **Cancel** working throughout. The
     reply says exactly what was done (*"Moved 312 to Trash - recoverable for 30 days"*); if a page
     fails or the request is stopped, it says how many moved and how many did not, never all.
-    *"Undo"* straight after (or *"undo the cleanup"* later) puts back exactly the mail it moved, by
-    the ids it touched - out of Trash and back into the inbox, or back from the archive. A request
+    **Undo** under the reply (or a typed *"undo"* straight after, or *"undo the cleanup"* later)
+    puts back exactly the mail it moved, by the ids it touched - out of Trash and back into the
+    inbox, or back from the archive - including any page Gmail did not answer for, which may have
+    moved. A request
     that names no sender, category or age (*"delete all mails"*) is asked about, never done.
   - **What is kept on the iPhone.** One line per new mail (sender, subject, a due date or amount
     from it) - never a mail's text - in Friday's own storage, readable after the phone's first

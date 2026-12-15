@@ -63,6 +63,14 @@ struct ChatMessage: Identifiable, Equatable {
     var documents: [DocumentCard] = []
     /// An "Open Documents" button under the reply.
     var opensDocuments = false
+    /// Undo under a reply that moved mail to Trash or archived it.
+    var mailUndo: MailUndoButton?
+}
+
+/// Undo under a mail cleanup: the cleanup it reverses, and whether it was used.
+struct MailUndoButton: Equatable {
+    let token: UUID
+    var used = false
 }
 
 /// Undo under a contact reply: the change it reverses, and whether it was used.

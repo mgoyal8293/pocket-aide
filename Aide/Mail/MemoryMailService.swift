@@ -29,6 +29,9 @@ final class MemoryMailService: MailService, @unchecked Sendable {
     /// The label changes that go through before every later one fails, as when Gmail stops
     /// answering part way through a cleanup. Nil: all go through.
     var relabelsBeforeFailing: Int?
+    /// The label changes answered before every later one is made but never answered, as when
+    /// Gmail does the work and the answer is lost. Nil: all are answered.
+    var relabelsBeforeHanging: Int?
 
     init(accounts: [MailAccount], messages: [Stored] = [], offline: Bool = false, pageSize: Int = MailLimits.idPageSize) {
         _accounts = accounts
@@ -156,6 +159,14 @@ final class MemoryMailService: MailService, @unchecked Sendable {
 
     func relabel(account: String, ids: [String], add: [String], remove: [String]) async throws {
         try usable(account)
+        let hangs = try applyLabels(account: account, ids: ids, add: add, remove: remove)
+        if hangs {
+            try await Task.sleep(for: .seconds(60))
+        }
+    }
+
+    /// The change itself; true when its answer should never come.
+    private func applyLabels(account: String, ids: [String], add: [String], remove: [String]) throws -> Bool {
         lock.lock(); defer { lock.unlock() }
         guard ids.count <= MailLimits.largestRelabel else {
             throw MailError.failed("Gmail answered 400: more than 1000 ids in one call")
@@ -163,6 +174,7 @@ final class MemoryMailService: MailService, @unchecked Sendable {
         if let allowed = relabelsBeforeFailing, _relabels >= allowed {
             throw MailError.failed("Gmail answered 500")
         }
+        let hangs = relabelsBeforeHanging.map { _relabels >= $0 } ?? false
         _relabels += 1
         let wanted = Set(ids)
         for index in stored.indices where stored[index].message.account == account && wanted.contains(stored[index].message.id) {
@@ -170,5 +182,6 @@ final class MemoryMailService: MailService, @unchecked Sendable {
             for label in add where !labels.contains(label) { labels.append(label) }
             stored[index].message.labels = labels
         }
+        return hangs
     }
 }

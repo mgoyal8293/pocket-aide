@@ -94,6 +94,7 @@ final class GmailService: MailService, @unchecked Sendable {
         struct Ref: Decodable { let id: String }
         let messages: [Ref]?
         let resultSizeEstimate: Int?
+        let nextPageToken: String?
     }
 
     private struct Header: Decodable {
@@ -180,13 +181,9 @@ final class GmailService: MailService, @unchecked Sendable {
 
     // MARK: Cleanup: ids, headers and labels
 
-    private struct IDPageResponse: Decodable {
-        struct Ref: Decodable { let id: String }
-        let messages: [Ref]?
-        let nextPageToken: String?
-    }
-
-    /// `messages.list` with Gmail's own paging: ids only, up to 500 a page (5 quota units a page).
+    /// `messages.list` with Gmail's own paging: ids only, up to 500 a page. A page costs 5 quota
+    /// units and a header read (`messages.get`, metadata) 20, against 6,000 a minute per account
+    /// (https://developers.google.com/workspace/gmail/api/reference/quota).
     func ids(account: String, query: MailQuery, pageToken: String?) async throws -> MailIDPage {
         var components = URLComponents(string: Self.base + "/messages")!
         var items = [
@@ -197,7 +194,7 @@ final class GmailService: MailService, @unchecked Sendable {
         components.queryItems = items
         guard let url = components.url else { return MailIDPage(ids: [], next: nil) }
         let data = try await call(account) { _ in URLRequest(url: url) }
-        let page = try JSONDecoder().decode(IDPageResponse.self, from: data)
+        let page = try JSONDecoder().decode(ListResponse.self, from: data)
         let next = page.nextPageToken.flatMap { $0.isEmpty ? nil : $0 }
         return MailIDPage(ids: (page.messages ?? []).map(\.id), next: next)
     }

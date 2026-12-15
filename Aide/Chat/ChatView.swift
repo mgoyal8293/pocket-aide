@@ -263,6 +263,8 @@ struct ChatView: View {
                             model.reopen(send)
                         }, onUndoPhotos: {
                             Task { await model.undoPhotos(messageID: message.id) }
+                        }, onUndoMail: {
+                            Task { await model.undoMail(messageID: message.id) }
                         }, loadThumbnail: { thumb in
                             await model.thumbnail(thumb)
                         }, loadNotePicture: { name in
@@ -649,6 +651,7 @@ private struct MessageRow: View {
     let onChoose: (MessageChoice) -> Void
     let onReopen: (MessageSend) -> Void
     let onUndoPhotos: () -> Void
+    let onUndoMail: () -> Void
     let loadThumbnail: (PhotoThumb) async -> Data?
     let loadNotePicture: (String) -> Data?
     let onOpenDocument: (UUID?) -> Void
@@ -703,6 +706,19 @@ private struct MessageRow: View {
                 }
                 if !message.links.isEmpty {
                     WebLinks(links: message.links)
+                }
+                // Undo under a mail cleanup: the mail it moved goes back.
+                if let undo = message.mailUndo {
+                    if undo.used {
+                        Text("You chose Undo")
+                            .font(.footnote)
+                            .foregroundStyle(Theme.textSecondary)
+                    } else {
+                        Button("Undo", action: onUndoMail)
+                            .font(.footnote.weight(.medium))
+                            .buttonStyle(.bordered)
+                            .disabled(!canAnswer)
+                    }
                 }
                 if !message.contacts.isEmpty || message.contactUndo != nil {
                     ContactCards(cards: message.contacts, undo: message.contactUndo, enabled: canAnswer,

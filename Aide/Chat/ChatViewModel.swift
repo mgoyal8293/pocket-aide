@@ -432,6 +432,21 @@ final class ChatViewModel {
         speakIfOn(text)
     }
 
+    /// The owner tapped Undo under a mail cleanup: the mail it moved goes back, by its ids.
+    func undoMail(messageID: UUID) async {
+        guard !isResponding,
+              let index = messages.firstIndex(where: { $0.id == messageID }),
+              let undo = messages[index].mailUndo, !undo.used
+        else { return }
+        messages[index].mailUndo?.used = true
+        isResponding = true
+        defer { isResponding = false }
+        let session = self.session
+        let token = undo.token
+        guard let reply = await waitFor({ await session.undoMailCleanup(token) }, late: { [weak self] in self?.showLateReply($0) }) else { return }
+        await show(reply)
+    }
+
     /// The owner tapped Undo under photos added or moved to an album.
     func undoPhotos(messageID: UUID) async {
         guard !isResponding,
@@ -583,7 +598,8 @@ final class ChatViewModel {
             photoUndo: reply.undoPhotos.map { PhotoUndoButton(token: $0) },
             pictureNotes: reply.pictureNotes,
             documents: reply.documents,
-            opensDocuments: reply.opensDocuments
+            opensDocuments: reply.opensDocuments,
+            mailUndo: reply.undoMail.map { MailUndoButton(token: $0) }
         ))
         if let send = reply.messageSend {
             pendingSend = send

@@ -503,6 +503,9 @@ extension MailDesk {
         var problems: [String] = []
         var read = 0
         var interrupted = false
+        // First every account: its ids counted, and the brands in its newest headers.
+        var samples: [(address: String, seen: [String: Int])] = []
+        var candidates = Set<String>()
         for account in live {
             let address = account.address
             do {
@@ -512,24 +515,19 @@ extension MailDesk {
                 }
                 counted += all.ids.count
                 if !all.complete { capped.append(address) }
+                var seen: [String: Int] = [:]
                 if !all.ids.isEmpty {
                     progress?.post("Reading who sent the newest \(min(all.ids.count, Self.brandSample)) in \(address)...")
                     let sample = try await readHeaders(address, Array(all.ids.prefix(Self.brandSample)))
-                    var inSample: [String: Int] = [:]
                     for message in sample {
                         let brand = Self.brand(message.fromAddress)
-                        inSample[brand, default: 0] += 1
+                        seen[brand, default: 0] += 1
                         if names[brand] == nil, !message.fromName.isEmpty { names[brand] = message.fromName }
                     }
-                    let candidates = inSample.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }
-                        .prefix(Self.candidateBrands)
-                    for (brand, seen) in candidates {
-                        var byBrand = query
-                        byBrand.from = brand
-                        let mine = try await allIDs(address, byBrand, cap: Self.largestCount)
-                        // A search that found fewer than the headers showed never lowers the count.
-                        counts[brand, default: 0] += max(mine.ids.count, seen)
-                    }
+                    let top = seen.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }
+                        .prefix(Self.candidateBrands).map(\.key)
+                    candidates.formUnion(top)
+                    samples.append((address, seen))
                 }
                 read += 1
             } catch MailError.signedOut(let who) {
@@ -539,6 +537,28 @@ extension MailDesk {
                 break
             } catch {
                 problems.append("Couldn't count \(address): \(Self.reason(error)).")
+            }
+        }
+        // Then every brand any account picked is counted in full in every account, so a brand's
+        // total is the same mail a cleanup of it would find.
+        if !interrupted {
+            counting: for (address, seen) in samples {
+                do {
+                    for brand in candidates.sorted() {
+                        progress?.post("Counting \(brand) in \(address)...")
+                        var byBrand = query
+                        byBrand.from = brand
+                        let mine = try await allIDs(address, byBrand, cap: Self.largestCount)
+                        // A search that found fewer than the headers showed never lowers the count.
+                        let total = max(mine.ids.count, seen[brand] ?? 0)
+                        if total > 0 { counts[brand, default: 0] += total }
+                    }
+                } catch where Self.stopped(error) {
+                    interrupted = true
+                    break counting
+                } catch {
+                    problems.append("Couldn't count every brand in \(address): \(Self.reason(error)).")
+                }
             }
         }
         progress?.post(nil)
@@ -562,7 +582,7 @@ extension MailDesk {
             lines.append("Only the newest \(number(Self.largestCount)) were counted in \(Self.list(capped)); there are more.")
         }
         if interrupted {
-            lines.append("Counting stopped part way, so these numbers are from \(read) of \(live.count) account\(live.count == 1 ? "" : "s").")
+            lines.append("Counting stopped part way, so these numbers are not complete.")
         }
         let text = lines.joined(separator: "\n") + Self.notes(problems, signedOut: signedOut)
         let spoken = ranked.first.map { "\($0.key) sends the most: \(number($0.value))." } ?? "I found no mail to count."
@@ -599,7 +619,7 @@ extension MailDesk {
                     var inbox = query
                     inbox.inboxOnly = true
                     let wanted = Set(found.ids)
-                    inInbox = try await allIDs(address, inbox, cap: Self.largestClear * 2).ids.filter { wanted.contains($0) }
+                    inInbox = try await allIDs(address, inbox, cap: Self.largestClear).ids.filter { wanted.contains($0) }
                 }
                 parts.append(PendingMailCleanup.Part(account: address, ids: found.ids, inInbox: inInbox))
             } catch MailError.signedOut(let who) {
@@ -646,7 +666,7 @@ extension MailDesk {
             }
         }
         if action == .trash {
-            lines.append("Trash keeps them 30 days, and you can say \"undo\" afterwards to bring them back. Nothing is deleted for good.")
+            lines.append("Trash keeps them 30 days, and Undo afterwards brings them back. Nothing is deleted for good.")
         }
         if !capped.isEmpty {
             lines.append("\(Self.list(capped)) has more than \(number(Self.largestClear)); this moves the newest \(number(Self.largestClear)) there - ask again for the rest.")
@@ -681,6 +701,8 @@ extension MailDesk {
         var stoppedEarly = false
         progress?.post("\(verbing): 0 of \(number(total))")
         accounts: for part in pending.parts {
+            // What Undo puts back: the pages that moved, and any page whose answer never came -
+            // it may have moved, and putting back mail that never moved changes nothing.
             var doneIDs: [String] = []
             defer {
                 if !doneIDs.isEmpty {
@@ -702,10 +724,12 @@ extension MailDesk {
                     progress?.post("\(verbing): \(number(moved)) of \(number(total))")
                 } catch WaitError.timedOut {
                     unsure += chunk.count
+                    doneIDs += chunk
                     failures.append("Gmail didn't answer in time for \(number(chunk.count)) in \(part.account), so those may or may not have moved; I stopped there for that account.")
                     break
                 } catch where Self.stopped(error) {
                     unsure += chunk.count
+                    doneIDs += chunk
                     stoppedEarly = true
                     break accounts
                 } catch MailError.signedOut(let who) {
@@ -719,7 +743,8 @@ extension MailDesk {
         }
         progress?.post(nil)
         let record = MailCleanupRecord(id: UUID(), action: pending.action, what: pending.what, parts: done)
-        if moved > 0 { state.setLastCleanup(record) }
+        let undoable = moved > 0 || unsure > 0
+        if undoable { state.setLastCleanup(record) }
         let notMoved = total - moved - unsure
         var lines: [String] = []
         let place = pending.action == .trash ? "to Trash" : "out of the inbox"
@@ -731,10 +756,12 @@ extension MailDesk {
             lines.append(pending.action == .trash
                          ? "Moved \(number(moved)) of \(number(total)) to Trash - recoverable for 30 days."
                          : "Archived \(number(moved)) of \(number(total)) - out of the inbox, still in All Mail.")
+        } else if unsure > 0 {
+            lines.append("I can't confirm any of the \(number(total)) moved \(place).")
         } else {
             lines.append("None of the \(number(total)) were moved \(place).")
         }
-        if notMoved > 0, moved > 0 {
+        if notMoved > 0, moved > 0 || unsure > 0 {
             lines.append("\(number(notMoved)) were not moved.")
         }
         if unsure > 0 {
@@ -744,11 +771,13 @@ extension MailDesk {
             lines.append("It stopped before the end because the request was stopped.")
         }
         lines += failures
-        if moved > 0 {
-            lines.append("Say \"undo\" to put \(moved == 1 ? "it" : "them") back.")
+        if undoable {
+            lines.append(moved > 0
+                         ? "Say \"undo\" or tap Undo to put \(moved + unsure == 1 ? "it" : "them") back."
+                         : "Say \"undo\" or tap Undo to put back any that did move.")
         }
         var output = MailOutput(text: lines.joined(separator: "\n"), spoken: lines.first)
-        if moved > 0 { output.undo = record.id }
+        if undoable { output.undo = record.id }
         return output
     }
 

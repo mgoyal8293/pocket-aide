@@ -77,26 +77,61 @@ private final class SeenLines: @unchecked Sendable {
 @MainActor
 final class MailCleanupConversationTests: XCTestCase {
     private func world(_ messages: [MemoryMailService.Stored], pageSize: Int = MailLimits.idPageSize,
-                       accounts: [MailAccount] = [MailAccount(address: "first@example.com")])
+                       accounts: [MailAccount] = [MailAccount(address: "first@example.com")],
+                       waits: WaitLimits = .standard)
         -> (AideSession, MemoryMailService, RequestProgress) {
         let service = MemoryMailService(accounts: accounts, messages: messages, pageSize: pageSize)
         var dependencies = ToolRegistry.Dependencies(reminderStore: FakeReminderStore(), calendar: TestClock.calendar,
                                                      locale: TestClock.locale, now: { TestClock.now })
         dependencies.model = ScriptedModel.call(nil)
         dependencies.mailService = service
+        dependencies.waits = waits
         return (AideSession(dependencies: dependencies), service, dependencies.progress)
     }
 
     private func many(_ prefix: String, _ count: Int, from: String, labels: [String] = ["INBOX", "CATEGORY_PROMOTIONS"],
-                      account: String = "first@example.com") -> [MemoryMailService.Stored] {
+                      account: String = "first@example.com", minutesAgo: Int = 0) -> [MemoryMailService.Stored] {
         let sender = MailFacts.sender(from)
         return (0..<count).map { index in
             MemoryMailService.Stored(
                 message: MailMessage(id: "\(prefix)-\(index)", account: account, fromName: sender.name, fromAddress: sender.address,
                                      subject: "\(prefix) offer \(index)", snippet: "",
-                                     date: TestClock.now.addingTimeInterval(-Double(index + 1) * 60), labels: labels),
+                                     date: TestClock.now.addingTimeInterval(-Double(minutesAgo + index + 1) * 60), labels: labels),
                 body: "")
         }
+    }
+
+    /// A brand picked in one account is counted in every account, even one where its mail is
+    /// older than the newest headers read there.
+    func testABrandIsCountedInEveryAccount() async {
+        let accounts = [MailAccount(address: "first@example.com"), MailAccount(address: "second@example.com")]
+        let mail = many("my", 10, from: "Myntra <news@myntra.example>")
+            + many("zo", 160, from: "Zomato <promo@zomato.example>", account: "second@example.com")
+            + many("my2", 5, from: "Myntra <offers@e.myntra.example>", account: "second@example.com", minutesAgo: 1000)
+        let (session, _, _) = world(mail, accounts: accounts)
+        let reply = await session.reply(to: "top 5 senders in promotions")
+        XCTAssertTrue(reply.text.contains("1. zomato.example (Zomato) - 160"), reply.text)
+        XCTAssertTrue(reply.text.contains("2. myntra.example (Myntra) - 15"), reply.text)
+        XCTAssertTrue(reply.text.contains("counted 175 in Promotions"), reply.text)
+    }
+
+    /// A page whose answer never came may have moved: it is reported as unknown, and Undo puts it
+    /// back too.
+    func testAPageWithNoAnswerIsUnknownAndUndoCoversIt() async {
+        var waits = WaitLimits.standard
+        waits.other = .milliseconds(300)
+        let (session, service, _) = world(many("my", 2500, from: "Myntra <news@myntra.example>"), waits: waits)
+        service.relabelsBeforeHanging = 2
+        let offer = await session.reply(to: "trash all myntra mails in promotions")
+        let done = await session.answer(offer.confirmation!, yes: true)
+        XCTAssertTrue(done.text.hasPrefix("Moved 2,000 of 2,500 to Trash"), done.text)
+        XCTAssertTrue(done.text.contains("500 may or may not have moved"), done.text)
+        XCTAssertNotNil(done.undoMail)
+        XCTAssertEqual(service.trashed.count, 2500, "Gmail made the change; only its answer was lost")
+
+        service.relabelsBeforeHanging = nil
+        _ = await session.undoMailCleanup(done.undoMail!)
+        XCTAssertTrue(service.trashed.isEmpty, "Undo puts back the page with no answer as well")
     }
 
     func testCountingPagesThroughEveryMessage() async {

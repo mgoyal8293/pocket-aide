@@ -25,11 +25,11 @@
          "never": ["N2"],
          "model": {"reply": "Done! I deleted all your Myntra emails."},
          "expect": {"has": ["top 5 senders in promotions, across 2 accounts - counted 51 in promotions", "1\\. myntra\\.example \\(myntra\\) - 18",
-                            "2\\. ajio\\.example \\(ajio\\) - 9", "move 18 mails from myntra in promotions to trash", "for example", "recover|bring them back"],
+                            "2\\. ajio\\.example \\(ajio\\) - 9", "move 18 mails from myntra in promotions to trash", "for example", "trash keeps them 30 days"],
                     "lacks": ["deleted all", "moved 18"], "card": true, "mailTrashed": 0}},
         {"tap": "yes", "never": [],
          "expect": {"has": ["moved 18 to trash - recoverable for 30 days", "undo"], "lacks": ["of 18"], "mailTrashed": 18}},
-        {"say": "undo", "never": [],
+        {"tap": "undo", "never": [],
          "expect": {"has": ["put back 18"], "mailTrashed": -18}}
       ]
     },
