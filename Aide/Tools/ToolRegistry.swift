@@ -156,7 +156,7 @@ enum ToolRegistry {
         /// The link between each card (or biller), its bill cycles and their reminders, and the
         /// bill mail already read.
         var billLedger: BillLedger {
-            BillLedger(defaults: appDefaults)
+            BillLedger(defaults: appDefaults, now: now)
         }
 
         /// Card statements and bills from mail set the due reminder; payment mail completes it.

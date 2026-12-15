@@ -47,7 +47,8 @@ enum MailFacts {
 
     // MARK: Facts
 
-    private static let amountPattern = "(?:₹|Rs\\.?|INR|\\$|USD|€|EUR|£|GBP)\\s?[0-9](?:[0-9,]*[0-9])?(?:\\.[0-9]{1,2})?"
+    /// An amount with its currency: "₹12,340", "Rs. 1,250.50", "$40". Bill mail reads with it too.
+    static let amountPattern ="(?:₹|Rs\\.?|INR|\\$|USD|€|EUR|£|GBP)\\s?[0-9](?:[0-9,]*[0-9])?(?:\\.[0-9]{1,2})?"
     private static let monthName = "(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\\.?"
     private static var datePattern: String {
         "(?:\\d{1,2}(?:st|nd|rd|th)?\\s+\(monthName)(?:,?\\s+\\d{4})?|\(monthName)\\s+\\d{1,2}(?:st|nd|rd|th)?(?:,?\\s+\\d{4})?|\\d{1,2}[/-]\\d{1,2}[/-]\\d{2,4})"

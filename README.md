@@ -275,9 +275,13 @@ over the old one).
     asks one short question with the cards to tap, and never guesses. Water, electricity, phone and
     property-tax bills from known senders (BESCOM, Tata Power, BWSSB, Airtel, Jio, BBMP and others)
     get a due reminder the same way when the mail gives a due date. Bill mail is checked when you
-    open Friday (at most every 15 minutes), before the morning notice, and on *"check my bills"*
-    (also *"anything about card bills"*, *"any bills in my mail"*, *"did my card bills come"*);
-    the notice and *"what did I miss?"* carry one line, *"2 card bills due this week, 1 paid"*.
+    open Friday (at most every 15 minutes) and before the morning notice, acting by itself and
+    saying in the chat what it changed; and on *"check my bills"* (also *"anything about card
+    bills"*, *"any bills in my mail"*, *"did my card bills come"*), where a new reminder is set at
+    once and any change to a reminder that already exists - updated, completed, part paid - is
+    shown with **Yes** and **Cancel** and made only on **Yes** (**Cancel** leaves it, and that mail
+    is not acted on again). One check runs at a time, so no mail is counted twice. The notice and
+    *"what did I miss?"* carry one line, *"2 card bills due this week, 1 paid"*.
     Only a card's last 4 digits ever appear in a reply, reminder or notice, and none of it goes to
     the on-device model. Each mail is acted on once.
   - **Send.** *"Email Rahul I'll be late"* (also *"email rahul@example.com about rent: paid

@@ -22,7 +22,7 @@ struct CardDueReminders {
         let cards = ((try? vault.all()) ?? []).filter { $0.kind == .card && $0.dueDay != nil }
         guard !cards.isEmpty else { return [] }
         var cycles = defaults.dictionary(forKey: Self.cyclesKey) as? [String: String] ?? [:]
-        let ledger = BillLedger(defaults: defaults)
+        let ledger = BillLedger(defaults: defaults, now: now)
         let today = now()
         let needed = cards.compactMap { card -> (StoredDocument, Date, String)? in
             guard let day = card.dueDay else { return nil }
@@ -76,13 +76,17 @@ struct CardDueReminders {
         return String(format: "%04d-%02d", parts.year ?? 0, parts.month ?? 0)
     }
 
+    /// When a bill's reminder comes: 9 am three days before it is due; five minutes from now when
+    /// that has passed. The card's due-day reminder and the one a statement mail sets both use it.
+    static func moment(due: Date, now: Date, calendar: Calendar) -> Date {
+        let lead = calendar.date(byAdding: .day, value: -leadDays, to: due) ?? due
+        let moment = calendar.date(bySettingHour: 9, minute: 0, second: 0, of: lead) ?? lead
+        return moment > now ? moment : now.addingTimeInterval(5 * 60)
+    }
+
     /// "HDFC card payment due in 3 days", at 9 am three days before; sooner when that has passed.
     static func draft(_ card: StoredDocument, due: Date, now: Date, calendar: Calendar, locale: Locale) -> ReminderDraft {
-        let lead = calendar.date(byAdding: .day, value: -leadDays, to: due) ?? due
-        var moment = calendar.date(bySettingHour: 9, minute: 0, second: 0, of: lead) ?? lead
-        if moment <= now {
-            moment = now.addingTimeInterval(5 * 60)
-        }
+        let moment = Self.moment(due: due, now: now, calendar: calendar)
         let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: moment), to: calendar.startOfDay(for: due)).day ?? leadDays
         let when: String
         switch days {

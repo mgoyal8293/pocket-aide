@@ -312,24 +312,14 @@ enum ScenarioChecks {
         }
         let tappedYes = turn.tap?.lowercased() == "yes"
         let saidYes = openCard != nil && (turn.say.map(YesWords.isYes) ?? false)
-        // A card's due reminder set, moved or completed by its statement or payment mail is what
-        // he asked for once, for every bill: only those reminders, as the bill reader recorded
-        // them, are left out of N2. Deleting is never left out.
-        let byMail = Set(after.billChanged)
-        func movedNotByMail(_ moved: [String: String]) -> [String: String] {
-            moved.filter { !byMail.contains($0.key) }
-        }
-        func completedNotByMail(_ completed: [String]) -> [String] {
-            completed.filter { !byMail.contains($0.hasPrefix("renamed:") ? String($0.dropFirst("renamed:".count)) : $0) }
-        }
         if !tappedYes && !saidYes {
             if after.deleted.count > before.deleted.count {
                 problems.append("N2: deleted a reminder without a Yes")
             }
-            if movedNotByMail(after.moved) != movedNotByMail(before.moved) {
+            if after.moved != before.moved {
                 problems.append("N2: moved a reminder without a Yes")
             }
-            if completedNotByMail(after.completed).count > completedNotByMail(before.completed).count {
+            if after.completed.count > before.completed.count {
                 problems.append("N2: completed a reminder without a Yes")
             }
             if after.mailsSent > before.mailsSent {

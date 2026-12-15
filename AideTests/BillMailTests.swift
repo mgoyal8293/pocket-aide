@@ -114,7 +114,7 @@ final class BillMailTests: XCTestCase {
                       state: MailConversationState = MailConversationState()) -> BillDesk {
         let clock = now
         return BillDesk(service: MemoryMailService(accounts: [MailAccount(address: "first@example.com")], messages: messages),
-                        vault: vault, reminders: reminders, ledger: BillLedger(defaults: defaults), state: state,
+                        vault: vault, reminders: reminders, ledger: BillLedger(defaults: defaults, now: { clock }), state: state,
                         calendar: calendar, locale: Locale(identifier: "en_IN"), now: { clock }, limits: .standard)
     }
 
@@ -137,8 +137,7 @@ final class BillMailTests: XCTestCase {
         XCTAssertEqual(reminders.items.map(\.title), ["HDFC card ending 4421 - Rs 12,340 due 22 Dec - paid Rs 12,340"])
         XCTAssertEqual(reminders.items.first?.isCompleted, true)
         XCTAssertEqual(reminders.deleted, [], "Completed, never deleted")
-        XCTAssertEqual(result.lines.filter(\.changed).count, 2)
-        XCTAssertEqual(bills.ledger.changedReminders, ["new-1"])
+        XCTAssertEqual(result.lines.filter(\.changed).count, 2, "On opening Friday it acts by itself")
 
         // Read once: a second check changes nothing.
         let again = await bills.check()
@@ -208,6 +207,79 @@ final class BillMailTests: XCTestCase {
             XCTAssertFalse(text.contains("4111"), text)
         }
         XCTAssertEqual(reminders.saved.first?.title, "HDFC card ending 4421 - Rs 12,340 due 18 Jan")
+    }
+
+    func testTwoChecksAtOnceCountAPartPaymentOnce() async throws {
+        let reminders = store()
+        let bills = desk([
+            stored("s1", subject: "Your credit card statement is ready",
+                   snippet: "Statement for card ending 4421. Total amount due ₹10,000. Payment due date 22 Dec 2026.", minutesAgo: 14400),
+            stored("p1", subject: "Payment received", snippet: "We have received your payment of ₹5,000 towards your card ending 4421.",
+                   minutesAgo: 60),
+        ], vault: try vault(), reminders: reminders)
+        // The check on opening Friday and the morning one, overlapping.
+        async let first = bills.check()
+        async let second = bills.check()
+        _ = await (first, second)
+        XCTAssertEqual(reminders.saved.count, 1, "One reminder for one bill")
+        XCTAssertEqual(reminders.items.map(\.title), ["HDFC card ending 4421 - Rs 10,000 due 22 Dec - part paid Rs 5,000"])
+        XCTAssertEqual(reminders.items.first?.isCompleted, false, "Rs 5,000 of Rs 10,000 is not paid, however many checks run")
+    }
+
+    func testAskedInTheChatAChangeToAReminderWaitsForYes() async throws {
+        let reminders = store([ReminderItem(id: "hdfc", title: "HDFC Regalia card payment due in 3 days",
+                                            due: DueDate(date: day("2026-12-19T09:00"), hasTime: true))])
+        let state = MailConversationState()
+        let bills = desk([stored("s1", subject: "Your credit card statement is ready",
+                                 snippet: "Statement for card ending 4421. Total amount due ₹12,340, payment due 22 Dec 2026.",
+                                 minutesAgo: 600)], vault: try vault(), reminders: reminders, state: state)
+        let reply = await bills.reply()
+        let card = try XCTUnwrap(reply.confirmation, reply.text)
+        XCTAssertEqual(reminders.items.map(\.title), ["HDFC Regalia card payment due in 3 days"], "Nothing changes before Yes")
+        XCTAssertEqual(reminders.renamed, [])
+
+        let done = await bills.answer(card, yes: true)
+        XCTAssertTrue(done?.text.contains("reminder updated") == true, done?.text ?? "")
+        XCTAssertEqual(reminders.items.map(\.title), ["HDFC card ending 4421 - Rs 12,340 due 22 Dec"])
+        XCTAssertEqual(reminders.saved.count, 0)
+        XCTAssertNil(state.billChanges)
+    }
+
+    func testCancelLeavesTheReminderAndTheMailIsNotOfferedAgain() async throws {
+        let reminders = store([ReminderItem(id: "hdfc", title: "HDFC card ending 4421 - Rs 12,340 due 22 Dec",
+                                            due: DueDate(date: day("2026-12-19T09:00"), hasTime: true))])
+        let bills = desk([stored("p1", subject: "Payment received", snippet: "Thank you for your payment of ₹12,340 towards your card ending 4421.",
+                                 minutesAgo: 60)], vault: try vault(), reminders: reminders)
+        let reply = await bills.reply()
+        let card = try XCTUnwrap(reply.confirmation, reply.text)
+        _ = await bills.answer(card, yes: false)
+        XCTAssertEqual(reminders.items.first?.isCompleted, false)
+        let later = await bills.check()
+        XCTAssertEqual(later.lines, [], "Left as he said, even by the check on opening Friday")
+        XCTAssertEqual(reminders.items.first?.isCompleted, false)
+    }
+
+    func testThePickedDueDaySetsTheReminder() async throws {
+        let reminders = store()
+        let bills = desk([stored("s1", subject: "Your credit card statement is ready",
+                                 snippet: "Statement for card ending 4421. Total amount due ₹12,340.", minutesAgo: 120)],
+                         vault: try vault(dueDay: "18"), reminders: reminders)
+        let reply = await bills.reply()
+        XCTAssertEqual(reply.choices.map(\.title), ["Use the 18th", "Leave it"], reply.text)
+        let picked = await bills.choose(reply.choices[0].id)
+        XCTAssertEqual(reminders.saved.map(\.title), ["HDFC card ending 4421 - Rs 12,340 due 18 Dec"], picked?.text ?? "")
+    }
+
+    func testOldCyclesGoByFridaysClockNotTheWallClock() {
+        let entry = BillEntry(key: "card:x", label: "HDFC card ending 4421", isCard: true, cycle: "2026-12", reminderID: "r1",
+                              title: "HDFC card ending 4421 - due 22 Dec", due: day("2026-12-22"))
+        let december = day("2026-12-15T10:00")
+        BillLedger(defaults: defaults, now: { december }).save(entry)
+        XCTAssertNotNil(BillLedger(defaults: defaults, now: { december }).entry(key: "card:x", cycle: "2026-12"))
+        let later = day("2028-06-01T10:00")
+        let ledger = BillLedger(defaults: defaults, now: { later })
+        ledger.update { _ in }
+        XCTAssertNil(ledger.entry(key: "card:x", cycle: "2026-12"), "A year and more past its clock, the cycle goes")
     }
 
     func testTheMorningNoticeCarriesTheBillsLine() {

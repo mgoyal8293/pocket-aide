@@ -159,11 +159,10 @@ struct BillFacts: Equatable, Sendable {
     var source: String
 }
 
-/// Reads statements, bills and payment mail in code.
+/// Reads statements, bills and payment mail in code. Amounts are found with `MailFacts`'s own
+/// amount pattern and dates with `PictureNoteFacts`'s date reader.
 enum BillMailReader {
-    private static let currency = "(?<![a-z])(?:₹|rs\\.?|inr|\\$|usd|€|eur|£|gbp)"
-    private static let number = "[0-9](?:[0-9,]*[0-9])?(?:\\.[0-9]{1,2})?"
-    private static var amountPattern: String { "\(currency)\\s?\(number)" }
+    private static var amountPattern: String { "(?<![a-z])" + MailFacts.amountPattern }
     private static let notAmount = "[^0-9₹$€£]"
 
     /// "payment received", "thank you for your payment", "credited to your card".
@@ -183,8 +182,7 @@ enum BillMailReader {
             patterns.contains { lower.range(of: $0, options: .regularExpression) != nil }
         }
         // A statement names what is due; a payment mail what was paid.
-        let strongStatement = lower.range(of: "(?:total|minimum) (?:amount )?due", options: .regularExpression) != nil
-        if strongStatement { return .statement }
+        if lower.range(of: "(?:total|minimum) (?:amount )?due", options: .regularExpression) != nil { return .statement }
         if says(paymentWords) { return .payment }
         if says(statementWords) { return .statement }
         return nil
@@ -229,8 +227,7 @@ enum BillMailReader {
 
     /// The amount paid: "payment of Rs 5,000", "Rs 5,000 has been credited", or the one amount.
     static func paid(_ text: String) -> BillAmount? {
-        let labels = "(?:payment of|amount of|paid|received|credited with|credit of)"
-        if let found = labelled(labels, in: text) { return found }
+        if let found = labelled("(?:payment of|amount of|paid|received|credited with|credit of)", in: text) { return found }
         let after = "(\(amountPattern))\\s*(?:has been |was |is )?(?:received|credited|paid)"
         if let regex = try? NSRegularExpression(pattern: after, options: [.caseInsensitive]),
            let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
@@ -288,77 +285,25 @@ enum BillMailReader {
         return BillAmount(shown: prefix + digits, value: value)
     }
 
-    // MARK: Dates
-
-    private static let months = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
-    private static let monthWord = "(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.?"
-
-    /// The due date: "payment due date: 18-Jan-2027", "due by 10 Jan", "pay by Jan 5, 2027",
-    /// "due on 18/01/2027" (day first). A year left out is the next one that makes sense from the
-    /// day the mail came. Nil when there is none, or it is not a real day near the mail.
+    /// The due date: the date written straight after "payment due date", "due by", "pay by" and
+    /// the like, read by `PictureNoteFacts.dates` (day first, as Indian banks write it; a year left
+    /// out is the next one). Nil when there is none, or it is not a real day from 3 days before
+    /// the mail came to 75 days after.
     static func dueDate(_ text: String, received: Date, calendar: Calendar) -> Date? {
-        let label = "(?:payment due date|due date|due on|due by|due|pay(?:able)? by|on or before|before|by)\\s*(?:is|on|by|date)?\\s*[:\\-]?\\s*"
-        let shapes = [
-            "(\\d{1,2})(?:st|nd|rd|th)?[\\s\\-/.]+\(monthWord)(?:[\\s\\-/.,]+(\\d{4}|\\d{2})(?!\\d))?",
-            "\(monthWord)\\s+(\\d{1,2})(?:st|nd|rd|th)?(?:,?\\s+(\\d{4}))?",
-            "(\\d{1,2})[/\\-.](\\d{1,2})[/\\-.](\\d{4}|\\d{2})(?!\\d)",
-        ]
-        for (index, shape) in shapes.enumerated() {
-            guard let regex = try? NSRegularExpression(pattern: "\\b" + label + shape, options: [.caseInsensitive]) else { continue }
-            for match in regex.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
-                func group(_ number: Int) -> String? {
-                    Range(match.range(at: number), in: text).map { String(text[$0]).lowercased() }
-                }
-                var day: Int?
-                var month: Int?
-                var year: Int?
-                switch index {
-                case 0:
-                    day = group(1).flatMap { Int($0) }
-                    month = group(2).flatMap { months.firstIndex(of: $0) }.map { $0 + 1 }
-                    year = group(3).flatMap { Int($0) }
-                case 1:
-                    month = group(1).flatMap { months.firstIndex(of: $0) }.map { $0 + 1 }
-                    day = group(2).flatMap { Int($0) }
-                    year = group(3).flatMap { Int($0) }
-                default:
-                    let first = group(1).flatMap { Int($0) } ?? 0
-                    let second = group(2).flatMap { Int($0) } ?? 0
-                    // Day first, as Indian banks write it; month first only when it cannot be a day.
-                    if second > 12, first <= 12 {
-                        day = second
-                        month = first
-                    } else {
-                        day = first
-                        month = second
-                    }
-                    year = group(3).flatMap { Int($0) }
-                }
-                if let found = date(day: day, month: month, year: year, received: received, calendar: calendar) {
-                    return found
-                }
-            }
-        }
-        return nil
-    }
-
-    /// A real calendar day, from 3 days before the mail came to 75 days after it.
-    static func date(day: Int?, month: Int?, year: Int?, received: Date, calendar: Calendar) -> Date? {
-        guard let day, let month, (1...31).contains(day), (1...12).contains(month) else { return nil }
-        let receivedYear = calendar.component(.year, from: received)
-        let years: [Int]
-        if let year {
-            years = [year < 100 ? 2000 + year : year]
-        } else {
-            years = [receivedYear, receivedYear + 1]
-        }
+        let label = "\\b(?:payment due date|due date|due on|due by|due|pay(?:able)? by|on or before|before|by)\\s*(?:is|on|by|date)?\\s*[:\\-]?\\s*"
+        guard let regex = try? NSRegularExpression(pattern: label, options: [.caseInsensitive]) else { return nil }
+        let source = text as NSString
         let earliest = calendar.date(byAdding: .day, value: -3, to: calendar.startOfDay(for: received)) ?? received
         let latest = calendar.date(byAdding: .day, value: 75, to: received) ?? received
-        for candidate in years {
-            guard let date = calendar.date(from: DateComponents(year: candidate, month: month, day: day)),
-                  calendar.component(.day, from: date) == day, calendar.component(.month, from: date) == month
+        let from = NoteDay(earliest, calendar: calendar)
+        for match in regex.matches(in: text, range: NSRange(location: 0, length: source.length)) {
+            let after = source.substring(from: match.range.location + match.range.length)
+            let mentions = PictureNoteFacts.dates(in: String(after.prefix(32)), today: from, dayFirst: true)
+            guard let mention = mentions.first(where: { $0.range.location == 0 }),
+                  let date = calendar.date(from: DateComponents(year: mention.day.year, month: mention.day.month, day: mention.day.day)),
+                  date >= earliest, date <= latest
             else { continue }
-            if date >= earliest && date <= latest { return date }
+            return date
         }
         return nil
     }
@@ -389,44 +334,44 @@ struct BillEntry: Codable, Equatable, Sendable {
     var setAt: Date?
 }
 
-/// Where the bill cycles, the mail already read for bills and the reminders changed from mail are
-/// kept: Friday's own settings, on the phone.
+/// Where the bill cycles and the mail already read for bills are kept: Friday's own settings, on
+/// the phone. One lock for every copy, so two desks never write over each other.
 final class BillLedger: @unchecked Sendable {
     struct Contents: Codable {
         var entries: [BillEntry] = []
         /// "account/id" of every bill mail already acted on, so none is read twice.
         var handled: [String] = []
-        /// Ids of reminders a bill mail set, moved or completed - his standing ask, not a Yes.
-        var changed: [String] = []
         /// How many bill mails wait for his answer after the last check.
         var waiting = 0
         var lastCheck: Date?
     }
 
     static let key = "billMailLedger"
-    /// The most handled mail ids and changed reminder ids kept.
+    /// The most handled mail ids kept.
     static let kept = 500
+    private static let lock = NSLock()
 
     let defaults: UserDefaults
-    private let lock = NSLock()
+    /// Friday's clock, so old cycles go by the same time everything else uses.
+    let now: @Sendable () -> Date
 
-    init(defaults: UserDefaults) {
+    init(defaults: UserDefaults, now: @escaping @Sendable () -> Date) {
         self.defaults = defaults
+        self.now = now
     }
 
     func read() -> Contents {
-        lock.lock(); defer { lock.unlock() }
+        Self.lock.lock(); defer { Self.lock.unlock() }
         return load()
     }
 
     func update(_ change: (inout Contents) -> Void) {
-        lock.lock(); defer { lock.unlock() }
+        Self.lock.lock(); defer { Self.lock.unlock() }
         var contents = load()
         change(&contents)
         contents.handled = Array(contents.handled.suffix(Self.kept))
-        contents.changed = Array(contents.changed.suffix(Self.kept))
-        // Cycles more than a year old go.
-        let yearAgo = Date().addingTimeInterval(-400 * 24 * 60 * 60)
+        // Cycles more than about a year old go.
+        let yearAgo = now().addingTimeInterval(-400 * 24 * 60 * 60)
         contents.entries.removeAll { $0.due < yearAgo }
         if let data = try? JSONEncoder().encode(contents) {
             defaults.set(data, forKey: Self.key)
@@ -462,23 +407,36 @@ final class BillLedger: @unchecked Sendable {
         }
     }
 
-    func noteChanged(_ reminderID: String) {
-        update { contents in
-            if !contents.changed.contains(reminderID) { contents.changed.append(reminderID) }
-        }
-    }
-
-    /// The reminders a bill mail has set, moved or completed.
-    var changedReminders: [String] {
-        read().changed
-    }
-
     static func mailKey(_ message: MailMessage) -> String {
         message.account.lowercased() + "/" + message.id
     }
 
     static func cardKey(_ id: UUID) -> String {
         "card:" + id.uuidString
+    }
+}
+
+/// One bill check, tap or Yes at a time across the app: the check on opening Friday, the morning
+/// one and "check my bills" never act on the same mail twice.
+actor BillGate {
+    static let shared = BillGate()
+    private var busy = false
+    private var waiting: [CheckedContinuation<Void, Never>] = []
+
+    func enter() async {
+        guard busy else {
+            busy = true
+            return
+        }
+        await withCheckedContinuation { waiting.append($0) }
+    }
+
+    func leave() {
+        if waiting.isEmpty {
+            busy = false
+        } else {
+            waiting.removeFirst().resume()
+        }
     }
 }
 
@@ -493,8 +451,6 @@ struct BillQuestion: Equatable, Sendable {
         case withoutAmount
         /// Use the card's saved due day.
         case dueDay(Int)
-        /// Mark the reminder paid.
-        case markPaid
         /// Leave it: the mail is not asked about again.
         case leave
     }
@@ -511,10 +467,38 @@ struct BillQuestion: Equatable, Sendable {
     let options: [Option]
 }
 
+/// A change to a reminder that already exists - updated by a statement, completed or marked part
+/// paid by a payment - waiting for Yes because he asked in the chat.
+struct PendingBillChange: Equatable, Sendable {
+    enum Kind: Equatable, Sendable {
+        case statement
+        /// `force`: marked paid with no amount read, as he asked.
+        case payment(force: Bool)
+    }
+
+    let kind: Kind
+    let key: String
+    let label: String
+    let isCard: Bool
+    let facts: BillFacts
+    let message: MailMessage
+    let card: UUID?
+    /// The due day he picked from the card, when the mail gave none.
+    var dueFromCard: Int? = nil
+}
+
+/// The changes on one Yes and Cancel card.
+struct PendingBillChanges: Equatable, Sendable {
+    let id: UUID
+    let changes: [PendingBillChange]
+}
+
 /// Card statements and bills from mail set or update the due reminder; payment mail marks it
 /// completed - never deleted - or keeps it open when less than the amount due was paid. Matched
 /// by the bank that sent it and the card's last 4 digits, on the phone; when unsure, one short
-/// question with the cards to tap. Only a card's last 4 digits ever appear in a reply, reminder or
+/// question with the cards to tap. On opening Friday and before the morning notice it acts by
+/// itself, as he asked; asked in the chat, a new reminder is made at once and any change to one
+/// that exists waits for Yes. Only a card's last 4 digits ever appear in a reply, reminder or
 /// notice, and none of it reaches the on-device model.
 struct BillDesk {
     let service: any MailService
@@ -531,9 +515,6 @@ struct BillDesk {
     static let lookBackDays = 45
     /// The most messages read per account for one check.
     static let perAccount = 25
-    /// Days before the due date the reminder comes, at `hour`.
-    static let leadDays = 3
-    static let hour = 9
     /// A check on opening Friday runs at most this often.
     static let openInterval: TimeInterval = 15 * 60
 
@@ -545,11 +526,13 @@ struct BillDesk {
         var changed: Bool
         /// The reminder it is about.
         var reminderID: String?
+        /// The change it describes, waiting for Yes.
+        var pending: PendingBillChange?
     }
 
     struct Unsure: Equatable, Sendable {
         var question: BillQuestion?
-        /// Said when there is nothing to tap: no saved card at that bank.
+        /// What is said: the question, or why nothing was done.
         var line: String?
         var message: MailMessage
     }
@@ -565,8 +548,16 @@ struct BillDesk {
     // MARK: The check
 
     /// Reads the bill mail of the last 45 days not acted on yet, oldest first, and sets, updates
-    /// or completes the reminders it settles.
-    func check() async -> Check {
+    /// or completes the reminders it settles. With `confirm`, a change to a reminder that exists
+    /// is left waiting for Yes instead.
+    func check(confirm: Bool = false) async -> Check {
+        await BillGate.shared.enter()
+        let result = await unlockedCheck(confirm: confirm)
+        await BillGate.shared.leave()
+        return result
+    }
+
+    private func unlockedCheck(confirm: Bool) async -> Check {
         var result = Check()
         let accounts = await service.accounts().filter { !$0.needsSignIn }
         guard !accounts.isEmpty else {
@@ -594,10 +585,10 @@ struct BillDesk {
         let cards = ((try? vault.all()) ?? []).filter { $0.kind == .card }
         let fresh = found.filter { !$0.isBulk && !ledger.isHandled($0) }.sorted { $0.date < $1.date }
         result.read = fresh.count
-        for message in fresh {
-            await handle(message, cards: cards, into: &result)
+        for message in fresh where !ledger.isHandled(message) {
+            await handle(message, cards: cards, confirm: confirm, into: &result)
         }
-        let waiting = result.unsure.filter { $0.question != nil }.count
+        let waiting = result.unsure.filter { $0.question != nil }.count + result.lines.filter { $0.pending != nil }.count
         ledger.update { contents in
             contents.waiting = waiting
             contents.lastCheck = today
@@ -605,20 +596,20 @@ struct BillDesk {
         return result
     }
 
-    private func handle(_ message: MailMessage, cards: [StoredDocument], into result: inout Check) async {
+    private func handle(_ message: MailMessage, cards: [StoredDocument], confirm: Bool, into result: inout Check) async {
         let bank = BillSenders.bank(sending: message)
         let biller = bank == nil ? BillSenders.biller(sending: message) : nil
         let bankCards = cards.filter { BillSenders.card($0, isFrom: message) }
         guard bank != nil || biller != nil || !bankCards.isEmpty else { return }
         guard var facts = await readFacts(message) else {
-            // From a bank, but not a statement, bill or payment: not read again.
+            // From a bank or biller, but not a statement, bill or payment: not read again.
             ledger.markHandled(message)
             return
         }
         let sender = message.sender
 
         if let biller {
-            await utility(message, facts: facts, biller: biller, into: &result)
+            await utility(message, facts: facts, biller: biller, confirm: confirm, into: &result)
             return
         }
         let bankName = bank?.name ?? bankCards.first.map(BillSenders.bankName) ?? sender
@@ -648,7 +639,7 @@ struct BillDesk {
             return
         }
         facts.lastFour = facts.lastFour ?? card.lastFour[FieldKey.cardNumber.rawValue]
-        await apply(message, facts: facts, card: card, into: &result)
+        await apply(message, facts: facts, card: card, confirm: confirm, into: &result)
     }
 
     /// The facts, read from the subject and snippet, and from the body when they leave out
@@ -675,8 +666,10 @@ struct BillDesk {
 
     /// A settled card: the statement sets its reminder, the payment completes it, or one short
     /// question when the amount or date does not read.
-    private func apply(_ message: MailMessage, facts: BillFacts, card: StoredDocument, into result: inout Check) async {
+    private func apply(_ message: MailMessage, facts: BillFacts, card: StoredDocument, confirm: Bool,
+                       into result: inout Check) async {
         let label = Self.label(card, lastFour: facts.lastFour)
+        let key = BillLedger.cardKey(card.id)
         switch facts.kind {
         case .statement:
             if facts.amount == nil, let due = facts.due {
@@ -688,102 +681,98 @@ struct BillDesk {
                 return
             }
             guard facts.due != nil else {
-                if let day = card.dueDay {
+                if let saved = card.dueDay {
                     let question = BillQuestion(message: message, facts: facts, card: card.id, options: [
-                        .init(choice: MessageChoice(id: UUID(), title: "Use the \(Self.ordinal(day))"), action: .dueDay(day)),
+                        .init(choice: MessageChoice(id: UUID(), title: "Use the \(Self.ordinal(saved))"), action: .dueDay(saved)),
                         .init(choice: MessageChoice(id: UUID(), title: "Leave it"), action: .leave),
                     ])
-                    result.unsure.append(Unsure(question: question, line: "The \(label) statement gives no due date I can read. Use the card's saved due day, the \(Self.ordinal(day))?", message: message))
+                    result.unsure.append(Unsure(question: question, line: "The \(label) statement gives no due date I can read. Use the card's saved due day, the \(Self.ordinal(saved))?", message: message))
                 } else {
                     result.unsure.append(Unsure(line: "The \(label) statement gives no due date I can read, so no reminder was changed. Open the mail below to check it.", message: message))
                 }
                 return
             }
-            if let line = await setStatement(key: BillLedger.cardKey(card.id), label: label, isCard: true, facts: facts,
-                                             message: message, match: card) {
-                result.lines.append(line)
-            } else {
-                result.problems.append(Self.noReminders)
-            }
+            let change = PendingBillChange(kind: .statement, key: key, label: label, isCard: true, facts: facts, message: message, card: card.id)
+            append(await setStatement(change, confirm: confirm), into: &result)
         case .payment:
-            guard facts.amount != nil else {
-                let question = BillQuestion(message: message, facts: facts, card: card.id, options: [
-                    .init(choice: MessageChoice(id: UUID(), title: "Mark it paid"), action: .markPaid),
-                    .init(choice: MessageChoice(id: UUID(), title: "Leave it open"), action: .leave),
-                ])
-                result.unsure.append(Unsure(question: question, line: "A payment mail from \(message.sender) for the \(label) gives no amount I can read. Mark its reminder paid?", message: message))
-                return
-            }
-            if let line = await setPayment(key: BillLedger.cardKey(card.id), label: label, facts: facts, message: message,
-                                           match: card, force: false) {
-                result.lines.append(line)
-            } else {
-                result.problems.append(Self.noReminders)
-            }
+            // No amount read: marked paid only on his Yes, never by itself.
+            let force = facts.amount == nil
+            let change = PendingBillChange(kind: .payment(force: force), key: key, label: label, isCard: true, facts: facts,
+                                           message: message, card: card.id)
+            append(await setPayment(change, confirm: confirm || force), into: &result)
         }
     }
 
     /// Water, electricity, phone and property tax from a known biller: a reminder when the mail
     /// gives a due date, and completed by its payment mail.
-    private func utility(_ message: MailMessage, facts: BillFacts, biller: BillSender, into result: inout Check) async {
+    private func utility(_ message: MailMessage, facts: BillFacts, biller: BillSender, confirm: Bool, into result: inout Check) async {
         let key = "bill:" + biller.name.lowercased()
         let label = "\(biller.name) \(biller.kind.title)"
         switch facts.kind {
         case .statement:
             // A bill with no due date is not a reminder.
-            guard facts.due != nil else { return }
+            guard let due = facts.due else { return }
             if facts.amount == nil {
                 let question = BillQuestion(message: message, facts: facts, card: nil, options: [
                     .init(choice: MessageChoice(id: UUID(), title: "Set it without the amount"), action: .withoutAmount),
                     .init(choice: MessageChoice(id: UUID(), title: "Leave it"), action: .leave),
                 ])
-                result.unsure.append(Unsure(question: question, line: "The \(label) due \(day(facts.due ?? now())) gives no amount I can read. Set the reminder without the amount?", message: message))
+                result.unsure.append(Unsure(question: question, line: "The \(label) due \(day(due)) gives no amount I can read. Set the reminder without the amount?", message: message))
                 return
             }
-            if let line = await setStatement(key: key, label: label, isCard: false, facts: facts, message: message, match: nil) {
-                result.lines.append(line)
-            } else {
-                result.problems.append(Self.noReminders)
-            }
+            let change = PendingBillChange(kind: .statement, key: key, label: label, isCard: false, facts: facts, message: message, card: nil)
+            append(await setStatement(change, confirm: confirm), into: &result)
         case .payment:
             guard facts.amount != nil else { return }
-            if let line = await setPayment(key: key, label: label, facts: facts, message: message, match: nil, force: false) {
-                result.lines.append(line)
-            } else {
-                result.problems.append(Self.noReminders)
-            }
+            let change = PendingBillChange(kind: .payment(force: false), key: key, label: label, isCard: false, facts: facts,
+                                           message: message, card: nil)
+            append(await setPayment(change, confirm: confirm), into: &result)
+        }
+    }
+
+    private func append(_ line: Line?, into result: inout Check) {
+        if let line {
+            result.lines.append(line)
+        } else {
+            result.problems.append(Self.noReminders)
         }
     }
 
     static let noReminders = "Friday can't use Reminders, so no bill reminder was changed. Allow it in Settings > Friday > Reminders."
 
+    private func savedCard(_ id: UUID?) -> StoredDocument? {
+        guard let id else { return nil }
+        return ((try? vault.all()) ?? []).first { $0.id == id }
+    }
+
     // MARK: Statements
 
     /// Creates or updates the cycle's reminder: "HDFC card ending 4421 - Rs 12,340 due 18 Jan", at
-    /// 9 AM three days before, unless he moved it. Nil when Reminders cannot be used.
-    private func setStatement(key: String, label: String, isCard: Bool, facts: BillFacts, message: MailMessage,
-                              match card: StoredDocument?) async -> Line? {
+    /// 9 AM three days before, unless he moved it. With `confirm`, an existing reminder is left as
+    /// it is and the line waits for Yes. Nil when Reminders cannot be used.
+    private func setStatement(_ change: PendingBillChange, confirm: Bool) async -> Line? {
+        let facts = change.facts
+        let message = change.message
+        let label = change.label
         guard let due = facts.due else { return nil }
         let name = title(label, amount: facts.amount, due: due)
-        // Every number in the title is copied from the mail; anything else is not written.
-        guard MailFacts.checked(name, against: facts.source + " " + label) else {
+        // Every number in the title is copied from the mail - or, for a due day he picked, from the
+        // card - and anything else is not written.
+        let checkedAgainst = facts.source + " " + label + (change.dueFromCard.map { " \($0)" } ?? "")
+        guard MailFacts.checked(name, against: checkedAgainst) else {
             ledger.markHandled(message)
             return Line(text: "\(message.sender) mail about the \(label): its amount or date did not check out against the mail, so no reminder was changed. Open the mail below.", message: message, changed: false)
         }
         guard await reminders.requestAccess() == .granted else { return nil }
         let cycle = CardDueReminders.cycle(of: due, calendar: calendar)
-        let moment = reminderTime(due)
-        var notes = "From the \(message.sender) mail of \(day(message.date))."
-        if let amount = facts.amount { notes += " Total due \(amount.shown)." }
-        if let minimum = facts.minimum { notes += " Minimum due \(minimum.shown)." }
-        notes += " Set by Friday."
+        let moment = CardDueReminders.moment(due: due, now: now(), calendar: calendar)
 
         // The cycle's reminder, by its link, or one made before the link was kept.
         var existing: ReminderItem?
-        let linked = ledger.entry(key: key, cycle: cycle)
+        let linked = ledger.entry(key: change.key, cycle: cycle)
         if let linked, let item = try? await reminders.reminder(id: linked.reminderID) {
             existing = item
-        } else if let card, let item = await unlinkedReminder(for: card, near: due) {
+        } else if let card = savedCard(change.card), let item = await unlinkedReminder(for: card, near: due) {
             existing = item
         }
         if let item = existing, item.isCompleted {
@@ -791,31 +780,42 @@ struct BillDesk {
             return Line(text: "\(name): its reminder is already marked done, so I left it.", message: message, changed: false,
                         reminderID: item.id)
         }
+        // He moved it himself: his time stays.
+        var movedByHim = false
+        if let item = existing, let set = linked?.setAt, let current = item.due?.date {
+            movedByHim = abs(current.timeIntervalSince(set)) > 60
+        }
+        if let item = existing, confirm {
+            guard item.title != name || (!movedByHim && item.due?.date != moment) else {
+                ledger.markHandled(message)
+                return Line(text: "\(name): its reminder already says this.", message: message, changed: false, reminderID: item.id)
+            }
+            let when = movedByHim ? "keeping the time you set" : "at \(Self.time(moment, calendar: calendar, locale: locale))"
+            return Line(text: "\(name): its reminder \"\(item.title)\" will be updated to this, \(when).", message: message,
+                        changed: false, reminderID: item.id, pending: change)
+        }
+        var notes = "From the \(message.sender) mail of \(day(message.date))."
+        if let amount = facts.amount { notes += " Total due \(amount.shown)." }
+        if let minimum = facts.minimum { notes += " Minimum due \(minimum.shown)." }
+        notes += " Set by Friday."
         do {
             if let item = existing {
-                ledger.noteChanged(item.id)
                 if item.title != name {
                     try await reminders.rename(id: item.id, to: name)
-                }
-                // He moved it himself: his time stays.
-                var movedByHim = false
-                if let set = linked?.setAt, let current = item.due?.date {
-                    movedByHim = abs(current.timeIntervalSince(set)) > 60
                 }
                 var setAt = item.due?.date ?? moment
                 if !movedByHim, item.due?.date != moment {
                     try await reminders.reschedule(id: item.id, to: DueDate(date: moment, hasTime: true))
                     setAt = moment
                 }
-                ledger.save(BillEntry(key: key, label: label, isCard: isCard, cycle: cycle, reminderID: item.id, title: name,
+                ledger.save(BillEntry(key: change.key, label: label, isCard: change.isCard, cycle: cycle, reminderID: item.id, title: name,
                                       due: due, amount: facts.amount, paid: linked?.paid, completed: false, setAt: setAt))
                 ledger.markHandled(message)
                 let when = movedByHim ? "kept at the time you set" : "at \(Self.time(setAt, calendar: calendar, locale: locale))"
                 return Line(text: "\(name): reminder updated, \(when).", message: message, changed: true, reminderID: item.id)
             }
             let saved = try await reminders.save(ReminderDraft(title: name, due: DueDate(date: moment, hasTime: true), notes: notes))
-            ledger.noteChanged(saved.id)
-            ledger.save(BillEntry(key: key, label: label, isCard: isCard, cycle: cycle, reminderID: saved.id, title: name,
+            ledger.save(BillEntry(key: change.key, label: label, isCard: change.isCard, cycle: cycle, reminderID: saved.id, title: name,
                                   due: due, amount: facts.amount, paid: nil, completed: false, setAt: moment))
             ledger.markHandled(message)
             return Line(text: "\(name): reminder set for \(Self.time(moment, calendar: calendar, locale: locale)).", message: message,
@@ -826,26 +826,19 @@ struct BillDesk {
         }
     }
 
-    /// 9 AM three days before the due day; a few minutes from now when that has passed.
-    func reminderTime(_ due: Date) -> Date {
-        let lead = calendar.date(byAdding: .day, value: -Self.leadDays, to: due) ?? due
-        let moment = calendar.date(bySettingHour: Self.hour, minute: 0, second: 0, of: lead) ?? lead
-        return moment > now() ? moment : now().addingTimeInterval(5 * 60)
-    }
-
     /// A card's open reminder made before its link was kept: its title names the card (and no
-    /// other card's last 4), and it is due within 20 days of the date.
+    /// other card's last 4), and it is due within 25 days of the date.
     private func unlinkedReminder(for card: StoredDocument, near date: Date) async -> ReminderItem? {
         let start = date.addingTimeInterval(-25 * 24 * 60 * 60)
         let end = date.addingTimeInterval(25 * 24 * 60 * 60)
         guard let items = try? await reminders.reminders(matching: ReminderQuery(start: start, end: end)) else { return nil }
         let bank = BillSenders.bankName(card).lowercased()
-        let title = card.title.lowercased()
+        let cardTitle = card.title.lowercased()
         let last = card.lastFour[FieldKey.cardNumber.rawValue]
         return items.filter { item in
             guard !item.isCompleted, let due = item.due?.date, due >= start, due < end else { return false }
             let lower = item.title.lowercased()
-            let names = lower.contains(title) || (lower.contains(bank) && lower.contains("card"))
+            let names = lower.contains(cardTitle) || (lower.contains(bank) && lower.contains("card"))
             let isBill = lower.range(of: "payment|\\bdue\\b|\\bbill\\b", options: .regularExpression) != nil
             if let ending = MailFacts.cardEnding(item.title), ending != last { return false }
             return names && isBill
@@ -856,25 +849,31 @@ struct BillDesk {
     // MARK: Payments
 
     /// Marks the cycle's reminder completed, with the amount paid in its title; keeps it open and
-    /// says so when less than the amount due was paid. `force` marks it paid with no amount read.
-    private func setPayment(key: String, label: String, facts: BillFacts, message: MailMessage, match card: StoredDocument?,
-                            force: Bool) async -> Line? {
+    /// says so when less than the amount due was paid. With `confirm`, nothing changes and the
+    /// line waits for Yes.
+    private func setPayment(_ change: PendingBillChange, confirm: Bool) async -> Line? {
+        let facts = change.facts
+        let message = change.message
+        let label = change.label
+        let force: Bool
+        if case .payment(let forced) = change.kind { force = forced } else { force = false }
         guard await reminders.requestAccess() == .granted else { return nil }
         let paidDay = message.date
         let window = paidDay.addingTimeInterval(-25 * 24 * 60 * 60)
-        let entries = ledger.read().entries.filter { $0.key == key && !$0.completed && $0.due >= window }
+        let entries = ledger.read().entries.filter { $0.key == change.key && !$0.completed && $0.due >= window }
             .sorted { abs($0.due.timeIntervalSince(paidDay)) < abs($1.due.timeIntervalSince(paidDay)) }
         var entry = entries.first
         var item: ReminderItem?
         if let found = entry {
             item = try? await reminders.reminder(id: found.reminderID)
         }
-        if item == nil, let card, let found = await unlinkedReminder(for: card, near: paidDay.addingTimeInterval(10 * 24 * 60 * 60)) {
+        if item == nil, let card = savedCard(change.card),
+           let found = await unlinkedReminder(for: card, near: paidDay.addingTimeInterval(10 * 24 * 60 * 60)) {
             item = found
-            let amount = BillMailReader.totalDue(found.title)
-            entry = BillEntry(key: key, label: label, isCard: true, cycle: CardDueReminders.cycle(of: found.due?.date ?? paidDay, calendar: calendar),
-                              reminderID: found.id, title: found.title, due: found.due?.date ?? paidDay, amount: amount,
-                              paid: nil, completed: false, setAt: found.due?.date)
+            entry = BillEntry(key: change.key, label: label, isCard: true,
+                              cycle: CardDueReminders.cycle(of: found.due?.date ?? paidDay, calendar: calendar),
+                              reminderID: found.id, title: found.title, due: found.due?.date ?? paidDay,
+                              amount: BillMailReader.totalDue(found.title), paid: nil, completed: false, setAt: found.due?.date)
         }
         let paidText = facts.amount.map { "\($0.shown) paid" } ?? "Paid"
         guard var current = entry, let reminder = item else {
@@ -889,16 +888,31 @@ struct BillDesk {
                         reminderID: reminder.id)
         }
         let total = (current.paid ?? 0) + (facts.amount?.value ?? 0)
+        let partPaid: (paid: BillAmount, due: BillAmount)?
+        if !force, let paid = facts.amount, let due = current.amount, total < due.value {
+            partPaid = (paid, due)
+        } else {
+            partPaid = nil
+        }
+        if confirm {
+            let text: String
+            if let partPaid {
+                text = "\(label): \(partPaid.paid.shown) paid of \(partPaid.due.shown) due - less than the amount due, so its reminder would stay open, marked part paid."
+            } else if force {
+                text = "A payment mail from \(message.sender) for the \(label) gives no amount I can read. Mark its reminder \"\(reminder.title)\" paid?"
+            } else {
+                text = "\(label): \(paidText) - its reminder \"\(reminder.title)\" will be marked completed, kept with its history."
+            }
+            return Line(text: text, message: message, changed: false, reminderID: reminder.id, pending: change)
+        }
         do {
-            ledger.noteChanged(reminder.id)
-            if !force, let paid = facts.amount, let due = current.amount, total < due.value {
+            if let partPaid {
                 // Less than the amount due: it stays open, and says what was paid.
-                let title = current.title + " - part paid \(paid.shown)"
-                try await reminders.rename(id: reminder.id, to: title)
+                try await reminders.rename(id: reminder.id, to: current.title + " - part paid \(partPaid.paid.shown)")
                 current.paid = total
                 ledger.save(current)
                 ledger.markHandled(message)
-                return Line(text: "\(label): \(paid.shown) paid of \(due.shown) due - less than the amount due, so the reminder stays open.",
+                return Line(text: "\(label): \(partPaid.paid.shown) paid of \(partPaid.due.shown) due - less than the amount due, so the reminder stays open.",
                             message: message, changed: true, reminderID: reminder.id)
             }
             let suffix = facts.amount.map { " - paid \($0.shown)" } ?? " - paid"
@@ -915,76 +929,131 @@ struct BillDesk {
         }
     }
 
-    // MARK: The question
+    // MARK: The question, and Yes
 
-    /// One tap under "Which card is it?": the reminder set or completed as the tap says. Nil when
-    /// the button is not a bill question's.
+    /// One tap under "Which card is it?": a new reminder is set, or the change to one that exists
+    /// is put on a Yes and Cancel card. Nil when the button is not a bill question's.
     func choose(_ id: UUID) async -> MailOutput? {
         guard let question = state.billQuestion,
               let option = question.options.first(where: { $0.choice.id == id })
         else { return nil }
+        await BillGate.shared.enter()
+        let output = await unlockedChoose(question, option: option)
+        await BillGate.shared.leave()
+        return output
+    }
+
+    private func unlockedChoose(_ question: BillQuestion, option: BillQuestion.Option) async -> MailOutput {
         state.setBillQuestion(nil)
-        let cards = ((try? vault.all()) ?? []).filter { $0.kind == .card }
         let message = question.message
+        guard !ledger.isHandled(message) else {
+            return MailOutput(text: "That \(message.sender) mail has already been dealt with, so nothing changed.", links: [Self.link(message)])
+        }
         var facts = question.facts
-        var line: Line?
+        var result = Check()
         switch option.action {
         case .leave:
             ledger.markHandled(message)
+            settleOne()
             return MailOutput(text: "Left it. I won't ask about that \(message.sender) mail again.", links: [Self.link(message)])
         case .card(let cardID):
-            guard let card = cards.first(where: { $0.id == cardID }) else {
+            guard let card = savedCard(cardID) else {
                 return MailOutput(text: "That card is no longer saved, so nothing changed.")
             }
             facts.lastFour = facts.lastFour ?? card.lastFour[FieldKey.cardNumber.rawValue]
             // The card is settled; the amount and date may still need a question.
-            var result = Check()
-            await apply(message, facts: facts, card: card, into: &result)
+            await apply(message, facts: facts, card: card, confirm: true, into: &result)
             if let unsure = result.unsure.first {
                 if let next = unsure.question { state.setBillQuestion(next) }
                 return MailOutput(text: unsure.line ?? "", links: [Self.link(message)],
                                   choices: unsure.question?.options.map(\.choice) ?? [])
             }
-            line = result.lines.first
-            if line == nil, let problem = result.problems.first {
-                return MailOutput(text: problem)
-            }
         case .withoutAmount:
-            let card = question.card.flatMap { id in cards.first { $0.id == id } }
-            if let card {
-                line = await setStatement(key: BillLedger.cardKey(card.id), label: Self.label(card, lastFour: facts.lastFour),
-                                          isCard: true, facts: facts, message: message, match: card)
+            if let card = savedCard(question.card) {
+                let change = PendingBillChange(kind: .statement, key: BillLedger.cardKey(card.id), label: Self.label(card, lastFour: facts.lastFour),
+                                               isCard: true, facts: facts, message: message, card: card.id)
+                append(await setStatement(change, confirm: true), into: &result)
             } else if let biller = BillSenders.biller(sending: message) {
-                line = await setStatement(key: "bill:" + biller.name.lowercased(), label: "\(biller.name) \(biller.kind.title)",
-                                          isCard: false, facts: facts, message: message, match: nil)
+                let change = PendingBillChange(kind: .statement, key: "bill:" + biller.name.lowercased(), label: "\(biller.name) \(biller.kind.title)",
+                                               isCard: false, facts: facts, message: message, card: nil)
+                append(await setStatement(change, confirm: true), into: &result)
             }
-        case .dueDay(let day):
-            guard let card = question.card.flatMap({ id in cards.first { $0.id == id } }) else { break }
-            facts.due = CardDueReminders.nextDue(day: day, from: message.date, calendar: calendar)
-            line = await setStatement(key: BillLedger.cardKey(card.id), label: Self.label(card, lastFour: facts.lastFour),
-                                      isCard: true, facts: facts, message: message, match: card)
-        case .markPaid:
-            guard let card = question.card.flatMap({ id in cards.first { $0.id == id } }) else { break }
-            line = await setPayment(key: BillLedger.cardKey(card.id), label: Self.label(card, lastFour: facts.lastFour),
-                                    facts: facts, message: message, match: card, force: true)
+        case .dueDay(let saved):
+            guard let card = savedCard(question.card) else { break }
+            facts.due = CardDueReminders.nextDue(day: saved, from: message.date, calendar: calendar)
+            let change = PendingBillChange(kind: .statement, key: BillLedger.cardKey(card.id), label: Self.label(card, lastFour: facts.lastFour),
+                                           isCard: true, facts: facts, message: message, card: card.id, dueFromCard: saved)
+            append(await setStatement(change, confirm: true), into: &result)
         }
-        guard let line else {
-            return MailOutput(text: Self.noReminders)
+        guard let line = result.lines.first else {
+            return MailOutput(text: result.problems.first ?? Self.noReminders)
         }
+        if let pending = line.pending {
+            let card = PendingBillChanges(id: UUID(), changes: [pending])
+            state.setBillChanges(card)
+            return MailOutput(text: line.text + "\n" + Self.askYes, spoken: "Change the bill reminder?", links: [Self.link(message)],
+                              confirmation: card.id)
+        }
+        settleOne()
+        return MailOutput(text: withWaiting(line.text), spoken: line.changed ? "Done." : nil, links: [Self.link(message)])
+    }
+
+    static let askYes = "Nothing changes until you tap Yes."
+
+    /// Yes or Cancel under the reminder changes from bill mail. Nil when the card is not theirs.
+    func answer(_ id: UUID, yes: Bool) async -> MailOutput? {
+        guard let pending = state.billChanges, pending.id == id else { return nil }
+        await BillGate.shared.enter()
+        let output = await unlockedAnswer(pending, yes: yes)
+        await BillGate.shared.leave()
+        return output
+    }
+
+    private func unlockedAnswer(_ pending: PendingBillChanges, yes: Bool) async -> MailOutput {
+        state.setBillChanges(nil)
+        let links = pending.changes.map { Self.link($0.message) }
+        guard yes else {
+            // Left as they are, and not offered again.
+            for change in pending.changes { ledger.markHandled(change.message) }
+            return MailOutput(text: "Left the bill reminders as they are. Nothing changed.", links: links)
+        }
+        var lines: [String] = []
+        for change in pending.changes {
+            // Already acted on since the card was shown (the check on opening Friday): not twice.
+            guard !ledger.isHandled(change.message) else {
+                lines.append("\(change.label): already dealt with, so nothing more changed.")
+                continue
+            }
+            let line: Line?
+            switch change.kind {
+            case .statement: line = await setStatement(change, confirm: false)
+            case .payment: line = await setPayment(change, confirm: false)
+            }
+            lines.append(line?.text ?? Self.noReminders)
+        }
+        let waiting = max(0, ledger.read().waiting - pending.changes.count)
+        ledger.update { $0.waiting = waiting }
+        return MailOutput(text: withWaiting(SensitiveText.redactedForNote(lines.joined(separator: "\n"))), spoken: "Done.", links: links)
+    }
+
+    /// One question answered: one fewer waiting.
+    private func settleOne() {
         let waiting = max(0, ledger.read().waiting - 1)
         ledger.update { $0.waiting = waiting }
-        var text = line.text
-        if waiting > 0 {
-            text += "\n\(waiting) more bill mail\(waiting == 1 ? " needs" : "s need") you - say \"check my bills\"."
-        }
-        return MailOutput(text: text, spoken: line.changed ? "Done." : nil, links: [Self.link(message)])
+    }
+
+    private func withWaiting(_ text: String) -> String {
+        let waiting = ledger.read().waiting
+        guard waiting > 0 else { return text }
+        return text + "\n\(waiting) more bill mail\(waiting == 1 ? " needs" : "s need") you - say \"check my bills\"."
     }
 
     // MARK: Replies
 
-    /// "check my bills": the check, then every bill this month and the one question, if any.
+    /// "check my bills": new reminders set, changes to existing ones on one Yes and Cancel card,
+    /// every bill still to come, and the one question, if any.
     func reply() async -> MailOutput {
-        let result = await check()
+        let result = await check(confirm: true)
         if result.noAccounts {
             return MailOutput(text: MailDesk.notConnected, spoken: "Gmail isn't connected yet.")
         }
@@ -995,11 +1064,12 @@ struct BillDesk {
             guard let message, seen.insert(BillLedger.mailKey(message)).inserted else { return }
             links.append(Self.link(message))
         }
+        let pending = result.lines.compactMap(\.pending)
         for line in result.lines {
             lines.append("• " + line.text)
             link(line.message)
         }
-        // Bills set on an earlier check that are still to come or were paid lately.
+        // Bills set before that are still to come or were paid lately.
         let shownNow = Set(result.lines.compactMap(\.reminderID))
         let today = calendar.startOfDay(for: now())
         let recent = ledger.read().entries
@@ -1009,43 +1079,47 @@ struct BillDesk {
             let status = entry.completed ? "paid" : (entry.paid != nil ? "part paid, still open" : "open")
             lines.append("• \(entry.title): \(status).")
         }
+        // One question at a time, and none while a Yes card is shown; the rest wait for the next check.
         var question: BillQuestion?
-        var choices: [MessageChoice] = []
         for unsure in result.unsure {
             link(unsure.message)
             guard let line = unsure.line else { continue }
             if let asked = unsure.question {
-                // One question at a time; the rest wait for the next check.
-                if question == nil {
-                    question = asked
-                    choices = asked.options.map(\.choice)
-                }
+                if question == nil, pending.isEmpty { question = asked }
                 continue
             }
             lines.append("• " + line)
         }
         state.setBillQuestion(question)
-        var text: String
+        var text = lines.isEmpty ? "" : "Bills from your mail:\n" + lines.joined(separator: "\n")
         if lines.isEmpty && question == nil {
             text = "No card statement, payment or bill mail in the last \(Self.lookBackDays) days that I haven't already handled, and no bill reminder open."
+        }
+        var confirmation: UUID?
+        if !pending.isEmpty {
+            let card = PendingBillChanges(id: UUID(), changes: pending)
+            state.setBillChanges(card)
+            confirmation = card.id
+            text += "\n\n" + Self.askYes
         } else {
-            text = lines.isEmpty ? "" : "Bills from your mail:\n" + lines.joined(separator: "\n")
+            state.setBillChanges(nil)
         }
         if let question, let asked = result.unsure.first(where: { $0.question == question })?.line {
             text += (text.isEmpty ? "" : "\n\n") + asked
-            let more = result.unsure.filter { $0.question != nil }.count - 1
-            if more > 0 {
-                text += "\n(\(more) more to sort after this - say \"check my bills\" again.)"
-            }
+        }
+        let asking = result.unsure.filter { $0.question != nil }.count - (question == nil ? 0 : 1)
+        if asking > 0 {
+            text += "\n(\(asking) more bill mail\(asking == 1 ? "" : "s") to sort after this - say \"check my bills\" again.)"
         }
         if !result.problems.isEmpty {
             text += "\n" + result.problems.joined(separator: "\n")
         }
         let changed = result.lines.filter(\.changed).count
-        var spoken = changed == 0 ? "No bill reminder changed." : "\(changed) bill reminder\(changed == 1 ? "" : "s") changed."
+        var spoken = changed == 0 ? "No bill reminder changed." : "\(changed) bill reminder\(changed == 1 ? "" : "s") set."
+        if !pending.isEmpty { spoken += " Change \(pending.count) more?" }
         if question != nil { spoken += " One question about a bill mail." }
         return MailOutput(text: SensitiveText.redactedForNote(text), spoken: spoken, links: links,
-                          choices: choices)
+                          confirmation: confirmation, choices: question?.options.map(\.choice) ?? [])
     }
 
     /// On opening Friday: what changed, for a line in the chat; nil when nothing did. At most
@@ -1054,7 +1128,7 @@ struct BillDesk {
         if let last = ledger.read().lastCheck, now().timeIntervalSince(last) < Self.openInterval { return nil }
         let result = await check()
         let changed = result.lines.filter(\.changed)
-        let asking = result.unsure.filter { $0.question != nil }.count
+        let asking = result.unsure.filter { $0.question != nil }.count + result.lines.filter { $0.pending != nil }.count
         guard !changed.isEmpty || asking > 0 else { return nil }
         var lines = changed.map { "• " + $0.text }
         if asking > 0 {
