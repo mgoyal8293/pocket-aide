@@ -53,6 +53,88 @@ enum SensitiveText {
         return String(masked.map { $0.isNumber ? "#" : $0 }).replacingOccurrences(of: "•", with: "#")
     }
 
+    // The shapes of the numbers, shared by `sensitiveRanges` and `found`.
+    private static let cardPattern = "(?<![0-9])[0-9](?:[ -]?[0-9]){12,18}(?![0-9])"
+    private static let aadhaarPattern = "(?<![0-9])[2-9][0-9]{3}[ -]?[0-9]{4}[ -]?[0-9]{4}(?![0-9])"
+    private static let panPattern = "(?<![A-Za-z0-9])[A-Za-z]{3}[PCHFATBLJGpchfatbljg][A-Za-z][0-9]{4}[A-Za-z](?![A-Za-z0-9])"
+    private static let accountPattern = "(?i)\\b(?:a/c|acc(?:ount)?|acct)(?:\\.|\\s)*(?:no\\.?|number|num|#)?[ :.-]*([0-9][0-9 -]{7,20}[0-9])"
+    /// A passport number - one capital letter and 7 digits, as India writes it - counts only in
+    /// text that says "passport", so a coupon code of the same shape is left alone.
+    private static let passportPattern = "(?<![A-Za-z0-9])[A-Z][0-9]{7}(?![A-Za-z0-9])"
+
+    private static func cardRanges(_ text: String) -> [Range<String.Index>] {
+        matches(cardPattern, in: text).filter { Luhn.isValid(String(text[$0])) }
+    }
+
+    private static func aadhaarRanges(_ text: String) -> [Range<String.Index>] {
+        matches(aadhaarPattern, in: text).filter { Verhoeff.isValid(String(text[$0])) }
+    }
+
+    private static func passportRanges(_ text: String) -> [Range<String.Index>] {
+        guard text.range(of: "\\bpassport\\b", options: [.regularExpression, .caseInsensitive]) != nil else { return [] }
+        return matches(passportPattern, in: text)
+    }
+
+    /// The kind of document a text's number makes it - a card, an Aadhaar, a PAN, a passport or a
+    /// bank account - as Documents itself reads it (`DocumentFieldFinder`, `DocumentKind.byNumber`),
+    /// so a picture is offered as the same kind it is then filed as. Only a number Documents is sure
+    /// of counts: a card that passes Luhn, an Aadhaar that passes its check digit, a passport number
+    /// in text that says "passport". Nil when it holds none.
+    static func found(in text: String) -> DocumentKind? {
+        let fields = DocumentFieldFinder.find(in: text, typed: false)
+        if let kind = DocumentKind.byNumber(fields), kind == .card || fields[.number]?.sure == true {
+            return kind
+        }
+        if fields[.accountNumber] != nil { return .bankAccount }
+        // A number shaped like one that fails its check (one digit misread), on a picture whose
+        // own words say what it is ("Credit Card", "Income Tax Department").
+        let idKinds: [DocumentKind] = [.card, .pan, .aadhaar, .passport, .bankAccount]
+        if let named = DocumentIntake.kind(inWords: text), idKinds.contains(named), redactedForNote(text) != text {
+            return named
+        }
+        return nil
+    }
+
+    /// "a card", for "This looks like a card - save it in Documents instead?"
+    static func noun(_ kind: DocumentKind) -> String {
+        switch kind {
+        case .card: return "a card"
+        case .aadhaar: return "an Aadhaar card"
+        case .pan: return "a PAN card"
+        case .passport: return "a passport"
+        case .bankAccount: return "a bank account"
+        default: return "an ID"
+        }
+    }
+
+    /// A card number's shape - 13 to 19 digits in groups, or 15 or 16 run together - and an
+    /// Aadhaar's (three groups of 4), whether or not the check digit passes: text read from a
+    /// picture can get one digit wrong, and the rest must not be kept in full because of it.
+    private static let cardShapePattern = "(?<![0-9])(?:[0-9]{4}[ -][0-9]{4,6}[ -][0-9]{4,5}(?:[ -][0-9]{1,7})?|[0-9]{15,16})(?![0-9])"
+    private static let aadhaarShapePattern = "(?<![0-9])[0-9]{4}[ -][0-9]{4}[ -][0-9]{4}(?![0-9])"
+    /// A PAN's shape - five capitals, four digits, a capital - whatever its fourth letter.
+    private static let panShapePattern = "(?<![A-Za-z0-9])[A-Z]{5}[0-9]{4}[A-Z](?![A-Za-z0-9])"
+
+    /// The text with every number `redacted` masks, a passport number, and anything shaped like a
+    /// card or Aadhaar number even when it fails its check, masked to its last 4: what a note
+    /// saved from a picture keeps.
+    static func redactedForNote(_ text: String) -> String {
+        let masked = redacted(text)
+        var ranges: [Range<String.Index>] = []
+        let shapes = matches(cardShapePattern, in: masked) + matches(aadhaarShapePattern, in: masked)
+            + matches(panShapePattern, in: masked)
+        for range in passportRanges(masked) + shapes
+        where !ranges.contains(where: { $0.overlaps(range) }) {
+            ranges.append(range)
+        }
+        guard !ranges.isEmpty else { return masked }
+        let result = NSMutableString(string: masked)
+        for range in ranges.sorted(by: { $0.lowerBound > $1.lowerBound }) {
+            result.replaceCharacters(in: NSRange(range, in: masked), with: self.masked(String(masked[range])))
+        }
+        return result as String
+    }
+
     /// Ranges of the sensitive numbers in `text`, without overlaps, in order.
     static func sensitiveRanges(in text: String) -> [Range<String.Index>] {
         var found: [Range<String.Index>] = []
@@ -62,15 +144,15 @@ enum SensitiveText {
             }
         }
         // Cards first: 13 to 19 digits that pass the Luhn check.
-        for range in matches("(?<![0-9])[0-9](?:[ -]?[0-9]){12,18}(?![0-9])", in: text) {
-            if Luhn.isValid(String(text[range])) { add(range) }
+        for range in cardRanges(text) {
+            add(range)
         }
         // Aadhaar: 12 digits, in groups of 4 or run together, that pass the Verhoeff check.
-        for range in matches("(?<![0-9])[2-9][0-9]{3}[ -]?[0-9]{4}[ -]?[0-9]{4}(?![0-9])", in: text) {
-            if Verhoeff.isValid(String(text[range])) { add(range) }
+        for range in aadhaarRanges(text) {
+            add(range)
         }
         // PAN: five letters, four digits, one letter.
-        for range in matches("(?<![A-Za-z0-9])[A-Za-z]{3}[PCHFATBLJGpchfatbljg][A-Za-z][0-9]{4}[A-Za-z](?![A-Za-z0-9])", in: text) {
+        for range in matches(panPattern, in: text) {
             add(range)
         }
         // A CVV he typed after its label.
@@ -78,7 +160,7 @@ enum SensitiveText {
             add(range)
         }
         // An account number after its label.
-        for range in matches("(?i)\\b(?:a/c|acc(?:ount)?|acct)(?:\\.|\\s)*(?:no\\.?|number|num|#)?[ :.-]*([0-9][0-9 -]{7,20}[0-9])", in: text, group: 1) {
+        for range in matches(accountPattern, in: text, group: 1) {
             add(range)
         }
         // A PIN he typed after its label ("card pin 4321"): never kept, so never shown either. A

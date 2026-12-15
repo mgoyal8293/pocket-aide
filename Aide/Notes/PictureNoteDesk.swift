@@ -51,8 +51,13 @@ struct PictureNoteDesk {
 
     /// Saves the pictures and his words as one note: the pictures kept, their text read, the code,
     /// amount and date found, and - when his words ask - a reminder from that date.
+    ///
+    /// When the text read holds a card, Aadhaar, PAN, passport or bank account number, the note
+    /// keeps it masked to its last 4 (his words too), and the reply asks once whether to save it
+    /// in Documents instead, where the full number is behind Face ID.
     func save(_ pictures: [DroppedPicture], words raw: String) async -> PictureNoteOutput {
-        let words = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let fullWords = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let words = SensitiveText.redactedForNote(fullWords)
         let datas = pictures.compactMap(\.data)
         guard !datas.isEmpty else { return PictureNoteOutput(text: Self.noPicture, spoken: Self.noPicture) }
 
@@ -67,7 +72,9 @@ struct PictureNoteDesk {
             return PictureNoteOutput(text: text, spoken: text)
         }
 
-        let (recognised, problem) = await read(datas)
+        let (readText, problem) = await read(datas)
+        let heldBack = SensitiveText.found(in: readText)
+        let recognised = SensitiveText.redactedForNote(readText)
         let today = book.today
         let found = PictureNoteFacts.find(picture: recognised, words: words, today: today, dayFirst: dayFirst)
         let facts = PictureNoteFacts.checked(found, picture: recognised, words: words, savedDay: today, dayFirst: dayFirst)
@@ -81,8 +88,12 @@ struct PictureNoteDesk {
         }
 
         let description = PictureNoteDescription.make(words: words, picture: recognised, kind: kind)
-        let details = PictureNoteDetails(images: names, words: words, recognisedText: recognised,
+        var details = PictureNoteDetails(images: names, words: words, recognisedText: recognised,
                                          readProblem: problem, kind: kind, facts: facts)
+        details.heldBack = heldBack
+        if heldBack != nil || recognised != readText {
+            details.numbersMasked = true
+        }
         var note = Note(text: description, savedAt: book.now(), savedDay: today, about: nil, picture: details)
         do {
             try book.store.add(note)
@@ -119,7 +130,17 @@ struct PictureNoteDesk {
             }
         }
         state.show([note])
-        return PictureNoteOutput(text: lines.joined(separator: "\n"), spoken: spoken, cards: [card(note)], undoNote: note.id)
+        var offered: UUID?
+        if let heldBack {
+            let offer = PictureDocumentOffer(noteID: note.id, found: heldBack, readText: readText,
+                                             words: fullWords, pictures: datas)
+            state.setDocumentOffer(offer)
+            offered = offer.id
+            lines.append(offer.question)
+            spoken += " " + offer.question
+        }
+        return PictureNoteOutput(text: lines.joined(separator: "\n"), spoken: spoken, cards: [card(note)],
+                                 undoNote: note.id, confirmation: offered)
     }
 
     /// The text in each picture, read on the phone under the limit. When one does not finish, the

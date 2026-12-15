@@ -24,7 +24,7 @@ enum NotesExportText {
         ]
         for note in notes.sorted(by: NoteBook.newestFirst) {
             lines.append(NoteDateText.label(note.when, locale: locale))
-            lines.append(note.text)
+            lines.append(note.picture != nil ? SensitiveText.redactedForNote(note.text) : note.text)
             if note.about != nil {
                 lines.append("(saved \(NoteDateText.label(NoteSpan(day: note.savedDay), locale: locale)))")
             }
@@ -41,11 +41,15 @@ enum NotesExportText {
 
     /// Under a note saved from a picture: its pictures by file name, the code, amount and date
     /// (each checked against the text read and his words), the reminder, his words and the text read.
+    ///
+    /// A picture that showed a card or ID number stays out of the copy - the picture and the text
+    /// read from it - and a line says why; anything such a number left in the note is masked.
     static func pictureLines(_ note: Note, _ picture: PictureNoteDetails, calendar: Calendar, locale: Locale) -> [String] {
-        var lines = picture.images.map { "Picture: \(picturesFolder)/\($0)" }
+        let hidden = Self.leftOut(picture)
+        var lines = !hidden ? picture.images.map { "Picture: \(picturesFolder)/\($0)" } : []
         let facts = PictureNoteFacts.checked(picture.facts, picture: picture.recognisedText, words: picture.words,
                                              savedDay: note.savedDay, dayFirst: PictureNoteFacts.readsDayFirst(locale))
-        if let code = facts.code { lines.append("Code: \(code.text)") }
+        if let code = facts.code { lines.append("Code: \(SensitiveText.redactedForNote(code.text))") }
         if let amount = facts.amount { lines.append("Amount: \(amount.text)") }
         if let date = facts.date {
             lines.append("\(date.kind.label): \(NoteDateText.label(NoteSpan(day: date.day), locale: locale))")
@@ -54,12 +58,29 @@ enum NotesExportText {
             lines.append("Reminder: \(DueDateFormat.spelledOut(DueDate(date: reminder.due, hasTime: true), calendar: calendar, locale: locale))")
         }
         if !picture.words.isEmpty {
-            lines.append("Your words: \(picture.words.replacingOccurrences(of: "\n", with: " / "))")
+            lines.append("Your words: \(SensitiveText.redactedForNote(picture.words).replacingOccurrences(of: "\n", with: " / "))")
         }
-        if !picture.recognisedText.isEmpty {
+        if hidden {
+            let what = (picture.heldBack ?? SensitiveText.found(in: picture.recognisedText)).map(SensitiveText.noun) ?? "a card or ID"
+            lines.append("The picture and its text are left out of this copy: it shows \(what) number. They are in Friday.")
+        } else if !picture.recognisedText.isEmpty {
             lines.append("Text in the picture: \(picture.recognisedText.replacingOccurrences(of: "\n", with: " / "))")
         }
         return lines
+    }
+
+    /// Whether a note's picture and its text stay out of the copy: it showed a card or ID number,
+    /// or something shaped like one was masked - as saved, or found in its text for a note saved
+    /// before numbers were masked.
+    static func leftOut(_ picture: PictureNoteDetails) -> Bool {
+        picture.heldBack != nil || picture.numbersMasked == true
+            || SensitiveText.found(in: picture.recognisedText) != nil
+            || SensitiveText.redactedForNote(picture.recognisedText) != picture.recognisedText
+    }
+
+    /// The pictures copied beside the text file: every note's, except those left out.
+    static func copiedPictures(_ notes: [Note]) -> [String] {
+        notes.compactMap(\.picture).filter { !leftOut($0) }.flatMap(\.images)
     }
 }
 
@@ -170,7 +191,7 @@ final class NotesExporter: @unchecked Sendable {
     /// Every picture kept with a note, into the pictures folder beside the text file.
     private func copyPictures(_ notes: [Note], to folder: URL) throws {
         guard let images else { return }
-        let names = notes.compactMap(\.picture).flatMap(\.images)
+        let names = NotesExportText.copiedPictures(notes)
         try images.copy(names, to: folder.appendingPathComponent(NotesExportText.picturesFolder, isDirectory: true))
     }
 

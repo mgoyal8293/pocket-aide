@@ -33,7 +33,8 @@ final class ConversationScenarioTests: XCTestCase {
                 XCTAssertFalse((scenario.reason ?? "").isEmpty, "\(scenario.id) is \(scenario.runStatus) with no reason")
             }
             for turn in scenario.turns {
-                XCTAssertTrue((turn.say != nil) != (turn.tap != nil), "\(scenario.id): each turn says or taps")
+                let actions = [turn.say != nil, turn.tap != nil, turn.dictate != nil].filter { $0 }.count
+                XCTAssertEqual(actions, 1, "\(scenario.id): each turn says, taps or speaks into the box - one of them")
                 for pattern in (turn.expect?.has ?? []) + (turn.expect?.hasAny ?? []) + (turn.expect?.lacks ?? []) {
                     XCTAssertNoThrow(try NSRegularExpression(pattern: pattern), "\(scenario.id): bad pattern \(pattern)")
                 }

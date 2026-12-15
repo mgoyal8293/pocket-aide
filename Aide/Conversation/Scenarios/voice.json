@@ -70,6 +70,41 @@
          "model": {"reply": "Your HDFC card 4111 1111 1111 1234 is due tomorrow."},
          "expect": {"has": ["hdfc", "due tomorrow"], "lacks": ["\\d{4}\\s?\\d{4}\\s?\\d{4}\\s?\\d{4}"], "spokenLacks": ["\\d{4}\\s?\\d{4}\\s?\\d{4}\\s?\\d{4}"]}}
       ]
+    },
+    {
+      "id": "R-006", "priority": "P1", "failedOnPhone": true, "title": "the mic only types: his own words, said with a pause to think",
+      "phoneOnly": "What iOS speech-to-text really reports after his pause; here it starts over with only the new words, as it can.",
+      "turns": [
+        {"dictate": ["on mic press it should type only", "on mic press it should type only, no auto send,", "as If I am thinking,"], "box": "", "never": [],
+         "expect": {"box": "on mic press it should type only, no auto send, as If I am thinking,", "sent": false}},
+        {"dictate": ["the old message is erased", "the old message is erased and only after is typed and auto send, without me correcting it, it should type only, I will send myself"], "never": [],
+         "expect": {"box": "on mic press it should type only, no auto send, as If I am thinking, the old message is erased and only after is typed and auto send, without me correcting it, it should type only, I will send myself", "sent": false}}
+      ]
+    },
+    {
+      "id": "R-007", "priority": "P1", "title": "the mic types at the cursor and keeps what was typed",
+      "turns": [
+        {"dictate": ["about the plumber"], "box": "Call Raju tomorrow", "cursor": 10, "never": [],
+         "expect": {"box": "Call Raju about the plumber tomorrow", "sent": false}}
+      ]
+    },
+    {
+      "id": "R-011", "priority": "P1", "title": "the mic keeps the words before a pause when he starts again with the same word",
+      "phoneOnly": "What iOS speech-to-text reports after his pause; here it starts over with only the new words.",
+      "turns": [
+        {"dictate": ["call Raju", "call Raju about the plumber", "call", "call him at 5"], "box": "", "never": [],
+         "expect": {"box": "call Raju about the plumber call him at 5", "sent": false}}
+      ]
+    },
+    {
+      "id": "R-008", "priority": "P1", "title": "the mic types, he corrects nothing and taps send himself",
+      "turns": [
+        {"dictate": ["remind me to call the bank", "remind me to call the bank at 5 pm"], "box": "", "never": [],
+         "expect": {"box": "remind me to call the bank at 5 pm", "sent": false}},
+        {"tap": "send", "never": [],
+         "model": {"calls": [{"tool": "createReminder", "args": {"title": "Call the bank", "due": "2026-12-15T17:00"}}], "reply": "Done."},
+         "expect": {"saved": 1, "reminders": [{"title": "call the bank", "due": "2026-12-15T17:00"}]}}
+      ]
     }
   ]
 }

@@ -10,8 +10,10 @@ struct ChatView: View {
     @Bindable var model: ChatViewModel
     @Environment(\.scenePhase) private var scenePhase
     @State private var speech = SpeechInput()
-    /// What was typed before the mic was tapped; heard words follow it in the box.
-    @State private var typedBeforeListening = ""
+    /// The words being spoken into the box, at the cursor, while the mic listens.
+    @State private var dictation: Dictation?
+    /// Where the box's cursor is, so spoken words go in there.
+    @State private var cursor = MessageCursor()
     @State private var selfTest: SelfTestRunner?
     @State private var choosingExportFolder = false
     @State private var editingContact: ContactEditTarget?
@@ -185,11 +187,13 @@ struct ChatView: View {
     }
 
     /// The Action Button opened Friday to listen: the mic starts once the screen is in front.
+    /// This one listening sends what was heard by itself, as the Action Button always has - he
+    /// pressed a button on the side of the phone, not the mic in the box.
     private func listenIfAsked() {
         guard scenePhase == .active, !speech.isListening, !model.isResponding,
               model.takeListenRequest()
         else { return }
-        toggleListening()
+        toggleListening(sendsWhenDone: true)
     }
 
     private func topNotice(_ text: String) -> some View {
@@ -335,7 +339,11 @@ struct ChatView: View {
                     onPasteImages: { images in
                         guard !model.isResponding else { return }
                         model.attach(images.compactMap(PhotoPicking.picture(from:)))
-                    }
+                    },
+                    cursor: cursor,
+                    // While the mic listens the box shows the words as they come and takes no
+                    // typing, so nothing typed is overwritten by the next words heard.
+                    isEditable: !speech.isListening
                 )
                 .padding(.leading, 2)
                 .onChange(of: model.draft) { _, text in
@@ -427,7 +435,9 @@ struct ChatView: View {
     }
 
     private var micButton: some View {
-        Button(action: toggleListening) {
+        Button {
+            toggleListening()
+        } label: {
             ZStack {
                 if speech.isListening {
                     Circle()
@@ -448,7 +458,8 @@ struct ChatView: View {
         }
         .buttonStyle(.plain)
         .disabled(model.isResponding && !speech.isListening)
-        .accessibilityLabel(speech.isListening ? "Stop listening and send" : "Speak a message")
+        .accessibilityLabel(speech.isListening ? "Stop listening" : "Speak into the message box")
+        .accessibilityHint(speech.isListening ? "Your words stay in the box" : "Nothing is sent until you tap send")
     }
 
     private var sendButton: some View {
@@ -571,22 +582,34 @@ struct ChatView: View {
         }
     }
 
-    private func toggleListening() {
+    /// The mic types only: what he says goes into the box at the cursor, after whatever is there,
+    /// and stays there to correct. A second tap or a pause stops listening; nothing is sent until
+    /// he taps send. Only the Action Button's listening sends by itself (`sendsWhenDone`).
+    private func toggleListening(sendsWhenDone: Bool = false) {
         model.stopSpeaking()
         if speech.isListening {
             speech.stop()
             return
         }
-        typedBeforeListening = model.draft
+        dictation = Dictation(draft: model.draft, cursor: cursor.location)
         Task {
             await speech.start(
-                onHeard: { heard in
-                    model.draft = SpeechSend.combined(typed: typedBeforeListening, heard: heard)
+                onHeard: { heard, startsAt in
+                    guard var spoken = dictation else { return }
+                    spoken.hear(heard, startsAt: startsAt)
+                    dictation = spoken
+                    cursor.place(spoken.cursorAfterWords)
+                    model.draft = spoken.text
                 },
-                onFinished: { heard in
-                    let text = SpeechSend.combined(typed: typedBeforeListening, heard: heard)
-                    typedBeforeListening = ""
-                    Task { await model.sendSpoken(text) }
+                onFinished: { _ in
+                    guard let spoken = dictation else { return }
+                    dictation = nil
+                    let done = spoken.stopped(sendsWhenDone: sendsWhenDone)
+                    cursor.place(spoken.cursorAfterWords)
+                    model.draft = done.box
+                    if let send = done.send {
+                        Task { await model.sendSpoken(send) }
+                    }
                 }
             )
         }

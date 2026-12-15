@@ -463,7 +463,8 @@ final class ChatViewModel {
         return await session.dependencies.photoStore.thumbnail(id: id, side: 216)
     }
 
-    /// Listening stopped: what was heard is sent as the owner's message. Nothing heard, nothing sent.
+    /// The Action Button's listening stopped: what was heard is sent as the owner's message.
+    /// Nothing heard, nothing sent. The mic in the message box never calls this; it only types.
     func sendSpoken(_ transcript: String) async {
         guard let text = SpeechSend.message(from: transcript) else {
             draft = ""

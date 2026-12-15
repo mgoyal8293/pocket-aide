@@ -35,30 +35,133 @@ enum SpeechLocale {
     }
 }
 
-/// What happens when listening stops, by a tap or by silence.
+/// What the Action Button's listening sends when it stops. The mic in the message box sends
+/// nothing: it only types (`Dictation`).
 enum SpeechSend {
     /// The text to send as the owner's message, or nil to send nothing.
     static func message(from transcript: String) -> String? {
         let text = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
         return text.isEmpty ? nil : text
     }
+}
 
-    /// The words shown in the box while listening: anything typed before the mic was tapped,
-    /// then what has been heard so far.
-    static func combined(typed: String, heard: String) -> String {
-        let typed = typed.trimmingCharacters(in: .whitespacesAndNewlines)
-        let heard = heard.trimmingCharacters(in: .whitespacesAndNewlines)
-        if typed.isEmpty { return heard }
-        if heard.isEmpty { return typed }
-        return typed + " " + heard
+/// Words spoken into the message box. They go in at the cursor, after whatever is already in the
+/// box, which is never erased; they stay there to be read and corrected, and nothing is sent until
+/// he taps send (owner: "on mic press it should type only, no auto send ... I will send myself").
+///
+/// The recognizer reports the words so far again and again. After a pause it may start over and
+/// report only the new words; the words from before the pause are kept, not replaced.
+struct Dictation: Equatable, Sendable {
+    /// The box's text before the cursor, and after it, when the mic was tapped.
+    let before: String
+    let after: String
+    /// Words heard before the recognizer started over.
+    private(set) var kept = ""
+    /// The words heard since it last started over.
+    private(set) var latest = ""
+
+    /// - Parameters:
+    ///   - draft: what is in the box now.
+    ///   - cursor: where the cursor is, in UTF-16 units as `UITextView` counts them; nil, or past
+    ///     the end, puts the words at the end.
+    init(draft: String, cursor: Int?) {
+        let utf16 = draft.utf16
+        let offset = min(max(cursor ?? utf16.count, 0), utf16.count)
+        var index = utf16.index(utf16.startIndex, offsetBy: offset)
+        // A cursor inside a character that is more than one unit moves to the character's end.
+        while index < draft.endIndex, index.samePosition(in: draft) == nil {
+            index = utf16.index(after: index)
+        }
+        before = String(draft[..<index])
+        after = String(draft[index...])
+    }
+
+    /// Everything heard so far.
+    var heard: String {
+        Self.joined(kept, latest)
+    }
+
+    /// When, in the audio, the latest words begin, when the recognizer says.
+    private(set) var latestStart: TimeInterval?
+
+    /// The recognizer's latest words, and when in the audio their first word was said.
+    mutating func hear(_ words: String, startsAt: TimeInterval? = nil) {
+        let next = words.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !next.isEmpty else { return }
+        if Self.startedOver(previous: latest, next: next, previousStart: latestStart, nextStart: startsAt) {
+            kept = Self.joined(kept, latest)
+        }
+        latest = next
+        latestStart = startsAt
+    }
+
+    /// The box's text now: what was before the cursor, the words heard, then what was after it.
+    var text: String {
+        let words = heard
+        guard !words.isEmpty else { return before + after }
+        var result = throughWords
+        if let first = after.first, !first.isWhitespace, !first.isPunctuation { result += " " }
+        return result + after
+    }
+
+    /// The box's text up to the end of the words heard.
+    private var throughWords: String {
+        let words = heard
+        guard !words.isEmpty else { return before }
+        var result = before
+        if let last = before.last, !last.isWhitespace { result += " " }
+        return result + words
+    }
+
+    /// What stopping leaves: the box's text, and what is sent - nothing from the mic in the box;
+    /// only the Action Button's listening (`sendsWhenDone`) sends by itself.
+    func stopped(sendsWhenDone: Bool) -> (box: String, send: String?) {
+        (text, sendsWhenDone ? SpeechSend.message(from: text) : nil)
+    }
+
+    /// Where the cursor goes: just after the words heard, in UTF-16 units.
+    var cursorAfterWords: Int {
+        throughWords.utf16.count
+    }
+
+    /// Whether the recognizer started over after a pause, rather than revising the same words.
+    ///
+    /// When it gives times: the new words begin more than a second later in the audio than the
+    /// last ones did - a revision ("I need" becoming "Hi need milk") begins where they began. Either
+    /// way: the new words are fewer, and less than half of the last words are still at their start
+    /// ("remind me to buy milk", a pause, then "remind" - the same first word, but started over).
+    static func startedOver(previous: String, next: String,
+                            previousStart: TimeInterval? = nil, nextStart: TimeInterval? = nil) -> Bool {
+        guard !previous.isEmpty else { return false }
+        if let previousStart, let nextStart, nextStart - previousStart > 1 {
+            return true
+        }
+        let old = words(previous)
+        let new = words(next)
+        guard new.count < old.count else { return false }
+        let shared = zip(old, new).prefix { $0 == $1 }.count
+        return shared * 2 < old.count
+    }
+
+    /// "On mic press, it" -> ["on", "mic", "press", "it"].
+    private static func words(_ text: String) -> [String] {
+        text.lowercased().split(whereSeparator: { $0.isWhitespace }).map { word in
+            String(word.filter { !$0.isPunctuation })
+        }.filter { !$0.isEmpty }
+    }
+
+    private static func joined(_ first: String, _ second: String) -> String {
+        if first.isEmpty { return second }
+        if second.isEmpty { return first }
+        return first + " " + second
     }
 }
 
 /// How long listening waits.
 enum ListeningTiming {
-    /// Silence after the last words heard that ends listening and sends.
+    /// Silence after the last words heard that ends listening. The words stay in the box.
     static let silenceAfterSpeech: Duration = .seconds(2)
-    /// How long it waits for the first word before giving up and sending nothing.
+    /// How long it waits for the first word before giving up.
     static let waitForFirstWord: Duration = .seconds(6)
 }
 

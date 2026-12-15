@@ -812,6 +812,7 @@ final class AideSession {
     /// Whether some change is waiting for its Yes button, so "tap Yes" in a reply is true.
     private var waitingForYes: Bool {
         state.pending != nil || notes.pending != nil || medicineState.pendingRemoval != nil || photoState.pending != nil
+            || notes.documentOffer != nil
     }
 
     /// Pictures sent from the message box, with his words. Words that name an album
@@ -887,18 +888,9 @@ final class AideSession {
         return "From the picture: \(found.trimmingCharacters(in: .whitespaces))"
     }
 
-    /// One note from the pictures and his words. A picture showing an ID or card number is not
-    /// kept as a plain note, and the number is never read back.
+    /// One note from the pictures and his words. A picture showing a card or ID number is saved
+    /// with the number masked to its last 4, and the reply offers once to move it to Documents.
     private func savePictureNote(_ pictures: [DroppedPicture], words: String, startedFresh: Bool) async -> AideReply {
-        let reader = dependencies.pictureReader
-        for data in pictures.compactMap(\.data) {
-            if let text = try? await Wait.run(within: dependencies.waits.other, { try await reader.text(in: data) }),
-               QuickReplies.holdsIDNumber(text) {
-                photoState.moveOn()
-                record(owner: "(gave a picture with an ID number)", reply: QuickReplies.protectedOnly)
-                return AideReply(text: QuickReplies.protectedOnly, startedFresh: startedFresh, spoken: QuickReplies.protectedOnly)
-            }
-        }
         notes.beginTurn(message: words)
         photoState.moveOn()
         let output = await pictureNotes.save(pictures, words: words)
@@ -907,6 +899,47 @@ final class AideSession {
         let given = "(gave \(pictures.count) picture\(pictures.count == 1 ? "" : "s"))"
         record(owner: words.isEmpty ? given : "\(given) \(words)", reply: output.text)
         return AideReply(output, startedFresh: startedFresh)
+    }
+
+    /// Cancel on "save it in Documents instead?": the note stays, number masked.
+    static let keptAsNote = "OK, it stays a note, with the number masked to its last 4 and left out of the notes copy."
+
+    /// Yes on "This looks like a card - save it in Documents instead?": the picture and the text
+    /// read from it are saved in Documents, the full number sealed behind Face ID, and the note
+    /// with its picture is deleted. Nil when the id is not that offer.
+    func confirmDocumentMove(_ id: UUID) async -> AideReply? {
+        guard let offer = notes.takeDocumentOffer(id) else { return nil }
+        state.noteTap(at: dependencies.now())
+        notes.moveOn()
+        let intake = dependencies.documentIntake
+        let draft = await intake.draft(readText: offer.readText, words: offer.words,
+                                       files: offer.pictures.map { PendingFile(data: $0, type: .image) },
+                                       knownKind: offer.found)
+        let document: StoredDocument
+        do {
+            document = try intake.save(draft, into: dependencies.documentVault, now: dependencies.now(),
+                                       calendar: dependencies.calendar).document
+        } catch {
+            let text = "I couldn't save it in Documents (\(error.localizedDescription)). It stays a note, with the number masked."
+            record(owner: "(tapped Yes)", reply: text)
+            return AideReply(text: text, startedFresh: false)
+        }
+        if !dependencies.documentPeople.all.contains(where: { $0.lowercased() == document.person.lowercased() }) {
+            dependencies.documentPeople.add(document.person)
+        }
+        let removed = ToolRegistry.noteChanges(dependencies).undoNote(offer.noteID)
+        var text = document.lastFour.isEmpty
+            ? "Saved \(document.title) in Documents with its picture. I couldn't read its number clearly, so add it there if you want it."
+            : "Saved \(document.title) in Documents. Its full number is there behind Face ID."
+        text += removed.removed != nil
+            ? " The note and its picture are deleted."
+            : " The note was already gone."
+        if let linked = removed.removed?.picture?.reminder {
+            text += " Its reminder, \"\(linked.title)\", is still in Reminders."
+        }
+        record(owner: "(tapped Yes)", reply: text)
+        return AideReply(text: text, startedFresh: false, spoken: text,
+                         documents: [DocumentCard(document)], opensDocuments: true)
     }
 
     /// Yes on deleting a note saved with a picture: the note and its picture go, and when it had a
@@ -1290,6 +1323,8 @@ final class AideSession {
             reply = AideReply(text: cancel(id), startedFresh: false)
         } else if let sorted = await confirmPhotos(id) {
             reply = sorted
+        } else if let moved = await confirmDocumentMove(id) {
+            reply = moved
         } else if let deleted = await confirmNote(id) {
             reply = deleted
         } else {
@@ -1303,7 +1338,8 @@ final class AideSession {
     /// The owner tapped Cancel: nothing changes.
     func cancel(_ id: UUID) -> String {
         state.noteTap(at: dependencies.now())
-        let text = photos.cancel(id)
+        let text = notes.takeDocumentOffer(id).map { _ in Self.keptAsNote }
+            ?? photos.cancel(id)
             ?? medicines.cancelRemoval(id)
             ?? ToolRegistry.noteChanges(dependencies).cancel(id)
             ?? ToolRegistry.changes(dependencies).cancel(id)

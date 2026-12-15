@@ -166,6 +166,7 @@ final class ScenarioWorld {
         var contacts: [String]
         var albums: [String: Int]
         var mailsSent: Int
+        var documents: Int
     }
 
     func snapshot() -> Snapshot {
@@ -177,7 +178,8 @@ final class ScenarioWorld {
             notes: ((try? notes.all()) ?? []).map { "\($0.id)|\($0.text)" },
             contacts: ((try? contacts.all()) ?? []).map { "\($0.id)|\($0.name)|\($0.phones.map(\.number))|\($0.emails)|\($0.note)" },
             albums: Dictionary(photos.allAlbums.map { ($0.title, $0.members.count) }, uniquingKeysWith: { first, _ in first }),
-            mailsSent: mail.sent.count)
+            mailsSent: mail.sent.count,
+            documents: ((try? documents.all()) ?? []).count)
     }
 
     // MARK: Reading the setup
