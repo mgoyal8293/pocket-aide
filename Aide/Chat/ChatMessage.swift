@@ -63,6 +63,14 @@ struct ChatMessage: Identifiable, Equatable {
     var documents: [DocumentCard] = []
     /// An "Open Documents" button under the reply.
     var opensDocuments = false
+    /// Undo under a reply that moved mail to Trash or archived it.
+    var mailUndo: MailUndoButton?
+}
+
+/// Undo under a mail cleanup: the cleanup it reverses, and whether it was used.
+struct MailUndoButton: Equatable {
+    let token: UUID
+    var used = false
 }
 
 /// Undo under a contact reply: the change it reverses, and whether it was used.
@@ -133,6 +141,8 @@ struct AideReply: Equatable, Sendable {
     /// The card a typed or spoken "yes" or "no" answered, so its buttons show the answer.
     var answeredCard: UUID?
     var answeredYes = false
+    /// The mail cleanup a typed "undo" straight after this reply reverses.
+    var undoMail: UUID?
 }
 
 extension AideReply {
@@ -154,6 +164,7 @@ extension AideReply {
     init(_ output: MailOutput, startedFresh: Bool) {
         self.init(text: output.text, confirmation: output.confirmation, startedFresh: startedFresh,
                   spoken: output.spoken, links: output.links)
+        undoMail = output.undo
     }
 
     init(_ output: MessageOutput, startedFresh: Bool) {

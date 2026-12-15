@@ -11,6 +11,8 @@ enum GmailQuery {
         case .exclude: parts.append("-category:promotions -category:social")
         case .only: parts.append("{category:promotions category:social}")
         }
+        if let category = query.category { parts.append("category:\(category.rawValue)") }
+        if query.notFromMe { parts.append("-from:me") }
         if let from = query.from, !from.isEmpty {
             parts.append("from:(\(from))")
         }
@@ -79,6 +81,7 @@ final class GmailService: MailService, @unchecked Sendable {
                 continue
             }
             if status == 404 { throw MailError.notFound }
+            if status == 429 { throw MailError.failed("Gmail asked Friday to slow down (its per-minute limit); try again in a minute") }
             guard (200..<300).contains(status) else {
                 throw MailError.failed("Gmail answered \(status)")
             }
@@ -91,6 +94,7 @@ final class GmailService: MailService, @unchecked Sendable {
         struct Ref: Decodable { let id: String }
         let messages: [Ref]?
         let resultSizeEstimate: Int?
+        let nextPageToken: String?
     }
 
     private struct Header: Decodable {
@@ -173,6 +177,65 @@ final class GmailService: MailService, @unchecked Sendable {
         return MailMessage(id: message.id, account: account, fromName: sender.name, fromAddress: sender.address,
                            subject: header("Subject"), snippet: MailFacts.decoded(message.snippet ?? ""),
                            date: Date(timeIntervalSince1970: millis / 1000), labels: message.labelIds ?? [])
+    }
+
+    // MARK: Cleanup: ids, headers and labels
+
+    /// `messages.list` with Gmail's own paging: ids only, up to 500 a page. A page costs 5 quota
+    /// units and a header read (`messages.get`, metadata) 20, against 6,000 a minute per account
+    /// (https://developers.google.com/workspace/gmail/api/reference/quota).
+    func ids(account: String, query: MailQuery, pageToken: String?) async throws -> MailIDPage {
+        var components = URLComponents(string: Self.base + "/messages")!
+        var items = [
+            URLQueryItem(name: "q", value: GmailQuery.q(query)),
+            URLQueryItem(name: "maxResults", value: String(MailLimits.idPageSize)),
+        ]
+        if let pageToken { items.append(URLQueryItem(name: "pageToken", value: pageToken)) }
+        components.queryItems = items
+        guard let url = components.url else { return MailIDPage(ids: [], next: nil) }
+        let data = try await call(account) { _ in URLRequest(url: url) }
+        let page = try JSONDecoder().decode(ListResponse.self, from: data)
+        let next = page.nextPageToken.flatMap { $0.isEmpty ? nil : $0 }
+        return MailIDPage(ids: (page.messages ?? []).map(\.id), next: next)
+    }
+
+    /// From and Subject only (`format=metadata`, the cheapest read Gmail has), a few at a time so
+    /// one account stays inside Gmail's per-minute limit.
+    func headers(account: String, ids: [String]) async throws -> [MailMessage] {
+        var found: [String: MailMessage] = [:]
+        let atOnce = 8
+        var start = 0
+        while start < ids.count {
+            try Task.checkCancellation()
+            let slice = Array(ids[start..<min(start + atOnce, ids.count)])
+            try await withThrowingTaskGroup(of: MailMessage?.self) { group in
+                for id in slice {
+                    group.addTask { try await self.metadata(account: account, id: id) }
+                }
+                for try await message in group {
+                    if let message { found[message.id] = message }
+                }
+            }
+            start += atOnce
+        }
+        return ids.compactMap { found[$0] }
+    }
+
+    /// `messages.batchModify`: one call for up to 1000 ids. Only labels change - adding TRASH is
+    /// Gmail's Trash, which keeps mail 30 days. The permanent delete endpoints are never called.
+    func relabel(account: String, ids: [String], add: [String], remove: [String]) async throws {
+        guard !ids.isEmpty, let url = URL(string: Self.base + "/messages/batchModify") else { return }
+        var payload: [String: Any] = ["ids": Array(ids.prefix(MailLimits.largestRelabel))]
+        if !add.isEmpty { payload["addLabelIds"] = add }
+        if !remove.isEmpty { payload["removeLabelIds"] = remove }
+        let body = try JSONSerialization.data(withJSONObject: payload)
+        _ = try await call(account) { _ in
+            var request = URLRequest(url: url)
+            request.httpMethod = "POST"
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = body
+            return request
+        }
     }
 
     func body(account: String, id: String) async throws -> String {

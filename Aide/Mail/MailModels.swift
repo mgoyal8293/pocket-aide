@@ -67,12 +67,40 @@ struct MailQuery: Equatable, Sendable {
     var before: Date?
     var inboxOnly = false
     var bulk = Bulk.any
+    /// One of Gmail's inbox categories ("Promotions"), for counting and clearing.
+    var category: MailCategory?
+    /// Leaves out what he sent himself ("who sends me most mail").
+    var notFromMe = false
+}
+
+/// Gmail's inbox categories, as he names them.
+enum MailCategory: String, Equatable, Sendable, CaseIterable {
+    case promotions
+    case social
+    case updates
+    case forums
+    case primary
+
+    /// "Promotions", as Gmail's tab shows it.
+    var title: String { rawValue.prefix(1).uppercased() + rawValue.dropFirst() }
+
+    /// The label Gmail puts on a message in this category.
+    var label: String {
+        self == .primary ? "CATEGORY_PERSONAL" : "CATEGORY_" + rawValue.uppercased()
+    }
 }
 
 /// A page of messages and how many there are in all, as Gmail estimates it.
 struct MailListing: Equatable, Sendable {
     var messages: [MailMessage]
     var total: Int
+}
+
+/// One page of message ids from Gmail's own paging, and the token for the next page (nil on the
+/// last one).
+struct MailIDPage: Equatable, Sendable {
+    var ids: [String]
+    var next: String?
 }
 
 enum MailError: Error, Equatable, LocalizedError {
@@ -109,6 +137,24 @@ protocol MailService: Sendable {
     func body(account: String, id: String) async throws -> String
     /// Sends a plain-text message from the account. Called only after Yes.
     func send(account: String, to: String, subject: String, body: String) async throws
+    /// One page of the ids matching the query, newest first, with Gmail's own paging (at most
+    /// `MailLimits.idPageSize` a page).
+    func ids(account: String, query: MailQuery, pageToken: String?) async throws -> MailIDPage
+    /// The From and Subject of these messages (metadata only, never a body), in the order given;
+    /// a message that is gone is left out.
+    func headers(account: String, ids: [String]) async throws -> [MailMessage]
+    /// Adds and removes labels on at most `MailLimits.largestRelabel` messages in one call: TRASH
+    /// added moves them to Trash, INBOX removed archives them. Called only after Yes, or for Undo.
+    /// Nothing is ever deleted for good.
+    func relabel(account: String, ids: [String], add: [String], remove: [String]) async throws
+}
+
+/// Gmail's own limits on the calls a cleanup makes.
+enum MailLimits {
+    /// Gmail's largest `messages.list` page.
+    static let idPageSize = 500
+    /// Gmail's limit of ids in one `messages.batchModify`.
+    static let largestRelabel = 1000
 }
 
 /// No mail at all: the default, so tests that do not need it never reach a network.
@@ -118,6 +164,9 @@ struct NoMailService: MailService {
     func count(account: String, query: MailQuery) async throws -> Int { 0 }
     func body(account: String, id: String) async throws -> String { throw MailError.notFound }
     func send(account: String, to: String, subject: String, body: String) async throws { throw MailError.noAccounts }
+    func ids(account: String, query: MailQuery, pageToken: String?) async throws -> MailIDPage { MailIDPage(ids: [], next: nil) }
+    func headers(account: String, ids: [String]) async throws -> [MailMessage] { [] }
+    func relabel(account: String, ids: [String], add: [String], remove: [String]) async throws { throw MailError.noAccounts }
 }
 
 enum MailLinks {

@@ -35,6 +35,8 @@ final class ChatViewModel {
     private(set) var pendingSend: MessageSend?
     /// Stops the request now running: the spinner's Cancel.
     @ObservationIgnored private var cancelHandle: CancelHandle?
+    /// How far a long request has got ("Moving to Trash: 1,000 of 3,100"), beside the spinner.
+    private(set) var progressLine: String?
     /// The documents, the backup and the restore, for their screens.
     let documents: DocumentLibrary
     /// "Restore from backup?" on first launch with nothing saved; gone once answered.
@@ -64,6 +66,12 @@ final class ChatViewModel {
         // A Photos change, or a tool, that finished after Friday stopped waiting says so here.
         self.session.dependencies.lateNotices.listen { [weak self] line in
             Task { @MainActor in self?.showLateText(line) }
+        }
+        self.session.dependencies.progress.listen { [weak self] line in
+            Task { @MainActor in
+                guard let self, self.isResponding else { return }
+                self.progressLine = line
+            }
         }
     }
 
@@ -145,8 +153,10 @@ final class ChatViewModel {
                                       late: @escaping @MainActor @Sendable (T) -> Void) async -> T? {
         let handle = CancelHandle()
         cancelHandle = handle
+        progressLine = nil
         defer {
             if cancelHandle === handle { cancelHandle = nil }
+            progressLine = nil
         }
         let limit = session.dependencies.waits.request
         // Run apart from whoever asked: when iOS ends an Action Button request (or anything else
@@ -422,6 +432,21 @@ final class ChatViewModel {
         speakIfOn(text)
     }
 
+    /// The owner tapped Undo under a mail cleanup: the mail it moved goes back, by its ids.
+    func undoMail(messageID: UUID) async {
+        guard !isResponding,
+              let index = messages.firstIndex(where: { $0.id == messageID }),
+              let undo = messages[index].mailUndo, !undo.used
+        else { return }
+        messages[index].mailUndo?.used = true
+        isResponding = true
+        defer { isResponding = false }
+        let session = self.session
+        let token = undo.token
+        guard let reply = await waitFor({ await session.undoMailCleanup(token) }, late: { [weak self] in self?.showLateReply($0) }) else { return }
+        await show(reply)
+    }
+
     /// The owner tapped Undo under photos added or moved to an album.
     func undoPhotos(messageID: UUID) async {
         guard !isResponding,
@@ -573,7 +598,8 @@ final class ChatViewModel {
             photoUndo: reply.undoPhotos.map { PhotoUndoButton(token: $0) },
             pictureNotes: reply.pictureNotes,
             documents: reply.documents,
-            opensDocuments: reply.opensDocuments
+            opensDocuments: reply.opensDocuments,
+            mailUndo: reply.undoMail.map { MailUndoButton(token: $0) }
         ))
         if let send = reply.messageSend {
             pendingSend = send

@@ -271,6 +271,30 @@ over the old one).
     text - with **Yes** and **Cancel**. It is sent only on **Yes** (a typed *"yes"* works too), from
     the account you name (*"... from second"*) or the one you sent from last. Nothing is ever sent
     by itself.
+  - **Who sends the most.** *"Top 5 senders in Promotions"*, *"who sends me most mail this
+    month"*, *"... in my second account"* list the brands that send you the most, grouped by sending
+    domain (mail from *offers@e.shop.example* counts under *shop.example*), with how many each sent
+    and how many were looked at (*"counted 1,240 in Promotions"*). Every matching mail is counted
+    with Gmail's own paging; the brands are picked from the headers of the newest 150 per account
+    (Gmail allows one account 6,000 quota units a minute and a header read costs 20, so reading
+    every header of 1,000+ mails would take minutes), then every brand picked in any account is
+    counted in full in every account.
+  - **Clear by sender, category and age.** *"Trash all Myntra mails in Promotions"*, *"archive
+    promotions older than a month"*, *"clear social from last year"*, or the count and the clear in
+    one message (*"list down 5 senders in promotion, then delete all mails from myntra in
+    promotion"*). Friday counts first and shows the number and 3 sample subjects with **Yes** and
+    **Cancel**; nothing moves until **Yes**. *Delete*, *trash* and *clear* move mail to Gmail's
+    **Trash**, where it stays 30 days; *archive* takes it out of the inbox and leaves it in All
+    Mail. Nothing is ever deleted for good: the permanent delete endpoints are never called. Changes
+    go in pages of up to 1,000 (Gmail's limit per call), each with its own time limit, with
+    *"Moving to Trash: 1,000 of 3,100"* beside the spinner and **Cancel** working throughout. The
+    reply says exactly what was done (*"Moved 312 to Trash - recoverable for 30 days"*); if a page
+    fails or the request is stopped, it says how many moved and how many did not, never all.
+    **Undo** under the reply (or a typed *"undo"* straight after, or *"undo the cleanup"* later)
+    puts back exactly the mail it moved, by the ids it touched - out of Trash and back into the
+    inbox, or back from the archive - including any page Gmail did not answer for, which may have
+    moved. A request
+    that names no sender, category or age (*"delete all mails"*) is asked about, never done.
   - **What is kept on the iPhone.** One line per new mail (sender, subject, a due date or amount
     from it) - never a mail's text - in Friday's own storage, readable after the phone's first
     unlock so the morning notice can work. A line goes once it has been summarised, or after 7 days.
@@ -634,7 +658,10 @@ true after each turn: words in the reply, a Yes / Cancel card or none, and what 
 contact and album stores hold. `ScenarioRunner` plays every turn through `AideSession`, the real
 request path, against stores in memory and the fixed clock Tuesday 15 December 2026, 10:00 AM in
 India. Every turn is also checked for the must-nevers: no "tap Yes" without a card, no "Cancelled"
-he did not ask for, and nothing deleted, moved or completed without a Yes.
+he did not ask for, and nothing deleted, moved or completed without a Yes - mail moved to Trash or
+archived included. Regressions and new requests found later carry R- ids on top of the catalogue's;
+`mail-cleanup.json` holds the mailbox cleanup ones, his own sentence among them, against a made-up
+mailbox (`many` in the setup makes a run of messages from one sender).
 
 The model is replaced by a scripted stand-in: each turn says what a small model plausibly does with
 the message (the tool it calls and the words it says), and a message with no script gets "Sure." -

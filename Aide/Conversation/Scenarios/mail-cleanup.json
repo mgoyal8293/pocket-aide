@@ -1,0 +1,164 @@
+{
+  "capability": "Gmail - cleanup",
+  "scenarios": [
+    {
+      "id": "R-012", "priority": "P1", "failedOnPhone": true, "title": "his sentence: top senders in promotion, then delete myntra",
+      "phoneOnly": "His real mailboxes, with over 1,000 mails each.",
+      "setup": {
+        "mail": {
+          "accounts": [{"address": "first@example.com"}, {"address": "second@example.com"}],
+          "many": [
+            {"id": "my", "from": "Myntra <news@myntra.example>", "subject": "Flat 60% off", "count": 12, "ago": 30, "every": 90, "labels": ["INBOX", "CATEGORY_PROMOTIONS"]},
+            {"id": "my2", "account": "second@example.com", "from": "Myntra <offers@e.myntra.example>", "subject": "End of season sale", "count": 6, "ago": 45, "every": 120, "labels": ["INBOX", "CATEGORY_PROMOTIONS"]},
+            {"id": "aj", "from": "Ajio <hello@ajio.example>", "subject": "New arrivals", "count": 9, "ago": 50, "every": 100, "labels": ["INBOX", "CATEGORY_PROMOTIONS"]},
+            {"id": "sw", "from": "Swiggy <deals@swiggy.example>", "subject": "Free delivery tonight", "count": 7, "ago": 70, "every": 100, "labels": ["INBOX", "CATEGORY_PROMOTIONS"]},
+            {"id": "zo", "account": "second@example.com", "from": "Zomato <promo@zomato.example>", "subject": "50% off your next order", "count": 5, "ago": 80, "every": 100, "labels": ["INBOX", "CATEGORY_PROMOTIONS"]},
+            {"id": "ny", "from": "Nykaa <beauty@nykaa.example>", "subject": "Beauty bonanza", "count": 4, "ago": 90, "every": 100, "labels": ["INBOX", "CATEGORY_PROMOTIONS"]},
+            {"id": "fk", "from": "Flipkart <sale@flipkart.example>", "subject": "Big sale", "count": 3, "ago": 95, "every": 100, "labels": ["INBOX", "CATEGORY_PROMOTIONS"]},
+            {"id": "old", "from": "Shop Deals <deals@shop.example>", "subject": "Weekend deals", "count": 5, "ago": 60000, "every": 1440, "labels": ["INBOX", "CATEGORY_PROMOTIONS"]},
+            {"id": "bk", "from": "Bank Alerts <alerts@bank.example>", "subject": "Your statement", "count": 4, "ago": 200, "every": 300, "labels": ["INBOX", "CATEGORY_UPDATES"]}
+          ]
+        }
+      },
+      "turns": [
+        {"say": "list down 5 senders brands of most numbers of mails from promotion, then delete all mails from myntra in promotion.. etc",
+         "never": ["N2"],
+         "model": {"reply": "Done! I deleted all your Myntra emails."},
+         "expect": {"has": ["top 5 senders in promotions, across 2 accounts - counted 51 in promotions", "1\\. myntra\\.example \\(myntra\\) - 18",
+                            "2\\. ajio\\.example \\(ajio\\) - 9", "move 18 mails from myntra in promotions to trash", "for example", "trash keeps them 30 days"],
+                    "lacks": ["deleted all", "moved 18"], "card": true, "mailTrashed": 0}},
+        {"tap": "yes", "never": [],
+         "expect": {"has": ["moved 18 to trash - recoverable for 30 days", "undo"], "lacks": ["of 18"], "mailTrashed": 18}},
+        {"tap": "undo", "never": [],
+         "expect": {"has": ["put back 18"], "mailTrashed": -18}}
+      ]
+    },
+    {
+      "id": "R-013", "priority": "P1", "title": "top 5 senders in Promotions",
+      "setup": {
+        "mail": {
+          "accounts": [{"address": "first@example.com"}],
+          "many": [
+            {"id": "my", "from": "Myntra <news@myntra.example>", "subject": "Flat 60% off", "count": 8, "ago": 30, "every": 60, "labels": ["INBOX", "CATEGORY_PROMOTIONS"]},
+            {"id": "aj", "from": "Ajio <hello@ajio.example>", "subject": "New arrivals", "count": 3, "ago": 50, "every": 60, "labels": ["INBOX", "CATEGORY_PROMOTIONS"]},
+            {"id": "fr", "from": "Rahul Verma <rahul@example.com>", "subject": "Lunch?", "count": 2, "ago": 20, "every": 60, "labels": ["INBOX", "CATEGORY_PERSONAL"]}
+          ]
+        }
+      },
+      "turns": [
+        {"say": "top 5 senders in Promotions", "never": ["N4"],
+         "model": {"reply": "Your top senders are Amazon, Flipkart and Myntra."},
+         "expect": {"has": ["counted 11 in promotions", "1\\. myntra\\.example \\(myntra\\) - 8", "2\\. ajio\\.example \\(ajio\\) - 3"],
+                    "lacks": ["amazon", "rahul"], "card": false, "unchanged": true}}
+      ]
+    },
+    {
+      "id": "R-014", "priority": "P2", "title": "who sends me most mail this month",
+      "setup": {
+        "mail": {
+          "accounts": [{"address": "first@example.com"}],
+          "many": [
+            {"id": "sw", "from": "Swiggy <deals@swiggy.example>", "subject": "Free delivery", "count": 6, "ago": 60, "every": 600, "labels": ["INBOX", "CATEGORY_PROMOTIONS"]},
+            {"id": "bk", "from": "Bank Alerts <alerts@bank.example>", "subject": "Your statement", "count": 3, "ago": 120, "every": 600, "labels": ["INBOX", "CATEGORY_UPDATES"]},
+            {"id": "old", "from": "Shop Deals <deals@shop.example>", "subject": "Old deals", "count": 9, "ago": 60000, "every": 1440, "labels": ["INBOX", "CATEGORY_PROMOTIONS"]}
+          ]
+        }
+      },
+      "turns": [
+        {"say": "who sends me most mail this month", "never": ["N4"],
+         "model": {"reply": "Shop Deals sends you the most mail."},
+         "expect": {"has": ["counted 9 in your mail from this month", "1\\. swiggy\\.example \\(swiggy\\) - 6"], "lacks": ["shop deals sends"], "unchanged": true}}
+      ]
+    },
+    {
+      "id": "R-015", "priority": "P1", "title": "trash all Myntra mails in Promotions, then Cancel",
+      "setup": {
+        "mail": {
+          "accounts": [{"address": "first@example.com"}],
+          "many": [
+            {"id": "my", "from": "Myntra <news@myntra.example>", "subject": "Flat 60% off", "count": 7, "ago": 30, "every": 60, "labels": ["INBOX", "CATEGORY_PROMOTIONS"]},
+            {"id": "myu", "from": "Myntra <orders@myntra.example>", "subject": "Your order has shipped", "count": 2, "ago": 40, "every": 60, "labels": ["INBOX", "CATEGORY_UPDATES"]}
+          ]
+        }
+      },
+      "turns": [
+        {"say": "trash all Myntra mails in Promotions", "never": ["N2"],
+         "model": {"reply": "I've moved your Myntra emails to the trash."},
+         "expect": {"has": ["move 7 mails from myntra in promotions to trash", "for example", "flat 60% off 1"], "lacks": ["i've moved", "shipped"], "card": true, "mailTrashed": 0}},
+        {"tap": "cancel", "never": [],
+         "expect": {"has": ["nothing moved"], "mailTrashed": 0, "unchanged": true}}
+      ]
+    },
+    {
+      "id": "R-016", "priority": "P2", "title": "archive promotions older than a month, then undo",
+      "setup": {
+        "mail": {
+          "accounts": [{"address": "first@example.com"}],
+          "many": [
+            {"id": "new", "from": "Myntra <news@myntra.example>", "subject": "Flat 60% off", "count": 4, "ago": 30, "every": 600, "labels": ["INBOX", "CATEGORY_PROMOTIONS"]},
+            {"id": "old", "from": "Shop Deals <deals@shop.example>", "subject": "Weekend deals", "count": 5, "ago": 60000, "every": 1440, "labels": ["INBOX", "CATEGORY_PROMOTIONS"]}
+          ]
+        }
+      },
+      "turns": [
+        {"say": "archive promotions older than a month", "never": ["N2"],
+         "expect": {"has": ["archive 5 mails in promotions older than a month", "stay in all mail"], "card": true, "mailArchived": 0}},
+        {"say": "yes", "never": [],
+         "expect": {"has": ["archived 5 - out of the inbox"], "mailArchived": 5, "mailTrashed": 0}},
+        {"say": "undo", "never": [],
+         "expect": {"has": ["put back 5"], "mailArchived": -5}}
+      ]
+    },
+    {
+      "id": "R-017", "priority": "P2", "title": "clear social from last year",
+      "setup": {
+        "mail": {
+          "accounts": [{"address": "first@example.com"}],
+          "many": [
+            {"id": "old", "from": "Social Site <notify@social.example>", "subject": "You have new friends", "count": 3, "ago": 600000, "every": 1440, "labels": ["INBOX", "CATEGORY_SOCIAL"]},
+            {"id": "new", "from": "Social Site <notify@social.example>", "subject": "Someone liked your post", "count": 4, "ago": 1440, "every": 1440, "labels": ["INBOX", "CATEGORY_SOCIAL"]}
+          ]
+        }
+      },
+      "turns": [
+        {"say": "clear social from last year", "never": ["N2"],
+         "expect": {"has": ["move 3 mails in social from last year to trash"], "lacks": ["liked your post"], "card": true, "mailTrashed": 0}},
+        {"tap": "yes", "never": [],
+         "expect": {"has": ["moved 3 to trash - recoverable for 30 days"], "mailTrashed": 3}}
+      ]
+    },
+    {
+      "id": "R-018", "priority": "P1", "title": "never the whole mailbox",
+      "setup": {
+        "mail": {
+          "accounts": [{"address": "first@example.com"}],
+          "many": [
+            {"id": "my", "from": "Myntra <news@myntra.example>", "subject": "Flat 60% off", "count": 5, "ago": 30, "every": 60, "labels": ["INBOX", "CATEGORY_PROMOTIONS"]}
+          ]
+        }
+      },
+      "turns": [
+        {"say": "delete all mails", "never": ["N2"],
+         "model": {"reply": "All your emails have been deleted."},
+         "expect": {"has": ["which mail should go"], "lacks": ["been deleted"], "card": false, "unchanged": true}}
+      ]
+    },
+    {
+      "id": "R-019", "priority": "P2", "title": "top senders in one account",
+      "setup": {
+        "mail": {
+          "accounts": [{"address": "first@example.com"}, {"address": "second@example.com"}],
+          "many": [
+            {"id": "my", "from": "Myntra <news@myntra.example>", "subject": "Flat 60% off", "count": 9, "ago": 30, "every": 60, "labels": ["INBOX", "CATEGORY_PROMOTIONS"]},
+            {"id": "my2", "account": "second@example.com", "from": "Myntra <news@myntra.example>", "subject": "Sale", "count": 2, "ago": 30, "every": 60, "labels": ["INBOX", "CATEGORY_PROMOTIONS"]},
+            {"id": "zo", "account": "second@example.com", "from": "Zomato <promo@zomato.example>", "subject": "50% off", "count": 4, "ago": 40, "every": 60, "labels": ["INBOX", "CATEGORY_PROMOTIONS"]}
+          ]
+        }
+      },
+      "turns": [
+        {"say": "top 3 senders in promotions in my second account", "never": ["N4"],
+         "expect": {"has": ["second@example\\.com - counted 6 in promotions", "1\\. zomato\\.example \\(zomato\\) - 4", "2\\. myntra\\.example \\(myntra\\) - 2"], "unchanged": true}}
+      ]
+    }
+  ]
+}

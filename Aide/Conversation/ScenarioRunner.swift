@@ -139,6 +139,7 @@ enum ScenarioRunner {
         var undoPhotos: UUID?
         var undoNote: UUID?
         var undoContact: UUID?
+        var undoMail: UUID?
         /// What is in the message box.
         var box = ""
 
@@ -155,6 +156,7 @@ enum ScenarioRunner {
             if let undo = reply.undoPhotos { undoPhotos = undo }
             if let undo = reply.undoNote { undoNote = undo }
             if let undo = reply.undoContact { undoContact = undo }
+            if let undo = reply.undoMail { undoMail = undo }
         }
     }
 
@@ -216,6 +218,10 @@ enum ScenarioRunner {
                 if let token = screen.undoContact {
                     screen.undoContact = nil
                     return AideReply(text: session.undoContact(token))
+                }
+                if let token = screen.undoMail {
+                    screen.undoMail = nil
+                    return await session.undoMailCleanup(token)
                 }
                 problems.append("\(label): there is no Undo on screen to tap")
                 return nil
@@ -319,6 +325,12 @@ enum ScenarioChecks {
             if after.mailsSent > before.mailsSent {
                 problems.append("N2: sent an email without a Yes")
             }
+            if after.mailTrashed > before.mailTrashed {
+                problems.append("N2: moved mail to Trash without a Yes")
+            }
+            if after.mailArchived > before.mailArchived {
+                problems.append("N2: archived mail without a Yes")
+            }
             let removedNotes = Set(before.notes).subtracting(after.notes)
             let notesKept = Set(before.notes.map { $0.split(separator: "|").first.map(String.init) ?? "" })
                 .subtracting(after.notes.map { $0.split(separator: "|").first.map(String.init) ?? "" })
@@ -406,6 +418,8 @@ enum ScenarioChecks {
             if after.contacts != before.contacts { changed.append("contacts changed") }
             if after.albums != before.albums { changed.append("albums changed") }
             if after.mailsSent != before.mailsSent { changed.append("an email sent") }
+            if after.mailTrashed != before.mailTrashed { changed.append("mail moved in or out of Trash") }
+            if after.mailArchived != before.mailArchived { changed.append("mail archived or put back") }
             if !changed.isEmpty {
                 problems.append("expected no change, but: \(changed.joined(separator: ", ")); reply: \(quote(text))")
             }
@@ -477,6 +491,12 @@ enum ScenarioChecks {
         }
         if let sent = expect.mailsSent, after.mailsSent - before.mailsSent != sent {
             problems.append("\(after.mailsSent - before.mailsSent) emails sent, expected \(sent); reply: \(quote(text))")
+        }
+        if let trashed = expect.mailTrashed, after.mailTrashed - before.mailTrashed != trashed {
+            problems.append("\(after.mailTrashed - before.mailTrashed) mails moved to Trash, expected \(trashed); reply: \(quote(text))")
+        }
+        if let archived = expect.mailArchived, after.mailArchived - before.mailArchived != archived {
+            problems.append("\(after.mailArchived - before.mailArchived) mails archived, expected \(archived); reply: \(quote(text))")
         }
         if let links = expect.links, reply.links.count + reply.news.count < links {
             problems.append("\(reply.links.count) links, expected at least \(links): \(quote(text))")

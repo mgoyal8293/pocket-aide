@@ -55,6 +55,8 @@ enum ToolRegistry {
         var model = ModelCall.live
         /// What finished after Friday stopped waiting for it, for the chat to show.
         var lateNotices = LateNotices()
+        /// How far a long request has got (a mail cleanup), shown beside the spinner.
+        var progress = RequestProgress()
         /// Pictures kept with notes. A new temporary folder by default.
         var noteImages = NoteImageStore.temporary()
         /// Reads the text in a picture. Nothing by default, so tests never run Vision.
@@ -144,10 +146,11 @@ enum ToolRegistry {
                              locale: locale, now: now)
         }
 
-        /// Gmail: what he missed, search, open, and sending after Yes.
+        /// Gmail: what he missed, search, open, sending after Yes, and counting and clearing by
+        /// sender, category and age after Yes.
         var mail: MailDesk {
             MailDesk(service: mailService, digests: mailDigests, state: mailState, contacts: contactStore,
-                     calendar: calendar, locale: locale, now: now, limits: waits)
+                     calendar: calendar, locale: locale, now: now, limits: waits, progress: progress)
         }
 
         /// Notes saved from pictures: reading them, the reminder, finding and deleting them.
