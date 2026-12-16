@@ -102,7 +102,8 @@ final class BillMailTests: XCTestCase {
         for text in ["show my HDFC card", "what is my Amex card number", "show my hdfc card number",
                      "what's the cvv of my icici card", "hdfc card number", "give me my icici card details",
                      "paid the hdfc bill", "add new card", "remind me to pay credit card bill tomorrow at 9am",
-                     "hdfc payment done mail came?", "what's due tomorrow", "show my bills", "water bill for November"] {
+                     "hdfc payment done mail came?", "what's due tomorrow", "show my bills", "water bill for November",
+                     "When did we last pay the gas bill?", "last time I paid the electricity bill"] {
             XCTAssertNotEqual(MailWords.request(text), .bills, text)
         }
     }

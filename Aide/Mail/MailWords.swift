@@ -171,6 +171,8 @@ enum MailWords {
         // Saying, not asking: "paid the hdfc bill", "pay the bill", "add new card", "save card ...".
         let saying = "^(?:i |i've |ive |i have |just )?(?:paid|pay|add|save|store|keep|scan|upload|import|delete|remove|move|set|create|make|cancel|mark|note|send|share|forward|whats ?app|text|message|e-?mail|mail)\\b"
         guard !has(saying) else { return false }
+        // "When did we last pay the gas bill?" is a question for his notes, as Documents leaves it.
+        guard !has("\\bwhen (?:did|was|were)\\b|\\blast time\\b") else { return false }
         // A card's own details are Documents' to show, behind Face ID.
         guard !has("\\b(?:numbers?|cvv|cvc|pin|expiry|expires?|expiring|details?|reveal|limit)\\b") else { return false }
         guard !has("\\b(?:gift|sim|memory|sd|business|visiting|report|greeting|greetings|birthday) cards?\\b") else { return false }
