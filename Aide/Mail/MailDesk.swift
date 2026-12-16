@@ -211,6 +211,11 @@ struct MailDesk {
 
     // MARK: Accounts
 
+    /// Whether any mail account is signed in and can be read now.
+    func canReadMail() async -> Bool {
+        await service.accounts().contains { !$0.needsSignIn }
+    }
+
     /// The accounts a request can use; a reply instead when none can be.
     func signedIn() async -> (live: [MailAccount], signedOut: [String], reply: MailOutput?) {
         let all = await service.accounts()

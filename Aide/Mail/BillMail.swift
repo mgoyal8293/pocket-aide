@@ -535,6 +535,9 @@ struct BillDesk {
         /// What is said: the question, or why nothing was done.
         var line: String?
         var message: MailMessage
+        /// What the mail said, when it is from a bank whose card is not saved in Documents: still
+        /// a card bill found in mail, listed with whether it is paid.
+        var facts: BillFacts? = nil
     }
 
     struct Check: Equatable, Sendable {
@@ -618,7 +621,7 @@ struct BillDesk {
         guard !bankCards.isEmpty else {
             let ending = facts.lastFour.map { " for card ending \($0)" } ?? ""
             let which = facts.lastFour == nil ? " It doesn't say which card it is for, and" : ""
-            result.unsure.append(Unsure(line: "\(sender) \(what)\(ending)\(about):\(which) no \(bankName) card is saved in Documents, so no reminder was changed. Add the card there and ask again.", message: message))
+            result.unsure.append(Unsure(line: "\(sender) \(what)\(ending)\(about):\(which) no \(bankName) card is saved in Documents, so no reminder was changed. Add the card there and ask again.", message: message, facts: facts))
             return
         }
         let matched = facts.lastFour.map { last in bankCards.filter { $0.lastFour[FieldKey.cardNumber.rawValue] == last } } ?? []
@@ -1055,7 +1058,13 @@ struct BillDesk {
     func reply() async -> MailOutput {
         let result = await check(confirm: true)
         if result.noAccounts {
-            return MailOutput(text: MailDesk.notConnected, spoken: "Gmail isn't connected yet.")
+            // Said plainly: no account at all, or every one signed out.
+            let signedOut = await service.accounts().filter(\.needsSignIn).map(\.address)
+            guard !signedOut.isEmpty else {
+                return MailOutput(text: MailDesk.notConnected, spoken: "Gmail isn't connected yet.")
+            }
+            let text = "I can't check your bills: no mail account is signed in. " + signedOut.map(MailSummary.signInAgain).joined(separator: " ")
+            return MailOutput(text: text, spoken: "I can't check your bills: Gmail needs you to sign in again.")
         }
         var lines: [String] = []
         var links: [WebLink] = []
@@ -1072,8 +1081,9 @@ struct BillDesk {
         // Bills set before that are still to come or were paid lately.
         let shownNow = Set(result.lines.compactMap(\.reminderID))
         let today = calendar.startOfDay(for: now())
+        // Card bills are all listed below, each with whether it is paid; other bills here.
         let recent = ledger.read().entries
-            .filter { $0.due >= today.addingTimeInterval(-7 * 24 * 60 * 60) && !shownNow.contains($0.reminderID) }
+            .filter { !$0.isCard && $0.due >= today.addingTimeInterval(-7 * 24 * 60 * 60) && !shownNow.contains($0.reminderID) }
             .sorted { $0.due < $1.due }
         for entry in recent {
             let status = entry.completed ? "paid" : (entry.paid != nil ? "part paid, still open" : "open")
@@ -1092,8 +1102,13 @@ struct BillDesk {
         }
         state.setBillQuestion(question)
         var text = lines.isEmpty ? "" : "Bills from your mail:\n" + lines.joined(separator: "\n")
-        if lines.isEmpty && question == nil {
-            text = "No card statement, payment or bill mail in the last \(Self.lookBackDays) days that I haven't already handled, and no bill reminder open."
+        let cards = cardBills(pending: pending, unsaved: result.unsure)
+        if !cards.isEmpty {
+            text += (text.isEmpty ? "" : "\n\n") + "Card bills in your mail, last \(Self.lookBackDays) days:\n"
+                + cards.map { "• " + $0 }.joined(separator: "\n")
+        }
+        if lines.isEmpty && cards.isEmpty && question == nil {
+            text = "No credit card bill found in your mail in the last \(Self.lookBackDays) days, and no other bill mail I haven't already handled."
         }
         var confirmation: UUID?
         if !pending.isEmpty {
@@ -1115,11 +1130,109 @@ struct BillDesk {
             text += "\n" + result.problems.joined(separator: "\n")
         }
         let changed = result.lines.filter(\.changed).count
-        var spoken = changed == 0 ? "No bill reminder changed." : "\(changed) bill reminder\(changed == 1 ? "" : "s") set."
+        let unpaid = cards.filter { $0.hasSuffix(": unpaid") || $0.hasSuffix(": unpaid, overdue") }.count
+        var spoken = cards.isEmpty ? "" : (unpaid == 0 ? "No card bill unpaid. " : "\(unpaid) card bill\(unpaid == 1 ? "" : "s") unpaid. ")
+        spoken += changed == 0 ? "No bill reminder changed." : "\(changed) bill reminder\(changed == 1 ? "" : "s") set."
         if !pending.isEmpty { spoken += " Change \(pending.count) more?" }
         if question != nil { spoken += " One question about a bill mail." }
         return MailOutput(text: SensitiveText.redactedForNote(text), spoken: spoken, links: links,
                           confirmation: confirmation, choices: question?.options.map(\.choice) ?? [])
+    }
+
+    /// Each card bill read from mail in the last 45 days - bank, last 4, amount and due date as
+    /// its reminder says them - and whether it is paid, part paid or unpaid, by the payment mail
+    /// read so far. A payment mail waiting for his Yes is counted as he will see it after Yes.
+    func cardBills(pending: [PendingBillChange], unsaved: [Unsure] = []) -> [String] {
+        let today = calendar.startOfDay(for: now())
+        let since = today.addingTimeInterval(-Double(Self.lookBackDays) * 24 * 60 * 60)
+        struct Row {
+            var key: String
+            var cycle: String
+            var title: String
+            var due: Date
+            var amount: BillAmount?
+            var paid: Decimal?
+            var completed: Bool
+            var waitsForYes = false
+        }
+        var rows = ledger.read().entries.filter { $0.isCard && $0.due >= since }.map {
+            Row(key: $0.key, cycle: $0.cycle, title: $0.title, due: $0.due, amount: $0.amount, paid: $0.paid, completed: $0.completed)
+        }
+        // A statement whose reminder change waits for Yes is still a bill found in mail.
+        for change in pending where change.isCard && change.kind == .statement {
+            guard let due = change.facts.due else { continue }
+            let cycle = CardDueReminders.cycle(of: due, calendar: calendar)
+            if let index = rows.firstIndex(where: { $0.key == change.key && $0.cycle == cycle }) {
+                rows[index].title = title(change.label, amount: change.facts.amount, due: due)
+                rows[index].amount = change.facts.amount ?? rows[index].amount
+            } else {
+                rows.append(Row(key: change.key, cycle: cycle, title: title(change.label, amount: change.facts.amount, due: due),
+                                due: due, amount: change.facts.amount, paid: nil, completed: false))
+            }
+        }
+        // From a bank whose card is not saved: no reminder, but still a card bill in his mail,
+        // paid when that bank's payment mail for the same last 4 covers it.
+        let fromBanks = unsaved.compactMap { item -> (bank: String, facts: BillFacts, date: Date)? in
+            guard let facts = item.facts, item.question == nil else { return nil }
+            return (BillSenders.bank(sending: item.message)?.name ?? item.message.sender, facts, item.message.date)
+        }
+        for statement in fromBanks where statement.facts.kind == .statement {
+            guard let due = statement.facts.due, due >= since else { continue }
+            let label = "\(statement.bank) card" + (statement.facts.lastFour.map { " ending \($0)" } ?? "")
+            let paid = fromBanks.filter { payment in
+                payment.facts.kind == .payment && payment.bank == statement.bank && payment.date >= statement.date
+                    && payment.facts.lastFour == statement.facts.lastFour
+            }.compactMap { $0.facts.amount?.value }.reduce(Decimal(0), +)
+            let complete = paid > 0 && statement.facts.amount.map { paid >= $0.value } ?? (paid > 0)
+            rows.append(Row(key: "mail:" + label, cycle: CardDueReminders.cycle(of: due, calendar: calendar),
+                            title: title(label, amount: statement.facts.amount, due: due), due: due,
+                            amount: statement.facts.amount, paid: paid > 0 ? paid : nil, completed: complete))
+        }
+        var lines: [String] = []
+        for change in pending where change.isCard {
+            guard case .payment = change.kind else { continue }
+            let paidDay = change.message.date
+            let open = rows.indices.filter { rows[$0].key == change.key && !rows[$0].completed }
+                .min { abs(rows[$0].due.timeIntervalSince(paidDay)) < abs(rows[$1].due.timeIntervalSince(paidDay)) }
+            guard let index = open, let paid = change.facts.amount else {
+                let amount = change.facts.amount.map { " of \($0.shown)" } ?? ""
+                lines.append("\(change.label): a payment\(amount) found in mail (\(day(paidDay))), no bill for it read yet")
+                continue
+            }
+            let total = (rows[index].paid ?? 0) + paid.value
+            rows[index].paid = total
+            rows[index].waitsForYes = true
+            if let due = rows[index].amount, total < due.value {
+                continue
+            }
+            rows[index].completed = true
+        }
+        for row in rows.sorted(by: { $0.due < $1.due }) {
+            let status: String
+            if row.completed {
+                status = row.waitsForYes ? "paid (by the payment mail; tap Yes to mark its reminder done)" : "paid"
+            } else if let paid = row.paid, paid > 0 {
+                let of = row.amount.map { " of \($0.shown)" } ?? ""
+                status = "part paid - \(Self.shown(paid, like: row.amount)) paid\(of)"
+            } else {
+                status = row.due < today ? "unpaid, overdue" : "unpaid"
+            }
+            lines.append("\(row.title): \(status)")
+        }
+        return lines.map(SensitiveText.redactedForNote)
+    }
+
+    /// "Rs 5,000": an amount added up from payment mail, with the currency of the bill.
+    static func shown(_ value: Decimal, like amount: BillAmount?) -> String {
+        let prefix = amount.map { String($0.shown.prefix { !$0.isNumber }) } ?? "Rs "
+        let formatter = NumberFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.numberStyle = .decimal
+        formatter.usesGroupingSeparator = true
+        formatter.groupingSeparator = ","
+        formatter.groupingSize = 3
+        formatter.maximumFractionDigits = 2
+        return prefix + (formatter.string(from: NSDecimalNumber(decimal: value)) ?? "\(value)")
     }
 
     /// On opening Friday: what changed, for a line in the chat; nil when nothing did. At most

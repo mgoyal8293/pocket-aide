@@ -219,6 +219,9 @@ struct ScenarioTurn: Codable, Sendable {
     /// it reports it (each the words so far; after a pause it may start over with only the new
     /// words). Then listening stops.
     var dictate: [String]?
+    /// When each of those reports arrived, in seconds from when he tapped the mic - as the phone
+    /// passes them on - so a pause between them is played as it happens. Nil: no times.
+    var heardAt: [Double]?
     /// What is in the message box before he speaks; when nil, what the last dictation left there.
     var box: String?
     /// Where the cursor is in the box, in characters from the start; nil for the end.

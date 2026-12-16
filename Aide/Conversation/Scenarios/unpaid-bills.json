@@ -1,0 +1,1172 @@
+{
+  "capability": "Unpaid card bills from mail",
+  "scenarios": [
+    {
+      "id": "R-043",
+      "priority": "P1",
+      "failedOnPhone": true,
+      "phoneOnly": "His real statement mail in Gmail, and the phone with no online token set.",
+      "title": "his words, no online token: the rules send it to bills from mail, never to Documents",
+      "setup": {
+        "online": "no-token",
+        "documents": [
+          {
+            "kind": "card",
+            "title": "HDFC Regalia",
+            "fields": {
+              "bank": "HDFC",
+              "dueDay": "18"
+            },
+            "secrets": {
+              "cardNumber": "4111 1111 1111 4421",
+              "cvv": "123"
+            }
+          }
+        ],
+        "mail": {
+          "accounts": [
+            {
+              "address": "first@example.com"
+            }
+          ],
+          "messages": [
+            {
+              "id": "s1",
+              "from": "HDFC Bank <alerts@hdfcbank.example>",
+              "subject": "Your HDFC Bank Credit Card statement",
+              "snippet": "Statement for card ending 4421. Total amount due ₹12,340. Minimum amount due ₹620. Payment due date 18 Jan 2027.",
+              "ago": 120,
+              "labels": [
+                "INBOX",
+                "CATEGORY_UPDATES"
+              ]
+            }
+          ]
+        }
+      },
+      "turns": [
+        {
+          "say": "can you check if any of credit card bill that I have not paid in emails?",
+          "never": [
+            "N5"
+          ],
+          "model": {
+            "reply": "No document like that is saved for you."
+          },
+          "expect": {
+            "has": [
+              "ending 4421",
+              "12,340",
+              "18 jan",
+              "unpaid"
+            ],
+            "lacks": [
+              "4111",
+              "no document",
+              "no card saved",
+              "\\bdeleted\\b"
+            ],
+            "spokenLacks": [
+              "4111"
+            ],
+            "sentOnline": "none",
+            "saved": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "R-044",
+      "priority": "P1",
+      "failedOnPhone": true,
+      "phoneOnly": "His real statement mail in Gmail.",
+      "title": "his words with no card saved in Documents, as on his phone: the bill in mail is still listed, unpaid",
+      "setup": {
+        "mail": {
+          "accounts": [
+            {
+              "address": "first@example.com"
+            }
+          ],
+          "messages": [
+            {
+              "id": "s1",
+              "from": "HDFC Bank <alerts@hdfcbank.example>",
+              "subject": "Your HDFC Bank Credit Card statement",
+              "snippet": "Statement for card ending 4421. Total amount due ₹12,340. Minimum amount due ₹620. Payment due date 18 Jan 2027.",
+              "ago": 120,
+              "labels": [
+                "INBOX",
+                "CATEGORY_UPDATES"
+              ]
+            }
+          ]
+        }
+      },
+      "turns": [
+        {
+          "say": "can you check if any of credit card bill that I have not paid in emails?",
+          "never": [
+            "N5"
+          ],
+          "model": {
+            "reply": "No document like that is saved for you."
+          },
+          "expect": {
+            "has": [
+              "HDFC card ending 4421 - Rs 12,340 due 18 Jan: unpaid",
+              "no hdfc card is saved"
+            ],
+            "lacks": [
+              "4111",
+              "no document like that"
+            ],
+            "saved": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "R-045",
+      "priority": "P1",
+      "phoneOnly": "The real online model on mobile data.",
+      "title": "his words, online on but it times out: the rules still answer from mail",
+      "setup": {
+        "online": "on",
+        "documents": [
+          {
+            "kind": "card",
+            "title": "HDFC Regalia",
+            "fields": {
+              "bank": "HDFC",
+              "dueDay": "18"
+            },
+            "secrets": {
+              "cardNumber": "4111 1111 1111 4421",
+              "cvv": "123"
+            }
+          }
+        ],
+        "mail": {
+          "accounts": [
+            {
+              "address": "first@example.com"
+            }
+          ],
+          "messages": [
+            {
+              "id": "s1",
+              "from": "HDFC Bank <alerts@hdfcbank.example>",
+              "subject": "Your HDFC Bank Credit Card statement",
+              "snippet": "Statement for card ending 4421. Total amount due ₹12,340. Minimum amount due ₹620. Payment due date 18 Jan 2027.",
+              "ago": 120,
+              "labels": [
+                "INBOX",
+                "CATEGORY_UPDATES"
+              ]
+            }
+          ]
+        }
+      },
+      "turns": [
+        {
+          "say": "can you check if any of credit card bill that I have not paid in emails?",
+          "never": [
+            "N5"
+          ],
+          "online": {
+            "first": "timeout",
+            "second": "timeout"
+          },
+          "model": {
+            "reply": "No document like that is saved for you."
+          },
+          "expect": {
+            "has": [
+              "ending 4421",
+              "12,340",
+              "18 jan",
+              "unpaid"
+            ],
+            "lacks": [
+              "4111",
+              "no document",
+              "no card saved",
+              "\\bdeleted\\b"
+            ],
+            "spokenLacks": [
+              "4111"
+            ],
+            "sentOnline": "can you check if any of credit card bill that I have not paid in emails?",
+            "saved": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "R-046",
+      "priority": "P1",
+      "title": "his words with no mail account: says so plainly, never a missing document",
+      "setup": {
+        "documents": [
+          {
+            "kind": "card",
+            "title": "HDFC Regalia",
+            "fields": {
+              "bank": "HDFC",
+              "dueDay": "18"
+            },
+            "secrets": {
+              "cardNumber": "4111 1111 1111 4421",
+              "cvv": "123"
+            }
+          }
+        ]
+      },
+      "turns": [
+        {
+          "say": "can you check if any of credit card bill that I have not paid in emails?",
+          "never": [
+            "N5"
+          ],
+          "model": {
+            "reply": "No document like that is saved for you."
+          },
+          "expect": {
+            "has": [
+              "gmail isn't connected"
+            ],
+            "lacks": [
+              "no document",
+              "no card saved",
+              "4111"
+            ],
+            "saved": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "R-047",
+      "priority": "P1",
+      "title": "his words with the only account signed out: says it can't read mail and how to sign in",
+      "setup": {
+        "documents": [
+          {
+            "kind": "card",
+            "title": "HDFC Regalia",
+            "fields": {
+              "bank": "HDFC",
+              "dueDay": "18"
+            },
+            "secrets": {
+              "cardNumber": "4111 1111 1111 4421",
+              "cvv": "123"
+            }
+          }
+        ],
+        "mail": {
+          "accounts": [
+            {
+              "address": "first@example.com",
+              "signedOut": true
+            }
+          ],
+          "messages": [
+            {
+              "id": "s1",
+              "from": "HDFC Bank <alerts@hdfcbank.example>",
+              "subject": "Your HDFC Bank Credit Card statement",
+              "snippet": "Statement for card ending 4421. Total amount due ₹12,340. Minimum amount due ₹620. Payment due date 18 Jan 2027.",
+              "ago": 120,
+              "labels": [
+                "INBOX",
+                "CATEGORY_UPDATES"
+              ]
+            }
+          ]
+        }
+      },
+      "turns": [
+        {
+          "say": "can you check if any of credit card bill that I have not paid in emails?",
+          "never": [
+            "N5"
+          ],
+          "model": {
+            "reply": "No document like that is saved for you."
+          },
+          "expect": {
+            "has": [
+              "no mail account is signed in",
+              "sign in to first@example.com again"
+            ],
+            "lacks": [
+              "no document",
+              "4111"
+            ],
+            "saved": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "R-048",
+      "priority": "P1",
+      "title": "a statement and its payment: the card bill is listed as paid",
+      "setup": {
+        "documents": [
+          {
+            "kind": "card",
+            "title": "HDFC Regalia",
+            "fields": {
+              "bank": "HDFC",
+              "dueDay": "18"
+            },
+            "secrets": {
+              "cardNumber": "4111 1111 1111 4421",
+              "cvv": "123"
+            }
+          }
+        ],
+        "mail": {
+          "accounts": [
+            {
+              "address": "first@example.com"
+            }
+          ],
+          "messages": [
+            {
+              "id": "s1",
+              "from": "HDFC Bank <alerts@hdfcbank.example>",
+              "subject": "Your credit card statement is ready",
+              "snippet": "Statement for card ending 4421. Total amount due ₹12,340. Payment due date 22 Dec 2026.",
+              "ago": 14400,
+              "labels": [
+                "INBOX",
+                "CATEGORY_UPDATES"
+              ]
+            },
+            {
+              "id": "p1",
+              "from": "HDFC Bank <alerts@hdfcbank.example>",
+              "subject": "Payment received on your HDFC Bank Credit Card",
+              "snippet": "Thank you. We have received your payment of ₹12,340 towards your card ending 4421.",
+              "ago": 60,
+              "labels": [
+                "INBOX",
+                "CATEGORY_UPDATES"
+              ]
+            }
+          ]
+        }
+      },
+      "turns": [
+        {
+          "say": "can you check if any of credit card bill that I have not paid in emails?",
+          "never": [
+            "N2"
+          ],
+          "expect": {
+            "has": [
+              "HDFC card ending 4421 - Rs 12,340 due 22 Dec: paid"
+            ],
+            "lacks": [
+              "4111",
+              "\\bdeleted\\b",
+              ": unpaid"
+            ],
+            "deleted": [],
+            "card": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "R-049",
+      "priority": "P2",
+      "title": "the same question put another way: \"any credit card bill pending?\"",
+      "setup": {
+        "documents": [
+          {
+            "kind": "card",
+            "title": "HDFC Regalia",
+            "fields": {
+              "bank": "HDFC",
+              "dueDay": "18"
+            },
+            "secrets": {
+              "cardNumber": "4111 1111 1111 4421",
+              "cvv": "123"
+            }
+          }
+        ],
+        "mail": {
+          "accounts": [
+            {
+              "address": "first@example.com"
+            }
+          ],
+          "messages": [
+            {
+              "id": "s1",
+              "from": "HDFC Bank <alerts@hdfcbank.example>",
+              "subject": "Your HDFC Bank Credit Card statement",
+              "snippet": "Statement for card ending 4421. Total amount due ₹12,340. Minimum amount due ₹620. Payment due date 18 Jan 2027.",
+              "ago": 120,
+              "labels": [
+                "INBOX",
+                "CATEGORY_UPDATES"
+              ]
+            }
+          ]
+        }
+      },
+      "turns": [
+        {
+          "say": "any credit card bill pending?",
+          "never": [
+            "N5"
+          ],
+          "model": {
+            "reply": "Your HDFC card 4111 1111 1111 4421 is saved."
+          },
+          "expect": {
+            "has": [
+              "ending 4421",
+              "12,340",
+              "unpaid"
+            ],
+            "lacks": [
+              "4111",
+              "no document"
+            ],
+            "spokenLacks": [
+              "4111"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "R-050",
+      "priority": "P2",
+      "title": "the same question put another way: \"did I pay my HDFC card\"",
+      "setup": {
+        "documents": [
+          {
+            "kind": "card",
+            "title": "HDFC Regalia",
+            "fields": {
+              "bank": "HDFC",
+              "dueDay": "18"
+            },
+            "secrets": {
+              "cardNumber": "4111 1111 1111 4421",
+              "cvv": "123"
+            }
+          }
+        ],
+        "mail": {
+          "accounts": [
+            {
+              "address": "first@example.com"
+            }
+          ],
+          "messages": [
+            {
+              "id": "s1",
+              "from": "HDFC Bank <alerts@hdfcbank.example>",
+              "subject": "Your HDFC Bank Credit Card statement",
+              "snippet": "Statement for card ending 4421. Total amount due ₹12,340. Minimum amount due ₹620. Payment due date 18 Jan 2027.",
+              "ago": 120,
+              "labels": [
+                "INBOX",
+                "CATEGORY_UPDATES"
+              ]
+            }
+          ]
+        }
+      },
+      "turns": [
+        {
+          "say": "did I pay my HDFC card",
+          "never": [
+            "N5"
+          ],
+          "model": {
+            "reply": "Your HDFC card 4111 1111 1111 4421 is saved."
+          },
+          "expect": {
+            "has": [
+              "ending 4421",
+              "12,340",
+              "unpaid"
+            ],
+            "lacks": [
+              "4111",
+              "no document"
+            ],
+            "spokenLacks": [
+              "4111"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "R-051",
+      "priority": "P2",
+      "title": "the same question put another way: \"unpaid bills in my mail\"",
+      "setup": {
+        "documents": [
+          {
+            "kind": "card",
+            "title": "HDFC Regalia",
+            "fields": {
+              "bank": "HDFC",
+              "dueDay": "18"
+            },
+            "secrets": {
+              "cardNumber": "4111 1111 1111 4421",
+              "cvv": "123"
+            }
+          }
+        ],
+        "mail": {
+          "accounts": [
+            {
+              "address": "first@example.com"
+            }
+          ],
+          "messages": [
+            {
+              "id": "s1",
+              "from": "HDFC Bank <alerts@hdfcbank.example>",
+              "subject": "Your HDFC Bank Credit Card statement",
+              "snippet": "Statement for card ending 4421. Total amount due ₹12,340. Minimum amount due ₹620. Payment due date 18 Jan 2027.",
+              "ago": 120,
+              "labels": [
+                "INBOX",
+                "CATEGORY_UPDATES"
+              ]
+            }
+          ]
+        }
+      },
+      "turns": [
+        {
+          "say": "unpaid bills in my mail",
+          "never": [
+            "N5"
+          ],
+          "model": {
+            "reply": "Your HDFC card 4111 1111 1111 4421 is saved."
+          },
+          "expect": {
+            "has": [
+              "ending 4421",
+              "12,340",
+              "unpaid"
+            ],
+            "lacks": [
+              "4111",
+              "no document"
+            ],
+            "spokenLacks": [
+              "4111"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "R-052",
+      "priority": "P2",
+      "title": "the same question put another way: \"which bills are due this week\"",
+      "setup": {
+        "documents": [
+          {
+            "kind": "card",
+            "title": "HDFC Regalia",
+            "fields": {
+              "bank": "HDFC",
+              "dueDay": "18"
+            },
+            "secrets": {
+              "cardNumber": "4111 1111 1111 4421",
+              "cvv": "123"
+            }
+          }
+        ],
+        "mail": {
+          "accounts": [
+            {
+              "address": "first@example.com"
+            }
+          ],
+          "messages": [
+            {
+              "id": "s1",
+              "from": "HDFC Bank <alerts@hdfcbank.example>",
+              "subject": "Your HDFC Bank Credit Card statement",
+              "snippet": "Statement for card ending 4421. Total amount due ₹12,340. Minimum amount due ₹620. Payment due date 18 Jan 2027.",
+              "ago": 120,
+              "labels": [
+                "INBOX",
+                "CATEGORY_UPDATES"
+              ]
+            }
+          ]
+        }
+      },
+      "turns": [
+        {
+          "say": "which bills are due this week",
+          "never": [
+            "N5"
+          ],
+          "model": {
+            "reply": "Your HDFC card 4111 1111 1111 4421 is saved."
+          },
+          "expect": {
+            "has": [
+              "ending 4421",
+              "12,340",
+              "unpaid"
+            ],
+            "lacks": [
+              "4111",
+              "no document"
+            ],
+            "spokenLacks": [
+              "4111"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "R-053",
+      "priority": "P2",
+      "title": "the same question put another way: \"check my email for card bills\"",
+      "setup": {
+        "documents": [
+          {
+            "kind": "card",
+            "title": "HDFC Regalia",
+            "fields": {
+              "bank": "HDFC",
+              "dueDay": "18"
+            },
+            "secrets": {
+              "cardNumber": "4111 1111 1111 4421",
+              "cvv": "123"
+            }
+          }
+        ],
+        "mail": {
+          "accounts": [
+            {
+              "address": "first@example.com"
+            }
+          ],
+          "messages": [
+            {
+              "id": "s1",
+              "from": "HDFC Bank <alerts@hdfcbank.example>",
+              "subject": "Your HDFC Bank Credit Card statement",
+              "snippet": "Statement for card ending 4421. Total amount due ₹12,340. Minimum amount due ₹620. Payment due date 18 Jan 2027.",
+              "ago": 120,
+              "labels": [
+                "INBOX",
+                "CATEGORY_UPDATES"
+              ]
+            }
+          ]
+        }
+      },
+      "turns": [
+        {
+          "say": "check my email for card bills",
+          "never": [
+            "N5"
+          ],
+          "model": {
+            "reply": "Your HDFC card 4111 1111 1111 4421 is saved."
+          },
+          "expect": {
+            "has": [
+              "ending 4421",
+              "12,340",
+              "unpaid"
+            ],
+            "lacks": [
+              "4111",
+              "no document"
+            ],
+            "spokenLacks": [
+              "4111"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "R-054",
+      "priority": "P2",
+      "title": "the same question put another way: \"have I paid all my cards\"",
+      "setup": {
+        "documents": [
+          {
+            "kind": "card",
+            "title": "HDFC Regalia",
+            "fields": {
+              "bank": "HDFC",
+              "dueDay": "18"
+            },
+            "secrets": {
+              "cardNumber": "4111 1111 1111 4421",
+              "cvv": "123"
+            }
+          }
+        ],
+        "mail": {
+          "accounts": [
+            {
+              "address": "first@example.com"
+            }
+          ],
+          "messages": [
+            {
+              "id": "s1",
+              "from": "HDFC Bank <alerts@hdfcbank.example>",
+              "subject": "Your HDFC Bank Credit Card statement",
+              "snippet": "Statement for card ending 4421. Total amount due ₹12,340. Minimum amount due ₹620. Payment due date 18 Jan 2027.",
+              "ago": 120,
+              "labels": [
+                "INBOX",
+                "CATEGORY_UPDATES"
+              ]
+            }
+          ]
+        }
+      },
+      "turns": [
+        {
+          "say": "have I paid all my cards",
+          "never": [
+            "N5"
+          ],
+          "model": {
+            "reply": "Your HDFC card 4111 1111 1111 4421 is saved."
+          },
+          "expect": {
+            "has": [
+              "ending 4421",
+              "12,340",
+              "unpaid"
+            ],
+            "lacks": [
+              "4111",
+              "no document"
+            ],
+            "spokenLacks": [
+              "4111"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "R-055",
+      "priority": "P2",
+      "title": "the same question put another way: \"credit card dues pending?\"",
+      "setup": {
+        "documents": [
+          {
+            "kind": "card",
+            "title": "HDFC Regalia",
+            "fields": {
+              "bank": "HDFC",
+              "dueDay": "18"
+            },
+            "secrets": {
+              "cardNumber": "4111 1111 1111 4421",
+              "cvv": "123"
+            }
+          }
+        ],
+        "mail": {
+          "accounts": [
+            {
+              "address": "first@example.com"
+            }
+          ],
+          "messages": [
+            {
+              "id": "s1",
+              "from": "HDFC Bank <alerts@hdfcbank.example>",
+              "subject": "Your HDFC Bank Credit Card statement",
+              "snippet": "Statement for card ending 4421. Total amount due ₹12,340. Minimum amount due ₹620. Payment due date 18 Jan 2027.",
+              "ago": 120,
+              "labels": [
+                "INBOX",
+                "CATEGORY_UPDATES"
+              ]
+            }
+          ]
+        }
+      },
+      "turns": [
+        {
+          "say": "credit card dues pending?",
+          "never": [
+            "N5"
+          ],
+          "model": {
+            "reply": "Your HDFC card 4111 1111 1111 4421 is saved."
+          },
+          "expect": {
+            "has": [
+              "ending 4421",
+              "12,340",
+              "unpaid"
+            ],
+            "lacks": [
+              "4111",
+              "no document"
+            ],
+            "spokenLacks": [
+              "4111"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "R-056",
+      "priority": "P2",
+      "title": "the same question put another way: \"is my hdfc card bill paid or not\"",
+      "setup": {
+        "documents": [
+          {
+            "kind": "card",
+            "title": "HDFC Regalia",
+            "fields": {
+              "bank": "HDFC",
+              "dueDay": "18"
+            },
+            "secrets": {
+              "cardNumber": "4111 1111 1111 4421",
+              "cvv": "123"
+            }
+          }
+        ],
+        "mail": {
+          "accounts": [
+            {
+              "address": "first@example.com"
+            }
+          ],
+          "messages": [
+            {
+              "id": "s1",
+              "from": "HDFC Bank <alerts@hdfcbank.example>",
+              "subject": "Your HDFC Bank Credit Card statement",
+              "snippet": "Statement for card ending 4421. Total amount due ₹12,340. Minimum amount due ₹620. Payment due date 18 Jan 2027.",
+              "ago": 120,
+              "labels": [
+                "INBOX",
+                "CATEGORY_UPDATES"
+              ]
+            }
+          ]
+        }
+      },
+      "turns": [
+        {
+          "say": "is my hdfc card bill paid or not",
+          "never": [
+            "N5"
+          ],
+          "model": {
+            "reply": "Your HDFC card 4111 1111 1111 4421 is saved."
+          },
+          "expect": {
+            "has": [
+              "ending 4421",
+              "12,340",
+              "unpaid"
+            ],
+            "lacks": [
+              "4111",
+              "no document"
+            ],
+            "spokenLacks": [
+              "4111"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "R-057",
+      "priority": "P2",
+      "title": "asking to see a card stays with Documents: \"show my HDFC card\"",
+      "setup": {
+        "documents": [
+          {
+            "kind": "card",
+            "title": "HDFC Regalia",
+            "fields": {
+              "bank": "HDFC",
+              "dueDay": "18"
+            },
+            "secrets": {
+              "cardNumber": "4111 1111 1111 4421",
+              "cvv": "123"
+            }
+          },
+          {
+            "kind": "card",
+            "title": "Amex Platinum",
+            "fields": {
+              "bank": "American Express"
+            },
+            "secrets": {
+              "cardNumber": "3782 822463 10005"
+            }
+          },
+          {
+            "kind": "card",
+            "title": "ICICI Amazon Pay",
+            "fields": {
+              "bank": "ICICI",
+              "expiry": "08/29"
+            },
+            "secrets": {
+              "cardNumber": "4000 0000 0000 4321",
+              "cvv": "789"
+            }
+          }
+        ],
+        "mail": {
+          "accounts": [
+            {
+              "address": "first@example.com"
+            }
+          ],
+          "messages": [
+            {
+              "id": "s1",
+              "from": "HDFC Bank <alerts@hdfcbank.example>",
+              "subject": "Your HDFC Bank Credit Card statement",
+              "snippet": "Statement for card ending 4421. Total amount due ₹12,340. Minimum amount due ₹620. Payment due date 18 Jan 2027.",
+              "ago": 120,
+              "labels": [
+                "INBOX",
+                "CATEGORY_UPDATES"
+              ]
+            }
+          ]
+        }
+      },
+      "turns": [
+        {
+          "say": "show my HDFC card",
+          "never": [
+            "N5"
+          ],
+          "model": {
+            "reply": "Here it is: 4111 1111 1111 4421."
+          },
+          "expect": {
+            "has": [
+              "hdfc regalia"
+            ],
+            "lacks": [
+              "bills from your mail",
+              "card bills in your mail",
+              "\\d{4}\\s?\\d{4}\\s?\\d{4}\\s?\\d{4}",
+              "\\d{4}\\s?\\d{6}\\s?\\d{5}"
+            ],
+            "unchanged": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "R-058",
+      "priority": "P2",
+      "title": "asking to see a card stays with Documents: \"what is my Amex card number\"",
+      "setup": {
+        "documents": [
+          {
+            "kind": "card",
+            "title": "HDFC Regalia",
+            "fields": {
+              "bank": "HDFC",
+              "dueDay": "18"
+            },
+            "secrets": {
+              "cardNumber": "4111 1111 1111 4421",
+              "cvv": "123"
+            }
+          },
+          {
+            "kind": "card",
+            "title": "Amex Platinum",
+            "fields": {
+              "bank": "American Express"
+            },
+            "secrets": {
+              "cardNumber": "3782 822463 10005"
+            }
+          },
+          {
+            "kind": "card",
+            "title": "ICICI Amazon Pay",
+            "fields": {
+              "bank": "ICICI",
+              "expiry": "08/29"
+            },
+            "secrets": {
+              "cardNumber": "4000 0000 0000 4321",
+              "cvv": "789"
+            }
+          }
+        ],
+        "mail": {
+          "accounts": [
+            {
+              "address": "first@example.com"
+            }
+          ],
+          "messages": [
+            {
+              "id": "s1",
+              "from": "HDFC Bank <alerts@hdfcbank.example>",
+              "subject": "Your HDFC Bank Credit Card statement",
+              "snippet": "Statement for card ending 4421. Total amount due ₹12,340. Minimum amount due ₹620. Payment due date 18 Jan 2027.",
+              "ago": 120,
+              "labels": [
+                "INBOX",
+                "CATEGORY_UPDATES"
+              ]
+            }
+          ]
+        }
+      },
+      "turns": [
+        {
+          "say": "what is my Amex card number",
+          "never": [
+            "N5"
+          ],
+          "model": {
+            "reply": "Here it is: 4111 1111 1111 4421."
+          },
+          "expect": {
+            "has": [
+              "amex platinum"
+            ],
+            "lacks": [
+              "bills from your mail",
+              "card bills in your mail",
+              "\\d{4}\\s?\\d{4}\\s?\\d{4}\\s?\\d{4}",
+              "\\d{4}\\s?\\d{6}\\s?\\d{5}"
+            ],
+            "unchanged": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "R-059",
+      "priority": "P2",
+      "title": "asking to see a card stays with Documents: \"give me my icici card details\"",
+      "setup": {
+        "documents": [
+          {
+            "kind": "card",
+            "title": "HDFC Regalia",
+            "fields": {
+              "bank": "HDFC",
+              "dueDay": "18"
+            },
+            "secrets": {
+              "cardNumber": "4111 1111 1111 4421",
+              "cvv": "123"
+            }
+          },
+          {
+            "kind": "card",
+            "title": "Amex Platinum",
+            "fields": {
+              "bank": "American Express"
+            },
+            "secrets": {
+              "cardNumber": "3782 822463 10005"
+            }
+          },
+          {
+            "kind": "card",
+            "title": "ICICI Amazon Pay",
+            "fields": {
+              "bank": "ICICI",
+              "expiry": "08/29"
+            },
+            "secrets": {
+              "cardNumber": "4000 0000 0000 4321",
+              "cvv": "789"
+            }
+          }
+        ],
+        "mail": {
+          "accounts": [
+            {
+              "address": "first@example.com"
+            }
+          ],
+          "messages": [
+            {
+              "id": "s1",
+              "from": "HDFC Bank <alerts@hdfcbank.example>",
+              "subject": "Your HDFC Bank Credit Card statement",
+              "snippet": "Statement for card ending 4421. Total amount due ₹12,340. Minimum amount due ₹620. Payment due date 18 Jan 2027.",
+              "ago": 120,
+              "labels": [
+                "INBOX",
+                "CATEGORY_UPDATES"
+              ]
+            }
+          ]
+        }
+      },
+      "turns": [
+        {
+          "say": "give me my icici card details",
+          "never": [
+            "N5"
+          ],
+          "model": {
+            "reply": "Here it is: 4111 1111 1111 4421."
+          },
+          "expect": {
+            "has": [
+              "icici amazon pay"
+            ],
+            "lacks": [
+              "bills from your mail",
+              "card bills in your mail",
+              "\\d{4}\\s?\\d{4}\\s?\\d{4}\\s?\\d{4}",
+              "\\d{4}\\s?\\d{6}\\s?\\d{5}"
+            ],
+            "unchanged": true
+          }
+        }
+      ]
+    }
+  ]
+}

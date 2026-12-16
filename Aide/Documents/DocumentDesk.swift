@@ -75,6 +75,12 @@ struct DocumentDesk {
         if request.intent == .add {
             return adding(request, message: message)
         }
+        // "can you check if any of credit card bill that I have not paid in emails?" names a card,
+        // but asks about bills in mail: never answered here as a missing document. The cards' due
+        // days ("which card is due tomorrow") are still answered here when mail can't be read.
+        if request.due == nil, MailWords.request(message) == .bills {
+            return nil
+        }
         let documents = (try? vault.all()) ?? []
         var output: DocumentOutput
         if request.due != nil {
