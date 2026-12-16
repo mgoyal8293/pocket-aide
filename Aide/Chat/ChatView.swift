@@ -25,6 +25,8 @@ struct ChatView: View {
     @State private var choosingVoice = false
     /// Settings > Gmail, opened from the More menu.
     @State private var gmailSettings: GmailSettingsModel?
+    /// Settings > Online understanding, opened from the More menu.
+    @State private var onlineSettings: OnlineSettingsModel?
     /// Documents, opened from the More menu, a reply's button, or a document card.
     @State private var showingDocuments: DocumentsSheet?
     /// Backup opened from "Restore from backup?".
@@ -127,6 +129,9 @@ struct ChatView: View {
             }
             .sheet(item: $gmailSettings) { settings in
                 GmailSettingsView(model: settings) { gmailSettings = nil }
+            }
+            .sheet(item: $onlineSettings) { settings in
+                OnlineSettingsView(model: settings) { onlineSettings = nil }
             }
             .sheet(item: $showingDocuments) { sheet in
                 DocumentsView(library: model.documents, opening: sheet.opening)
@@ -537,6 +542,11 @@ struct ChatView: View {
                 gmailSettings = model.makeGmailSettings()
             } label: {
                 Label("Gmail", systemImage: "envelope")
+            }
+            Button {
+                onlineSettings = OnlineSettingsModel()
+            } label: {
+                Label("Online understanding", systemImage: "cloud")
             }
             Button {
                 showingDocuments = DocumentsSheet()

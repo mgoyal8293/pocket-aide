@@ -1,0 +1,174 @@
+{
+  "capability": "Online understanding",
+  "scenarios": [
+    {
+      "id": "R-030", "priority": "P1", "failedOnPhone": true, "title": "credit card bills in mail: half understood by the rules, so understood online",
+      "phoneOnly": "The real online model on mobile data, and his real statement mail.",
+      "setup": {
+        "online": "on",
+        "documents": [{"kind": "card", "title": "HDFC Regalia", "fields": {"bank": "HDFC", "dueDay": "18"}, "secrets": {"cardNumber": "4111 1111 1111 4421", "cvv": "123"}}],
+        "mail": {
+          "accounts": [{"address": "first@example.com"}],
+          "messages": [
+            {"id": "s1", "from": "HDFC Bank <alerts@hdfcbank.example>", "subject": "Your HDFC Bank Credit Card statement",
+             "snippet": "Statement for card ending 4421. Total amount due ₹12,340. Minimum amount due ₹620. Payment due date 18 Jan 2027.",
+             "ago": 120, "labels": ["INBOX", "CATEGORY_UPDATES"]}
+          ]
+        }
+      },
+      "turns": [
+        {"say": "can you check if any of credit card bill that I have not paid in emails?", "never": ["N5"],
+         "online": {"first": "{\"intent\": \"mail.bills\", \"slots\": {}}"},
+         "model": {"reply": "Here is your HDFC card 4111 1111 1111 4421."},
+         "expect": {"has": ["ending 4421", "12,340"], "lacks": ["4111"], "spokenLacks": ["4111"], "saved": 1,
+                    "sentOnline": "can you check if any of credit card bill that I have not paid in emails?", "checking": true}}
+      ]
+    },
+    {
+      "id": "R-031", "priority": "P1", "title": "mail cleanup the rules read: done with no network call",
+      "setup": {
+        "online": "on",
+        "mail": {
+          "accounts": [{"address": "first@example.com"}],
+          "many": [
+            {"id": "old", "from": "Swiggy <noreply@swiggy.example>", "subject": "Your order", "count": 3, "ago": 200000, "every": 1440},
+            {"id": "new", "from": "Swiggy <noreply@swiggy.example>", "subject": "Lunch deals", "count": 2, "ago": 60, "every": 600}
+          ]
+        }
+      },
+      "turns": [
+        {"say": "delete all swiggy mails older than 3 months", "never": ["N2"],
+         "online": {"first": "{\"intent\": \"unclear\", \"slots\": {}}"},
+         "expect": {"has": ["swiggy"], "card": true, "mailTrashed": 0, "sentOnline": "none", "checking": false}},
+        {"tap": "yes", "never": [],
+         "expect": {"mailTrashed": 3, "sentOnline": "none"}}
+      ]
+    },
+    {
+      "id": "R-032", "priority": "P1", "title": "words no rule reads: understood online and kept as a note",
+      "setup": {"online": "on"},
+      "turns": [
+        {"say": "pls jot down car is on level B2 near pillar 14",
+         "online": {"first": "{\"intent\": \"note.save\", \"slots\": {\"text\": \"car is on level B2 near pillar 14\"}}"},
+         "expect": {"notesAdded": 1, "note": "B2 near pillar 14", "sentOnline": "pls jot down car is on level B2 near pillar 14", "checking": true}}
+      ]
+    },
+    {
+      "id": "R-033", "priority": "P1", "title": "both online models time out: the phone's own model answers",
+      "setup": {"online": "on"},
+      "turns": [
+        {"say": "pls jot down bike is at gate 3",
+         "online": {"first": "timeout", "second": "timeout"},
+         "model": {"calls": [{"tool": "saveNote", "args": {"text": "bike is at gate 3"}}], "reply": "Saved."},
+         "expect": {"notesAdded": 1, "note": "gate 3", "sentOnline": "pls jot down bike is at gate 3", "checking": true}}
+      ]
+    },
+    {
+      "id": "R-034", "priority": "P1", "title": "first answer not on the intent list: the second model understands",
+      "setup": {"online": "on"},
+      "turns": [
+        {"say": "pls jot down scooter keys are in the blue drawer",
+         "online": {"first": "{\"intent\": \"reminder.teleport\", \"slots\": {}}",
+                    "second": "{\"intent\": \"note.save\", \"slots\": {\"text\": \"scooter keys are in the blue drawer\"}}"},
+         "expect": {"notesAdded": 1, "note": "blue drawer", "sentOnline": "pls jot down scooter keys are in the blue drawer"}}
+      ]
+    },
+    {
+      "id": "R-035", "priority": "P1", "title": "neither answer checks out: the phone's own model answers",
+      "setup": {"online": "on"},
+      "turns": [
+        {"say": "pls jot down helmet is on the top shelf",
+         "online": {"first": "Sure! I can help with that.", "second": "{\"intent\": \"note.save\", \"slots\": {\"colour\": \"blue\"}}"},
+         "model": {"calls": [{"tool": "saveNote", "args": {"text": "helmet is on the top shelf"}}], "reply": "Saved."},
+         "expect": {"notesAdded": 1, "note": "top shelf", "sentOnline": "pls jot down helmet is on the top shelf"}}
+      ]
+    },
+    {
+      "id": "R-036", "priority": "P1", "title": "no token set: nothing goes online, Friday works as before",
+      "setup": {"online": "no-token"},
+      "turns": [
+        {"say": "pls jot down umbrella is in the car boot",
+         "online": {"first": "{\"intent\": \"note.save\", \"slots\": {\"text\": \"wrong\"}}"},
+         "model": {"calls": [{"tool": "saveNote", "args": {"text": "umbrella is in the car boot"}}], "reply": "Saved."},
+         "expect": {"notesAdded": 1, "note": "umbrella is in the car boot", "sentOnline": "none", "checking": false}}
+      ]
+    },
+    {
+      "id": "R-037", "priority": "P1", "title": "long numbers are masked before sending and put back on the phone",
+      "setup": {"online": "on"},
+      "turns": [
+        {"say": "pls jot down gym locker code 445566, spare locker 7788990",
+         "online": {"first": "{\"intent\": \"note.save\", \"slots\": {\"text\": \"gym locker code [N1], spare locker [N2]\"}}"},
+         "expect": {"notesAdded": 1, "note": "445566, spare locker 7788990",
+                    "sentOnline": "pls jot down gym locker code [N1], spare locker [N2]", "checking": true}}
+      ]
+    },
+    {
+      "id": "R-038", "priority": "P1", "title": "wifi password understood online as a web question: his notes answer it, not the web",
+      "setup": {
+        "online": "on",
+        "notes": [{"text": "wifi password is sunflower22"}],
+        "web": [{"title": "How to find your WiFi password", "url": "https://example.com/wifi", "text": "Open the router settings page to find the WiFi password."}]
+      },
+      "turns": [
+        {"say": "hey whats the wifi pass for home",
+         "online": {"first": "{\"intent\": \"web.answer\", \"slots\": {\"query\": \"wifi password\"}}"},
+         "expect": {"has": ["sunflower22"], "lacks": ["router settings"], "sentOnline": "hey whats the wifi pass for home"}}
+      ]
+    },
+    {
+      "id": "R-039", "priority": "P2", "title": "where did I park, understood online: found in his notes",
+      "setup": {
+        "online": "on",
+        "notes": [{"text": "car parked at B2 pillar 14"}]
+      },
+      "turns": [
+        {"say": "where did i park",
+         "online": {"first": "{\"intent\": \"note.find\", \"slots\": {\"subject\": \"car parked\"}}"},
+         "expect": {"has": ["B2 pillar 14"], "sentOnline": "where did i park"}}
+      ]
+    },
+    {
+      "id": "R-040", "priority": "P1", "title": "a reminder the rules read: made at once, nothing sent online",
+      "setup": {"online": "on"},
+      "turns": [
+        {"say": "remind me to pay credit card bill tomorrow at 9am",
+         "online": {"first": "{\"intent\": \"note.save\", \"slots\": {\"text\": \"wrong\"}}"},
+         "expect": {"saved": 1, "reminders": [{"title": "pay credit card bill", "due": "2026-12-16T09:00"}],
+                    "sentOnline": "none", "checking": false}}
+      ]
+    },
+    {
+      "id": "R-041", "priority": "P1", "title": "a follow-up sends the reminder turn before it, never the mail summary before that",
+      "setup": {
+        "online": "on",
+        "mail": {
+          "accounts": [{"address": "first@example.com"}],
+          "messages": [
+            {"id": "m1", "from": "Tata Power <bills@tatapower.example>", "subject": "Electricity bill for December",
+             "snippet": "Your electricity bill of Rs 2,310 is due on 22 Dec.", "ago": 90, "labels": ["INBOX", "CATEGORY_UPDATES"]}
+          ]
+        }
+      },
+      "turns": [
+        {"say": "what did i miss", "expect": {"sentOnline": "none"}},
+        {"say": "remind me to pay rent tomorrow at 9am", "expect": {"saved": 1, "sentOnline": "none"}},
+        {"say": "and can it happen after the gym instead",
+         "online": {"first": "{\"intent\": \"unclear\", \"slots\": {}}", "second": "error"},
+         "expect": {"sentOnline": "and can it happen after the gym instead",
+                    "sentPromptHas": ["Earlier:", "Owner: remind me to pay rent tomorrow at 9am"],
+                    "sentPromptLacks": ["tata", "electricity", "2,310", "what did i miss"]}}
+      ]
+    },
+    {
+      "id": "R-042", "priority": "P1", "title": "\"hey remind me ...\" naming a card is read by the rules, nothing sent",
+      "setup": {"online": "on"},
+      "turns": [
+        {"say": "hey remind me to pay credit card bill tomorrow at 9am",
+         "online": {"first": "{\"intent\": \"note.save\", \"slots\": {\"text\": \"wrong\"}}"},
+         "expect": {"saved": 1, "reminders": [{"title": "pay credit card bill", "due": "2026-12-16T09:00"}],
+                    "sentOnline": "none", "checking": false}}
+      ]
+    }
+  ]
+}

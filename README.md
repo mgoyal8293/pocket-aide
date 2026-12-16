@@ -1,10 +1,11 @@
 # Aide (pocket-aide)
 
-Aide is one chat box on the iPhone. You type what you want and Apple's on-device model, through
-the Foundation Models framework, works it out on the phone. Nothing goes to a cloud AI service;
-what leaves the phone is the words of a question you ask the web (see *Quick web answers* below)
-and, once you set it up, the passphrase-encrypted backup in your own iCloud Drive (see *Encrypted
-backup to iCloud Drive* below).
+Aide is one chat box on the iPhone. You type what you want and Friday's own rules, with Apple's
+on-device model through the Foundation Models framework, work it out on the phone. What leaves the
+phone is the words of a question you ask the web (see *Quick web answers* below), once you set it
+up the passphrase-encrypted backup in your own iCloud Drive (see *Encrypted backup to iCloud Drive*
+below), and - only if you turn it on - the masked words of a request Friday's rules don't
+understand, sent to a free online model for understanding (see *Online understanding* below).
 
 ## What it does today
 
@@ -479,6 +480,49 @@ reversed client ID as the return address
 **Sign out** next to an account signs that one out; **Sign out everywhere** signs out every account
 and deletes every token and every mail line on the iPhone. You can also remove Friday's access from
 your Google account's security page.
+
+### Online understanding (optional)
+
+Friday's own rules answer first, instantly and with nothing sent. A request they don't clearly
+understand - including one they only half match, like *"can you check if any credit card bill I
+haven't paid is in my emails?"*, which names both mail and a card - can be understood by a free
+online model: **Cloudflare Workers AI**, `@cf/google/gemma-4-26b-a4b-it` with thinking off, and
+`@cf/meta/llama-4-scout-17b-16e-instruct` if Gemma is slow, fails or answers something that does
+not check out. The online model only says what was asked; Friday's own reminders, notes, mail,
+documents and contacts code does it, with the same Yes cards as always.
+
+- **What is sent:** the words of the request, the list of things Friday can do, the date and time,
+  and - only for a follow-up about reminders ("change its time to 9") - the last turn or two, and
+  of those only the exchanges that were about reminders (a mail summary or a note in between is
+  left out).
+  Before sending, every run of 6 or more digits and anything shaped like a card, account, PAN,
+  Aadhaar or phone number is replaced with a placeholder like `[N1]`, and put back on the phone
+  afterwards. A request with an ID, card or account number or a PIN in it is never sent. Never a
+  document, a note's text, mail, or a contact list.
+- **While it checks,** "Got it, checking..." shows beside the spinner and is replaced by the answer.
+- **Slow, down or out of allowance:** Gemma gets 2.5 seconds, Llama 4 Scout what is left of 4.5;
+  then Friday answers with the phone's own model and rules, as before.
+- Cloudflare says it does not use what Workers AI processes to train models
+  ([data usage](https://developers.cloudflare.com/workers-ai/platform/data-usage/)). The free plan
+  gives 10,000 neurons a day for the whole account, reset at 00:00 UTC
+  ([pricing](https://developers.cloudflare.com/workers-ai/platform/pricing/)) - about 2,400 requests.
+
+To turn it on:
+
+1. Sign in to the [Cloudflare dashboard](https://dash.cloudflare.com) (a free account is enough).
+   Your **account id** is on the account's home page (*Account details*, or *Workers AI* > *Use REST
+   API*); it is 32 letters and digits.
+2. Make a token limited to Workers AI only: **My Profile** > **API Tokens** > **Create Token** >
+   **Custom token** > *Get started*. Name it "Friday". Under **Permissions** add **Account** >
+   **Workers AI** > **Read**, and again **Account** > **Workers AI** > **Edit** (Cloudflare needs
+   both to run a model - [REST API](https://developers.cloudflare.com/workers-ai/get-started/rest-api/)),
+   and nothing else. Under **Account Resources** pick *Include* and your own account. Optionally add
+   a TTL. **Continue to summary** > **Create Token**, and copy the token - it is shown once.
+   (The dashboard's *Workers AI* template makes the same token.)
+3. In Friday, tap **...** at the top right, then **Online understanding**. Paste the account id and
+   the token, and tap **Save**. Both are kept in the iPhone's Keychain only, never logged, and shown
+   masked to their last 4 characters. **Remove both** turns it off; with neither set, Friday works
+   exactly as without it.
 
 ### If an iPhone is lost or replaced
 

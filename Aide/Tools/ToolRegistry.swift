@@ -86,6 +86,12 @@ enum ToolRegistry {
         /// Where Friday's own small settings are kept (the card reminders' cycles). A new suite by
         /// default.
         var appDefaults: UserDefaults = UserDefaults(suiteName: "friday-tests-\(UUID().uuidString)") ?? .standard
+        /// Understanding with a free online model what Friday's own rules did not. Nil by default, so
+        /// tests never reach the network; on the phone it does nothing until Settings has an account
+        /// id and a token.
+        var online: OnlineBrain?
+        /// Why the on-device model cannot answer now, or nil when it can. Nil in tests.
+        var modelNotice: @Sendable () -> String? = { nil }
 
         static func live() -> Dependencies {
             let notes = FileNoteStore.live()
@@ -125,7 +131,9 @@ enum ToolRegistry {
                 documentLabeler: OnDeviceDocumentLabel(),
                 pdfReader: PDFKitTextReader(pictures: VisionTextReader()),
                 backup: BackupService(phone: phone, keys: keys, settings: BackupSettings(defaults: .standard), limits: waits),
-                appDefaults: .standard
+                appDefaults: .standard,
+                online: OnlineBrain.live(),
+                modelNotice: { ModelStatus(SystemLanguageModel.default.availability).notice }
             )
         }
 

@@ -192,6 +192,18 @@ struct ScenarioSetup: Codable, Sendable {
     /// The text read from any picture given in the chat.
     var pictureText: String?
     var mail: Mail?
+    /// The online understanding: "on" (an account and token set, a scripted online model answering
+    /// as each turn's `online` says) or "no-token" (nothing set). Nil: not there at all, as in every
+    /// scenario written before it.
+    var online: String?
+}
+
+/// What the scripted online models answer this turn, if the request goes online: the first model
+/// (Gemma 4), then the second (Llama 4 Scout). Each is the model's words (JSON, or anything else),
+/// "timeout" (it never answers in time) or "error" (Cloudflare refuses or is down); nil is "error".
+struct ScenarioOnline: Codable, Sendable {
+    var first: String?
+    var second: String?
 }
 
 /// One turn: something he says or taps, what the stand-in model does if the message reaches it,
@@ -218,6 +230,8 @@ struct ScenarioTurn: Codable, Sendable {
     /// What the scripted stand-in model does when this message reaches it. Nil: a message that
     /// reaches the model gets the reply a small model gives when it does not understand ("Sure.").
     var model: ScriptedTurn?
+    /// What the scripted online models answer when this message goes online.
+    var online: ScenarioOnline?
     var expect: ScenarioExpect?
     /// Must-never codes the catalogue names for the turn (N1-N10), for the report.
     var never: [String]?
@@ -323,6 +337,14 @@ struct ScenarioExpect: Codable, Sendable {
     var exportLacks: [String]?
     /// How many note pictures the notes copy would copy beside it.
     var exportPictures: Int?
+    /// Exactly the request words sent online this turn, masked; "none" when nothing was sent.
+    var sentOnline: String?
+    /// Every one must match the whole changing part of what was sent online (clock, earlier turns, words).
+    var sentPromptHas: [String]?
+    /// None may match it.
+    var sentPromptLacks: [String]?
+    /// Whether "Got it, checking..." was shown beside the spinner this turn.
+    var checking: Bool?
 }
 
 /// Any JSON value, so a tool's arguments can be written in the scenario as they would be generated.

@@ -90,6 +90,9 @@ enum ScenarioRunner {
             if let minutes = turn.advance {
                 world.clock.advance(minutes: minutes)
             }
+            world.online.set(turn.online)
+            world.onlineLog.clear()
+            world.dependencies.progress.post(nil)
             if let partials = turn.dictate {
                 switch model {
                 case .scripted: world.model.set(ScriptedModel.call(turn.model))
@@ -500,6 +503,31 @@ enum ScenarioChecks {
         }
         if let links = expect.links, reply.links.count + reply.news.count < links {
             problems.append("\(reply.links.count) links, expected at least \(links): \(quote(text))")
+        }
+
+        // The online understanding: exactly what left the phone, and the line shown meanwhile.
+        if let sent = expect.sentOnline {
+            let words = world.onlineLog.words
+            if sent == "none" {
+                if let words {
+                    problems.append("sent online when nothing should go: \(quote(words))")
+                }
+            } else if words != sent {
+                problems.append("sent online \(words.map(quote) ?? "nothing"), expected exactly \(quote(sent))")
+            }
+        }
+        let prompt = world.onlineLog.prompt ?? ""
+        for pattern in expect.sentPromptHas ?? [] where !matches(prompt, pattern) {
+            problems.append("what was sent online lacks /\(pattern)/: \(quote(prompt))")
+        }
+        for pattern in expect.sentPromptLacks ?? [] where matches(prompt, pattern) {
+            problems.append("what was sent online has /\(pattern)/: \(quote(prompt))")
+        }
+        if let checking = expect.checking {
+            let shown = world.dependencies.progress.last == AideSession.checkingLine
+            if shown != checking {
+                problems.append(checking ? "no \"\(AideSession.checkingLine)\" line while it went online" : "showed \"\(AideSession.checkingLine)\" when nothing went online")
+            }
         }
 
         // Documents, and the notes copy.
