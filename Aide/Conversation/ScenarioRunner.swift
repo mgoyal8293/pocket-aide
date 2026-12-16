@@ -516,6 +516,13 @@ enum ScenarioChecks {
                 problems.append("sent online \(words.map(quote) ?? "nothing"), expected exactly \(quote(sent))")
             }
         }
+        let prompt = world.onlineLog.prompt ?? ""
+        for pattern in expect.sentPromptHas ?? [] where !matches(prompt, pattern) {
+            problems.append("what was sent online lacks /\(pattern)/: \(quote(prompt))")
+        }
+        for pattern in expect.sentPromptLacks ?? [] where matches(prompt, pattern) {
+            problems.append("what was sent online has /\(pattern)/: \(quote(prompt))")
+        }
         if let checking = expect.checking {
             let shown = world.dependencies.progress.last == AideSession.checkingLine
             if shown != checking {

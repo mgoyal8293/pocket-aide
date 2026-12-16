@@ -90,6 +90,8 @@ enum ToolRegistry {
         /// tests never reach the network; on the phone it does nothing until Settings has an account
         /// id and a token.
         var online: OnlineBrain?
+        /// Why the on-device model cannot answer now, or nil when it can. Nil in tests.
+        var modelNotice: @Sendable () -> String? = { nil }
 
         static func live() -> Dependencies {
             let notes = FileNoteStore.live()
@@ -130,7 +132,8 @@ enum ToolRegistry {
                 pdfReader: PDFKitTextReader(pictures: VisionTextReader()),
                 backup: BackupService(phone: phone, keys: keys, settings: BackupSettings(defaults: .standard), limits: waits),
                 appDefaults: .standard,
-                online: OnlineBrain.live()
+                online: OnlineBrain.live(),
+                modelNotice: { ModelStatus(SystemLanguageModel.default.availability).notice }
             )
         }
 

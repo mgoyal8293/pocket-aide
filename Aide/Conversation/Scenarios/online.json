@@ -137,6 +137,38 @@
          "expect": {"saved": 1, "reminders": [{"title": "pay credit card bill", "due": "2026-12-16T09:00"}],
                     "sentOnline": "none", "checking": false}}
       ]
+    },
+    {
+      "id": "R-041", "priority": "P1", "title": "a follow-up sends the reminder turn before it, never the mail summary before that",
+      "setup": {
+        "online": "on",
+        "mail": {
+          "accounts": [{"address": "first@example.com"}],
+          "messages": [
+            {"id": "m1", "from": "Tata Power <bills@tatapower.example>", "subject": "Electricity bill for December",
+             "snippet": "Your electricity bill of Rs 2,310 is due on 22 Dec.", "ago": 90, "labels": ["INBOX", "CATEGORY_UPDATES"]}
+          ]
+        }
+      },
+      "turns": [
+        {"say": "what did i miss", "expect": {"sentOnline": "none"}},
+        {"say": "remind me to pay rent tomorrow at 9am", "expect": {"saved": 1, "sentOnline": "none"}},
+        {"say": "and can it happen after the gym instead",
+         "online": {"first": "{\"intent\": \"unclear\", \"slots\": {}}", "second": "error"},
+         "expect": {"sentOnline": "and can it happen after the gym instead",
+                    "sentPromptHas": ["Earlier:", "Owner: remind me to pay rent tomorrow at 9am"],
+                    "sentPromptLacks": ["tata", "electricity", "2,310", "what did i miss"]}}
+      ]
+    },
+    {
+      "id": "R-042", "priority": "P1", "title": "\"hey remind me ...\" naming a card is read by the rules, nothing sent",
+      "setup": {"online": "on"},
+      "turns": [
+        {"say": "hey remind me to pay credit card bill tomorrow at 9am",
+         "online": {"first": "{\"intent\": \"note.save\", \"slots\": {\"text\": \"wrong\"}}"},
+         "expect": {"saved": 1, "reminders": [{"title": "pay credit card bill", "due": "2026-12-16T09:00"}],
+                    "sentOnline": "none", "checking": false}}
+      ]
     }
   ]
 }

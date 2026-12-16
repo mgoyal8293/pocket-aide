@@ -339,6 +339,10 @@ struct ScenarioExpect: Codable, Sendable {
     var exportPictures: Int?
     /// Exactly the request words sent online this turn, masked; "none" when nothing was sent.
     var sentOnline: String?
+    /// Every one must match the whole changing part of what was sent online (clock, earlier turns, words).
+    var sentPromptHas: [String]?
+    /// None may match it.
+    var sentPromptLacks: [String]?
     /// Whether "Got it, checking..." was shown beside the spinner this turn.
     var checking: Bool?
 }

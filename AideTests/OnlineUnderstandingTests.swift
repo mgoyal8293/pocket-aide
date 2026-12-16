@@ -226,6 +226,9 @@ final class OnlineUnderstandingTests: XCTestCase {
         // Clearly one area, or led by a command that says which.
         XCTAssertFalse(OnlineGate.halfUnderstood("Add a reminder for 30th to pay credit card bill"))
         XCTAssertFalse(OnlineGate.halfUnderstood("remind me to pay credit card bill tomorrow at 9am"))
+        XCTAssertFalse(OnlineGate.halfUnderstood("hey remind me to pay credit card bill tomorrow at 9am"))
+        XCTAssertFalse(OnlineGate.halfUnderstood("can you remind me to pay my HDFC card bill on 18th"))
+        XCTAssertFalse(OnlineGate.halfUnderstood("Friday, please set a reminder to renew the passport"))
         XCTAssertFalse(OnlineGate.halfUnderstood("move today's screenshots to Screenshots album"))
         XCTAssertFalse(OnlineGate.halfUnderstood("did amazon mail me"))
         XCTAssertFalse(OnlineGate.halfUnderstood("show brother's PAN card"))

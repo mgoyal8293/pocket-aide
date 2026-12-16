@@ -45,9 +45,19 @@ final class AideSession {
 
     /// Keeps one exchange for the conversation's memory, with any ID, card or account number in
     /// it masked, so no such number can reach the model's instructions in a later turn.
-    private func record(owner: String, reply: String) {
-        state.recordTurn(owner: SensitiveText.redacted(owner), reply: SensitiveText.redacted(reply))
+    private func record(owner: String, reply: String, aboutReminders: Bool = false) {
+        let turn = ConversationTurn(owner: SensitiveText.redacted(owner), reply: SensitiveText.redacted(reply))
+        state.recordTurn(owner: turn.owner, reply: turn.reply)
+        recentTurns.append((turn, aboutReminders))
+        if recentTurns.count > 2 {
+            recentTurns.removeFirst(recentTurns.count - 2)
+        }
     }
+
+    /// The last two exchanges, each marked when it was a reminder reply built in code - the only
+    /// kind that may go online with a follow-up. A mail summary, a note, a web answer or a document
+    /// line is never marked, so it never leaves the phone.
+    private var recentTurns: [(turn: ConversationTurn, aboutReminders: Bool)] = []
 
     /// Nothing is waiting for an answer, so a message naming a document is a question about one
     /// ("Bank details" answering "Which album?" stays an album name).
@@ -155,7 +165,8 @@ final class AideSession {
     }
 
     /// A reminder reply built in code: the other areas move on, and it is recorded as a turn.
-    private func reminderReply(_ output: ReminderFollowUpOutput, to message: String, startedFresh: Bool) -> AideReply {
+    private func reminderReply(_ output: ReminderFollowUpOutput, to message: String, startedFresh: Bool,
+                               aboutReminders: Bool = true) -> AideReply {
         notes.moveOn()
         medicineState.setPrompt(nil)
         contactState.setPrompt(nil)
@@ -166,7 +177,8 @@ final class AideSession {
         otherItemSinceFocus = false
         lastWebAnswer = nil
         news.moveOn()
-        record(owner: message, reply: output.text)
+        // A note saved with a reminder ("note down X and remind me ...") is not only about reminders.
+        record(owner: message, reply: output.text, aboutReminders: aboutReminders && FastPath.noteBody(message) == nil)
         return AideReply(text: output.text, confirmation: output.confirmation, startedFresh: startedFresh,
                          spoken: output.spoken, messageChoices: output.choices)
     }
@@ -378,6 +390,7 @@ final class AideSession {
             // A new conversation: nothing on screen before it can be answered by a word.
             openCard = nil
             lastUndo = nil
+            recentTurns = []
         }
         if startedFresh {
             mailState.reset()
@@ -391,6 +404,7 @@ final class AideSession {
         var message = text
         if let rest = FreshStart.request(in: text) {
             state.reset()
+            recentTurns = []
             medicineState.reset()
             notes.reset()
             news.reset()
@@ -432,7 +446,10 @@ final class AideSession {
         // not set up, slow, down or out of allowance, the rules answer it as before.
         var triedOnline = false
         if nothingAsked, state.draft == nil, reminderFollowUpRequest(message) == nil,
-           OnlineGate.halfUnderstood(message), dependencies.online?.isConfigured == true {
+           OnlineGate.halfUnderstood(message), dependencies.online?.isConfigured == true,
+           // A reminder the reminder reader reads completely is clearly understood, whatever else it names.
+           ReminderRequestReader(now: dependencies.now(), calendar: dependencies.calendar, locale: dependencies.locale,
+                                 focus: state.focus).read(message) == nil {
             triedOnline = true
             if let online = await onlineReply(message, startedFresh: startedFresh) {
                 return online
@@ -752,14 +769,15 @@ final class AideSession {
         }
     }
 
-    /// The last turn or two for a follow-up, only while the talk is about reminders: his words and
-    /// Friday's replies about reminders. Never a note's text, mail, a document or a contact list -
-    /// so nothing at all while the talk is about anything else.
+    /// The last turn or two for a follow-up, only while the talk is about reminders, and only the
+    /// exchanges that were reminder replies built in code: his words and Friday's reply about the
+    /// reminder. Never a note's text, mail, a web answer, a document or a contact list - an exchange
+    /// about any of those is left out even when it sits between two reminder turns.
     private func onlineEarlierTurns() -> [String] {
         guard state.topic == "reminders" else { return [] }
-        return state.turns.suffix(2).flatMap { turn -> [String] in
-            guard FastPath.noteBody(turn.owner) == nil else { return [] }
-            return ["Owner: \(turn.owner)", "Friday: \(String(turn.reply.prefix(300)))"]
+        return recentTurns.filter(\.aboutReminders).flatMap { entry -> [String] in
+            guard FastPath.noteBody(entry.turn.owner) == nil else { return [] }
+            return ["Owner: \(entry.turn.owner)", "Friday: \(String(entry.turn.reply.prefix(300)))"]
         }
     }
 
@@ -1195,8 +1213,11 @@ final class AideSession {
         if ToolRouter.explicitWebRequest(text) != nil {
             return true
         }
-        // With the online model set up, a request the rules do not take is understood online.
-        if dependencies.online?.isConfigured == true, !SensitiveText.containsSensitive(text) {
+        // With the online model set up, a request the rules do not take is understood online - when
+        // nothing is waiting for an answer, as `onlineReply` asks. Should it fail, the reply says
+        // why the phone's model could not help (`modelNotice`), never a raw error.
+        if dependencies.online?.isConfigured == true, nothingAsked, state.draft == nil,
+           !SensitiveText.containsSensitive(text), !CardPIN.mentioned(text) {
             return true
         }
         if documents.answersInCode(text) || BackupWords.isBackupNow(text) || SensitiveText.containsSensitive(text) {
@@ -1361,7 +1382,8 @@ final class AideSession {
             let reminder = ReminderPlan(title: title, due: DueDate(date: at, hasTime: true),
                                         notes: ["That is before \(document) expires on \(expires)."])
             let made = await reminderDesk.create([reminder])
-            return reminderReply(made, to: message, startedFresh: startedFresh)
+            // Its reply names the document and its expiry: never sent online with a follow-up.
+            return reminderReply(made, to: message, startedFresh: startedFresh, aboutReminders: false)
         }
     }
 
@@ -1483,6 +1505,7 @@ final class AideSession {
     func startOver() {
         openCard = nil
         lastUndo = nil
+        recentTurns = []
         mailState.reset()
         state.reset()
         medicineState.reset()
@@ -1536,6 +1559,12 @@ final class AideSession {
     }
 
     private func modelReply(to text: String) async -> String {
+        // Only reached with the model unavailable when the online model was to answer and could
+        // not: the owner is told why, as the chat's notice would have.
+        if dependencies.online?.isConfigured == true, let notice = dependencies.modelNotice() {
+            let rest = notice.prefix(1).lowercased() + String(notice.dropFirst())
+            return "I couldn't check that online just now, and \(rest)"
+        }
         let now = dependencies.now()
         let instructions = sessionInstructions(now: now)
         let tools = ToolRegistry.tools(dependencies, domains: ToolRouter.domains(for: text))

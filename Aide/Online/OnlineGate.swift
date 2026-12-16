@@ -21,7 +21,9 @@ enum OnlineGate {
     ]
 
     /// Starts that say which area the request is for, whatever else it names.
-    private static let settledStart = "^(?:please |pls |ok |okay )?(?:remind me\\b|(?:add|set|create|make|put) (?:a |an |one )?(?:new )?reminder\\b|note\\b|notes?:|note down\\b|remember\\b|whats ?app\\b|text\\b|message\\b|send (?:a |an )?(?:whats ?app|text|message|sms)\\b|search (?:the )?(?:web|internet|online)\\b|google\\b|web:|(?:send (?:an? )?)?e-?mail\\b)"
+    /// Any number of the lead-in words the reminder reader itself skips ("can you", "hey friday",
+    /// "pls just") may come first.
+    private static let settledStart = "^(?:(?:please|pls|plz|kindly|can|could|would|will|you|u|hey|hi|friday|ok|okay|and|also|so|then|now|just)[ ,]+)*(?:remind me\\b|remind us\\b|wake me\\b|(?:add|set|create|make|put) (?:a |an |one )?(?:new )?reminder\\b|note\\b|notes?:|note down\\b|remember\\b|whats ?app\\b|text\\b|message\\b|send (?:a |an )?(?:whats ?app|text|message|sms)\\b|search (?:the )?(?:web|internet|online)\\b|google\\b|web:|(?:send (?:an? )?)?e-?mail\\b)"
 
     /// The areas the request names.
     static func areasNamed(_ message: String) -> [String] {

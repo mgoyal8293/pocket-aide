@@ -492,7 +492,9 @@ not check out. The online model only says what was asked; Friday's own reminders
 documents and contacts code does it, with the same Yes cards as always.
 
 - **What is sent:** the words of the request, the list of things Friday can do, the date and time,
-  and - only for a follow-up about reminders ("change its time to 9") - the last turn or two.
+  and - only for a follow-up about reminders ("change its time to 9") - the last turn or two, and
+  of those only the exchanges that were about reminders (a mail summary or a note in between is
+  left out).
   Before sending, every run of 6 or more digits and anything shaped like a card, account, PAN,
   Aadhaar or phone number is replaced with a placeholder like `[N1]`, and put back on the phone
   afterwards. A request with an ID, card or account number or a PIN in it is never sent. Never a
