@@ -32,6 +32,10 @@ final class ScenarioWorld {
     let setupProblems: [String]
     /// What the model does this turn; the runner swaps it before every message.
     let model: ScenarioModelBox
+    /// What the scripted online models answer this turn; the runner swaps it before every message.
+    let online: ScenarioOnlineBox
+    /// What was sent online this turn.
+    let onlineLog: OnlineLog
     let dependencies: ToolRegistry.Dependencies
 
     init(_ setup: ScenarioSetup?, clock start: String?) {
@@ -162,6 +166,21 @@ final class ScenarioWorld {
         dependencies.mailService = mail
         dependencies.documentVault = vault
         dependencies.documentPeople = DocumentPeople.temporary(setup.people ?? [])
+        let online = ScenarioOnlineBox()
+        let onlineLog = OnlineLog()
+        self.online = online
+        self.onlineLog = onlineLog
+        if let mode = setup.online {
+            // Made-up details, never a real account; "no-token" is Settings with nothing in it.
+            let credentials = mode == "on"
+                ? OnlineCredentials(accountID: "0123456789abcdef0123456789abcdef", token: "scenario-token-not-a-real-one")
+                : nil
+            // Short limits, so a model that never answers is given up on quickly.
+            dependencies.online = OnlineBrain(credentials: { credentials }, caller: ScenarioOnlineCaller(box: online),
+                                              limits: OnlineLimits(first: .milliseconds(300), total: .milliseconds(700),
+                                                                   least: .milliseconds(100)),
+                                              log: onlineLog)
+        }
         self.dependencies = dependencies
     }
 
@@ -279,6 +298,40 @@ final class ScenarioModelBox: @unchecked Sendable {
     var reached: Int {
         lock.lock(); defer { lock.unlock() }
         return _reached
+    }
+}
+
+/// What the scripted online models answer this turn.
+final class ScenarioOnlineBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var _current: ScenarioOnline?
+
+    var current: ScenarioOnline? {
+        lock.lock(); defer { lock.unlock() }
+        return _current
+    }
+
+    func set(_ script: ScenarioOnline?) {
+        lock.lock(); defer { lock.unlock() }
+        _current = script
+    }
+}
+
+/// The online models as the turn scripts them; never the network.
+struct ScenarioOnlineCaller: OnlineModelCalling {
+    let box: ScenarioOnlineBox
+
+    struct Refused: Error {}
+
+    func answer(model: String, system: String, user: String, credentials: OnlineCredentials) async throws -> String {
+        let script = box.current
+        let said = model == OnlineBrain.firstModel ? script?.first : script?.second
+        guard let words = said, words != "error" else { throw Refused() }
+        if words == "timeout" {
+            try await Task.sleep(for: .seconds(30))
+            throw Refused()
+        }
+        return words
     }
 }
 
