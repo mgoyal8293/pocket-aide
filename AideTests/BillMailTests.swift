@@ -160,6 +160,7 @@ final class BillMailTests: XCTestCase {
         let today = await bills.reply(due: BillDesk.askedDue("which card bill is due today", now: now, calendar: calendar))
         XCTAssertTrue(today.text.contains("No card bill in your mail is due today."), today.text)
         XCTAssertNil(BillDesk.askedDue("any credit card bill pending?", now: now, calendar: calendar))
+        XCTAssertNil(BillDesk.askedDue("credit card dues pending?", now: now, calendar: calendar), "Dues owed, no days named")
         let all = await bills.reply()
         XCTAssertTrue(all.text.contains("due 18 Jan: unpaid") && all.text.contains("due 16 Dec: unpaid"), all.text)
     }

@@ -1056,10 +1056,14 @@ struct BillDesk {
     /// "check my bills": new reminders set, changes to existing ones on one Yes and Cancel card,
     /// every bill still to come, and the one question, if any.
     /// "due tomorrow", "due this week": the days a bills question asks about (the same windows the
-    /// cards' due days use), or nil when it does not say "due".
+    /// cards' due days use), or nil when it names no days ("credit card dues pending?" asks about
+    /// every bill still owed).
     static func askedDue(_ text: String, now: Date, calendar: Calendar) -> (interval: DateInterval, words: String)? {
         let tokens = FuzzyWords.tokens(text)
         guard tokens.contains(where: { $0 == "due" || $0 == "dues" }) else { return nil }
+        let lower = tokens.joined(separator: " ")
+        guard lower.range(of: "\\b(?:today|tomorrow|tmrw|tomorow|(?:this|next) (?:week|month))\\b", options: .regularExpression) != nil
+        else { return nil }
         return DocumentRequest.dueWindow(tokens, now: now, calendar: calendar)
     }
 
@@ -1094,7 +1098,7 @@ struct BillDesk {
         // Card bills are all listed below, each with whether it is paid; other bills here.
         let recent = ledger.read().entries
             .filter { !$0.isCard && $0.due >= today.addingTimeInterval(-7 * 24 * 60 * 60) && !shownNow.contains($0.reminderID) }
-            .filter { window?.interval.contains($0.due) ?? true }
+            .filter { entry in window.map { entry.due >= $0.interval.start && entry.due < $0.interval.end } ?? true }
             .sorted { $0.due < $1.due }
         for entry in recent {
             let status = entry.completed ? "paid" : (entry.paid != nil ? "part paid, still open" : "open")
@@ -1225,7 +1229,7 @@ struct BillDesk {
             }
             rows[index].completed = true
         }
-        for row in rows.sorted(by: { $0.due < $1.due }) where window?.contains(row.due) ?? true {
+        for row in rows.sorted(by: { $0.due < $1.due }) where window.map({ row.due >= $0.start && row.due < $0.end }) ?? true {
             let status: String
             if row.completed {
                 status = row.waitsForYes ? "paid (by the payment mail; tap Yes to mark its reminder done)" : "paid"
