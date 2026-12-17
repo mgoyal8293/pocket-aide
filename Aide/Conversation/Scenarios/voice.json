@@ -98,9 +98,9 @@
     },
     {
       "id": "R-060", "priority": "P1", "failedOnPhone": true, "title": "\"it typed the same line twice\": a line that grows after a short pause is typed once",
-      "phoneOnly": "What iOS speech-to-text really reports, and when. Here the reports arrive as the phone passes them on, with the gap before the last one that made the line be typed twice.",
+      "phoneOnly": "What iOS speech-to-text really reports, and when. Here each report carries the first-word time the recognizer gives it - in partial results not accurate until final - jumping by more than a second while the line only grows, which the code before the fix read as a start over.",
       "turns": [
-        {"dictate": ["it typed the", "it typed the same line", "it typed the same line twice"], "heardAt": [0.3, 0.6, 1.9], "box": "", "never": [],
+        {"dictate": ["it typed the", "it typed the same line", "it typed the same line twice"], "heardAt": [0.3, 0.6, 0.9], "wordTimes": [0.0, 0.0, 1.4], "box": "", "never": [],
          "expect": {"box": "it typed the same line twice", "sent": false}}
       ]
     },

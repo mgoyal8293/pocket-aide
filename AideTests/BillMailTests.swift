@@ -141,6 +141,29 @@ final class BillMailTests: XCTestCase {
         XCTAssertTrue(reply.spoken?.contains("1 card bill unpaid") == true, reply.spoken ?? "")
     }
 
+    func testDueThisWeekOrTomorrowListsOnlyTheBillsDueThen() async throws {
+        let cards = try vault(cards: [("HDFC Regalia", "4111 1111 1111 4421"), ("HDFC Millennia", "5500 0000 0000 5678")])
+        let mail = [
+            stored("s1", subject: "Your credit card statement is ready",
+                   snippet: "Statement for card ending 4421. Total amount due ₹12,340. Payment due date 18 Jan 2027.", minutesAgo: 120),
+            stored("s2", subject: "Your credit card statement is ready",
+                   snippet: "Statement for card ending 5678. Total amount due ₹8,200. Payment due date 16 Dec 2026.", minutesAgo: 4320),
+        ]
+        let bills = desk(mail, vault: cards, reminders: store())
+        _ = await bills.check()
+        let week = await bills.reply(due: BillDesk.askedDue("which bills are due this week", now: now, calendar: calendar))
+        XCTAssertTrue(week.text.contains("Card bills due this week:"), week.text)
+        XCTAssertTrue(week.text.contains("ending 5678 - Rs 8,200 due 16 Dec: unpaid"), week.text)
+        XCTAssertFalse(week.text.contains("due 18 Jan: unpaid"), week.text)
+        let tomorrow = await bills.reply(due: BillDesk.askedDue("which card is due tomorrow", now: now, calendar: calendar))
+        XCTAssertTrue(tomorrow.text.contains("ending 5678"), tomorrow.text)
+        let today = await bills.reply(due: BillDesk.askedDue("which card bill is due today", now: now, calendar: calendar))
+        XCTAssertTrue(today.text.contains("No card bill in your mail is due today."), today.text)
+        XCTAssertNil(BillDesk.askedDue("any credit card bill pending?", now: now, calendar: calendar))
+        let all = await bills.reply()
+        XCTAssertTrue(all.text.contains("due 18 Jan: unpaid") && all.text.contains("due 16 Dec: unpaid"), all.text)
+    }
+
     func testNoBillFoundAndNoAccountSignedInAreSaidPlainly() async throws {
         let empty = desk([], vault: try vault(), reminders: store())
         let none = await empty.reply()

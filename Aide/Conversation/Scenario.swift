@@ -222,6 +222,9 @@ struct ScenarioTurn: Codable, Sendable {
     /// When each of those reports arrived, in seconds from when he tapped the mic - as the phone
     /// passes them on - so a pause between them is played as it happens. Nil: no times.
     var heardAt: [Double]?
+    /// The time the recognizer gives each report's first word, in seconds into the audio - as it
+    /// reports it, not accurate until a result is final. Nil: none given.
+    var wordTimes: [Double]?
     /// What is in the message box before he speaks; when nil, what the last dictation left there.
     var box: String?
     /// Where the cursor is in the box, in characters from the start; nil for the end.

@@ -14,7 +14,8 @@ over the old one).
 
 - **Speak instead of typing.** Tap the mic in the message box and say what you want in English. The
   mic **only types**: your words go into the box where the cursor is, after anything already there,
-  which is never erased - stop to think and the words before the pause stay. While it listens the
+  which is never erased - stop to think and the words before the pause stay, and each spoken line
+  goes in once, however the recognizer reports and revises it. While it listens the
   box shows the words as they come and takes no typing, so nothing you type is lost. Tap the mic again, or
   stop talking for about 2 seconds, and listening stops with the words left in the box to read and
   correct. **Nothing is sent until you tap send.** Speech is turned into text on the iPhone itself, in the phone's own
@@ -277,12 +278,23 @@ over the old one).
     property-tax bills from known senders (BESCOM, Tata Power, BWSSB, Airtel, Jio, BBMP and others)
     get a due reminder the same way when the mail gives a due date. Bill mail is checked when you
     open Friday (at most every 15 minutes) and before the morning notice, acting by itself and
-    saying in the chat what it changed; and on *"check my bills"* (also *"anything about card
-    bills"*, *"any bills in my mail"*, *"did my card bills come"*), where a new reminder is set at
+    saying in the chat what it changed; and on *"check my bills"*, where a new reminder is set at
     once and any change to a reminder that already exists - updated, completed, part paid - is
     shown with **Yes** and **Cancel** and made only on **Yes** (**Cancel** leaves it, and that mail
     is not acted on again). One check runs at a time, so no mail is counted twice. The notice and
     *"what did I miss?"* carry one line, *"2 card bills due this week, 1 paid"*.
+  - **Unpaid card bills.** Any question that names mail, a bill, due, paid, unpaid or pending -
+    even with a card in it - is about bills from mail, and Friday's own rules read it, with or
+    without online understanding: *"can you check if any of credit card bill that I have not paid
+    in emails?"*, *"any credit card bill pending?"*, *"did I pay my HDFC card"*, *"unpaid bills in
+    my mail"*, *"have I paid all my cards"*, *"check my email for card bills"*. The answer lists
+    each card bill found in mail in the last 45 days - *"HDFC card ending 4421 - Rs 12,340 due 18
+    Jan: unpaid"*, or *paid*, or *part paid - Rs 3,000 paid of Rs 8,200* - including bills for a
+    card not saved in Documents (no reminder is set for those). *"Which bills are due this week"*,
+    *"which card is due tomorrow"* list only the bills due in those days. It says plainly when no
+    card bill was found, and when no mail account is signed in (with how to sign in again).
+    Asking to see a card (*"show my HDFC card"*, *"what is my Amex card number"*) stays with
+    Documents.
     Only a card's last 4 digits ever appear in a reply, reminder or notice, and none of it goes to
     the on-device model. Each mail is acted on once.
   - **Send.** *"Email Rahul I'll be late"* (also *"email rahul@example.com about rent: paid
@@ -406,8 +418,10 @@ over the old one).
 - **Cards.** Number, name, bank, expiry, CVV, statement day and payment due day - never the PIN:
   *"save my card pin 4321"* is refused, nothing is kept, and the PIN is masked in the chat.
   Each card gets a reminder in Reminders 3 days before its due day (*"HDFC card payment due in 3 days"*), one
-  per card per month, with no number in it. *"Which card is due this week"* lists the cards by name
-  and last 4 from their due days.
+  per card per month, with no number in it. *"Which card is due this week"* is a bills question:
+  with a mail account signed in, the card bills read from mail that are due this week answer it
+  (see Gmail); with none, the cards' saved due days do, by name and last 4, after saying no mail
+  account is signed in.
 - **What never leaves its box.** ID, account and card numbers and CVVs are sealed on the phone with
   a Secure Enclave key that only Face ID (or your passcode) opens, in files with complete
   protection. Once a backup passphrase is set there is a second sealed copy on the phone for the
@@ -484,8 +498,8 @@ your Google account's security page.
 ### Online understanding (optional)
 
 Friday's own rules answer first, instantly and with nothing sent. A request they don't clearly
-understand - including one they only half match, like *"can you check if any credit card bill I
-haven't paid is in my emails?"*, which names both mail and a card - can be understood by a free
+understand - including one that names two of Friday's areas, like *"check my email for card
+bills"* (mail and a card), which goes online first when a token is set - can be understood by a free
 online model: **Cloudflare Workers AI**, `@cf/google/gemma-4-26b-a4b-it` with thinking off, and
 `@cf/meta/llama-4-scout-17b-16e-instruct` if Gemma is slow, fails or answers something that does
 not check out. The online model only says what was asked; Friday's own reminders, notes, mail,

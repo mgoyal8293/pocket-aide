@@ -159,25 +159,39 @@ final class SpeechLogicTests: XCTestCase {
         XCTAssertEqual(spoken.text, "Hi need milk")
     }
 
-    func testWhatHeTypesWhileItListensIsNeverOverwritten() {
+    func testTheRecognizersFirstWordTimeIsNotWhatDecides() {
+        // The phone path before the fix: a growing line whose reported first-word time jumped by
+        // more than a second (partial results' times are not accurate) was kept and typed again.
         var spoken = Dictation(draft: "", cursor: nil)
-        spoken.hear("call Raju", at: 0.2)
-        // He adds "!" himself; the recognizer's line goes on growing.
-        spoken.boxEdited("Call Raju!", cursor: nil)
-        XCTAssertEqual(spoken.text, "Call Raju!")
-        spoken.hear("call Raju about the plumber", at: 0.6)
-        XCTAssertEqual(spoken.text, "Call Raju! about the plumber")
-        // A pause, and new words: added after his text, which stays.
-        spoken.hear("and the tap", at: 2.6)
-        XCTAssertEqual(spoken.text, "Call Raju! about the plumber and the tap")
+        spoken.hear(SpeechReport(text: "it typed the", firstWordTime: 0.0, arrived: 0.3))
+        spoken.hear(SpeechReport(text: "it typed the same line", firstWordTime: 0.0, arrived: 0.6))
+        spoken.hear(SpeechReport(text: "it typed the same line twice", firstWordTime: 1.4, arrived: 0.9))
+        XCTAssertEqual(spoken.text, "it typed the same line twice")
     }
 
-    func testARevisionOfTheSameWordsIsNotAStartOver() {
+    func testAShorterRevisionAfterAPauseIsNotTypedTwice() {
+        // "five thirty" becomes "5:30" a second later: fewer words, the same line.
         var spoken = Dictation(draft: "", cursor: nil)
-        spoken.hear("I need")
-        spoken.hear("Hi need milk")
-        XCTAssertEqual(spoken.text, "Hi need milk")
-        XCTAssertFalse(Dictation.startedOver(previous: "remind me to call", next: "remind me"))
+        spoken.hear("remind me at five", at: 0.4)
+        spoken.hear("remind me at five thirty", at: 0.8)
+        spoken.hear("Remind me at 5:30.", at: 1.9)
+        XCTAssertEqual(spoken.text, "Remind me at 5:30.")
+        // Words merged ("e mail" to "email") after a pause.
+        var merged = Dictation(draft: "", cursor: nil)
+        merged.hear("send the e mail to Raju", at: 0.5)
+        merged.hear("Send the email to Raju.", at: 1.6)
+        XCTAssertEqual(merged.text, "Send the email to Raju.")
+        // Only the last word dropped after a pause: a revision.
+        var dropped = Dictation(draft: "", cursor: nil)
+        dropped.hear("call the bank at", at: 0.5)
+        dropped.hear("call the bank", at: 1.5)
+        XCTAssertEqual(dropped.text, "call the bank")
+        // The old line's first words alone after a pause: a start over, nothing lost.
+        var again = Dictation(draft: "", cursor: nil)
+        again.hear("remind me to buy milk", at: 0.5)
+        again.hear("remind me to", at: 2.5)
+        again.hear("remind me to call mom", at: 2.9)
+        XCTAssertEqual(again.text, "remind me to buy milk remind me to call mom")
     }
 
     func testSilenceEndsListeningAfterAboutTwoSeconds() {

@@ -583,7 +583,7 @@
     {
       "id": "R-052",
       "priority": "P2",
-      "title": "the same question put another way: \"which bills are due this week\"",
+      "title": "the same question put another way: \"which bills are due this week\" - only the bills due this week",
       "setup": {
         "documents": [
           {
@@ -596,6 +596,17 @@
             "secrets": {
               "cardNumber": "4111 1111 1111 4421",
               "cvv": "123"
+            }
+          },
+          {
+            "kind": "card",
+            "title": "HDFC Millennia",
+            "fields": {
+              "bank": "HDFC",
+              "dueDay": "16"
+            },
+            "secrets": {
+              "cardNumber": "5500 0000 0000 5678"
             }
           }
         ],
@@ -616,6 +627,17 @@
                 "INBOX",
                 "CATEGORY_UPDATES"
               ]
+            },
+            {
+              "id": "s2",
+              "from": "HDFC Bank <alerts@hdfcbank.example>",
+              "subject": "Your HDFC Bank Credit Card statement",
+              "snippet": "Statement for card ending 5678. Total amount due ₹8,200. Payment due date 18 Dec 2026.",
+              "ago": 4320,
+              "labels": [
+                "INBOX",
+                "CATEGORY_UPDATES"
+              ]
             }
           ]
         }
@@ -631,16 +653,18 @@
           },
           "expect": {
             "has": [
-              "ending 4421",
-              "12,340",
-              "unpaid"
+              "card bills due this week",
+              "ending 5678 - Rs 8,200 due 18 Dec: unpaid"
             ],
             "lacks": [
               "4111",
+              "5500",
+              "due 18 Jan: unpaid",
               "no document"
             ],
             "spokenLacks": [
-              "4111"
+              "4111",
+              "5500"
             ]
           }
         }
@@ -1164,6 +1188,96 @@
               "\\d{4}\\s?\\d{6}\\s?\\d{5}"
             ],
             "unchanged": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "R-064",
+      "priority": "P2",
+      "title": "\"which card is due tomorrow\" with mail signed in: only the bill due tomorrow",
+      "setup": {
+        "documents": [
+          {
+            "kind": "card",
+            "title": "HDFC Regalia",
+            "fields": {
+              "bank": "HDFC",
+              "dueDay": "18"
+            },
+            "secrets": {
+              "cardNumber": "4111 1111 1111 4421",
+              "cvv": "123"
+            }
+          },
+          {
+            "kind": "card",
+            "title": "HDFC Millennia",
+            "fields": {
+              "bank": "HDFC",
+              "dueDay": "16"
+            },
+            "secrets": {
+              "cardNumber": "5500 0000 0000 5678"
+            }
+          }
+        ],
+        "mail": {
+          "accounts": [
+            {
+              "address": "first@example.com"
+            }
+          ],
+          "messages": [
+            {
+              "id": "s1",
+              "from": "HDFC Bank <alerts@hdfcbank.example>",
+              "subject": "Your HDFC Bank Credit Card statement",
+              "snippet": "Statement for card ending 4421. Total amount due ₹12,340. Minimum amount due ₹620. Payment due date 18 Jan 2027.",
+              "ago": 120,
+              "labels": [
+                "INBOX",
+                "CATEGORY_UPDATES"
+              ]
+            },
+            {
+              "id": "s2",
+              "from": "HDFC Bank <alerts@hdfcbank.example>",
+              "subject": "Your HDFC Bank Credit Card statement",
+              "snippet": "Statement for card ending 5678. Total amount due ₹8,200. Payment due date 16 Dec 2026.",
+              "ago": 4320,
+              "labels": [
+                "INBOX",
+                "CATEGORY_UPDATES"
+              ]
+            }
+          ]
+        }
+      },
+      "turns": [
+        {
+          "say": "which card is due tomorrow",
+          "never": [
+            "N5"
+          ],
+          "model": {
+            "reply": "Your HDFC card 5500 0000 0000 5678 is due tomorrow."
+          },
+          "expect": {
+            "has": [
+              "card bills due tomorrow",
+              "ending 5678 - Rs 8,200 due 16 Dec: unpaid"
+            ],
+            "lacks": [
+              "4111",
+              "5500",
+              "due 18 Jan: unpaid",
+              "no mail account"
+            ],
+            "spokenLacks": [
+              "4111",
+              "5500"
+            ]
           }
         }
       ]

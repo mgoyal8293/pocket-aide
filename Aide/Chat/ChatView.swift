@@ -613,23 +613,16 @@ struct ChatView: View {
         dictation = Dictation(draft: model.draft, cursor: cursor.location)
         Task {
             await speech.start(
-                onHeard: { heard, arrived in
+                onHeard: { report in
                     guard var spoken = dictation else { return }
-                    // He typed into the box while it listened: his text stays as he left it.
-                    if model.draft != spoken.text {
-                        spoken.boxEdited(model.draft, cursor: cursor.location)
-                    }
-                    spoken.hear(heard, at: arrived)
+                    spoken.hear(report)
                     dictation = spoken
                     cursor.place(spoken.cursorAfterWords)
                     model.draft = spoken.text
                 },
                 onFinished: { _ in
-                    guard var spoken = dictation else { return }
+                    guard let spoken = dictation else { return }
                     dictation = nil
-                    if model.draft != spoken.text {
-                        spoken.boxEdited(model.draft, cursor: cursor.location)
-                    }
                     let done = spoken.stopped(sendsWhenDone: sendsWhenDone)
                     cursor.place(spoken.cursorAfterWords)
                     model.draft = done.box

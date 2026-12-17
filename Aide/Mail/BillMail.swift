@@ -1055,7 +1055,17 @@ struct BillDesk {
 
     /// "check my bills": new reminders set, changes to existing ones on one Yes and Cancel card,
     /// every bill still to come, and the one question, if any.
-    func reply() async -> MailOutput {
+    /// "due tomorrow", "due this week": the days a bills question asks about (the same windows the
+    /// cards' due days use), or nil when it does not say "due".
+    static func askedDue(_ text: String, now: Date, calendar: Calendar) -> (interval: DateInterval, words: String)? {
+        let tokens = FuzzyWords.tokens(text)
+        guard tokens.contains(where: { $0 == "due" || $0 == "dues" }) else { return nil }
+        return DocumentRequest.dueWindow(tokens, now: now, calendar: calendar)
+    }
+
+    /// `due`: the days he asked about ("which bills are due this week"); only bills due then are
+    /// listed.
+    func reply(due window: (interval: DateInterval, words: String)? = nil) async -> MailOutput {
         let result = await check(confirm: true)
         if result.noAccounts {
             // Said plainly: no account at all, or every one signed out.
@@ -1084,6 +1094,7 @@ struct BillDesk {
         // Card bills are all listed below, each with whether it is paid; other bills here.
         let recent = ledger.read().entries
             .filter { !$0.isCard && $0.due >= today.addingTimeInterval(-7 * 24 * 60 * 60) && !shownNow.contains($0.reminderID) }
+            .filter { window?.interval.contains($0.due) ?? true }
             .sorted { $0.due < $1.due }
         for entry in recent {
             let status = entry.completed ? "paid" : (entry.paid != nil ? "part paid, still open" : "open")
@@ -1102,12 +1113,16 @@ struct BillDesk {
         }
         state.setBillQuestion(question)
         var text = lines.isEmpty ? "" : "Bills from your mail:\n" + lines.joined(separator: "\n")
-        let cards = cardBills(pending: pending, unsaved: result.unsure)
-        if !cards.isEmpty {
+        let cards = cardBills(pending: pending, unsaved: result.unsure, due: window?.interval)
+        if let window {
+            text += (text.isEmpty ? "" : "\n\n") + (cards.isEmpty
+                ? "No card bill in your mail is due \(window.words)."
+                : "Card bills due \(window.words):\n" + cards.map { "• " + $0 }.joined(separator: "\n"))
+        } else if !cards.isEmpty {
             text += (text.isEmpty ? "" : "\n\n") + "Card bills in your mail, last \(Self.lookBackDays) days:\n"
                 + cards.map { "• " + $0 }.joined(separator: "\n")
         }
-        if lines.isEmpty && cards.isEmpty && question == nil {
+        if window == nil && lines.isEmpty && cards.isEmpty && question == nil {
             text = "No credit card bill found in your mail in the last \(Self.lookBackDays) days, and no other bill mail I haven't already handled."
         }
         var confirmation: UUID?
@@ -1142,7 +1157,8 @@ struct BillDesk {
     /// Each card bill read from mail in the last 45 days - bank, last 4, amount and due date as
     /// its reminder says them - and whether it is paid, part paid or unpaid, by the payment mail
     /// read so far. A payment mail waiting for his Yes is counted as he will see it after Yes.
-    func cardBills(pending: [PendingBillChange], unsaved: [Unsure] = []) -> [String] {
+    /// With `due`, only the bills due in those days.
+    func cardBills(pending: [PendingBillChange], unsaved: [Unsure] = [], due window: DateInterval? = nil) -> [String] {
         let today = calendar.startOfDay(for: now())
         let since = today.addingTimeInterval(-Double(Self.lookBackDays) * 24 * 60 * 60)
         struct Row {
@@ -1195,6 +1211,8 @@ struct BillDesk {
             let open = rows.indices.filter { rows[$0].key == change.key && !rows[$0].completed }
                 .min { abs(rows[$0].due.timeIntervalSince(paidDay)) < abs(rows[$1].due.timeIntervalSince(paidDay)) }
             guard let index = open, let paid = change.facts.amount else {
+                // A payment with no bill read has no due day to put in a window asked about.
+                guard window == nil else { continue }
                 let amount = change.facts.amount.map { " of \($0.shown)" } ?? ""
                 lines.append("\(change.label): a payment\(amount) found in mail (\(day(paidDay))), no bill for it read yet")
                 continue
@@ -1207,7 +1225,7 @@ struct BillDesk {
             }
             rows[index].completed = true
         }
-        for row in rows.sorted(by: { $0.due < $1.due }) {
+        for row in rows.sorted(by: { $0.due < $1.due }) where window?.contains(row.due) ?? true {
             let status: String
             if row.completed {
                 status = row.waitsForYes ? "paid (by the payment mail; tap Yes to mark its reminder done)" : "paid"
