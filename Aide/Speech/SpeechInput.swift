@@ -21,7 +21,7 @@ final class SpeechInput {
     @ObservationIgnored private var task: SFSpeechRecognitionTask?
     @ObservationIgnored private var silenceTimer: Task<Void, Never>?
     @ObservationIgnored private var heard = ""
-    @ObservationIgnored private var onHeard: ((String, TimeInterval?) -> Void)?
+    @ObservationIgnored private var onHeard: ((SpeechReport) -> Void)?
     @ObservationIgnored private var onFinished: ((String) -> Void)?
     @ObservationIgnored private var starting = false
 
@@ -39,8 +39,9 @@ final class SpeechInput {
     }
 
     /// Asks for the microphone and speech recognition the first time, then listens.
-    /// `onHeard` gets the words so far and when in the audio the first of them was said; `onFinished` gets the whole transcript once, when it stops.
-    func start(onHeard: @escaping (String, TimeInterval?) -> Void, onFinished: @escaping (String) -> Void) async {
+    /// `onHeard` gets each result as it arrives (`SpeechReport`); `onFinished` gets the whole
+    /// transcript once, when it stops.
+    func start(onHeard: @escaping (SpeechReport) -> Void, onFinished: @escaping (String) -> Void) async {
         guard !isListening, !starting else { return }
         starting = true
         defer { starting = false }
@@ -100,18 +101,18 @@ final class SpeechInput {
         audioEngine.prepare()
         try audioEngine.start()
 
-        task = Self.recognitionTask(recognizer, request: request) { [weak self] text, start, isFinal, failure in
+        task = Self.recognitionTask(recognizer, request: request) { [weak self] report, isFinal, failure in
             Task { @MainActor in
-                self?.handle(text: text, start: start, isFinal: isFinal, failure: failure)
+                self?.handle(report, isFinal: isFinal, failure: failure)
             }
         }
     }
 
-    private func handle(text: String?, start: TimeInterval?, isFinal: Bool, failure: String?) {
+    private func handle(_ report: SpeechReport?, isFinal: Bool, failure: String?) {
         guard isListening else { return }
-        if let text, !text.isEmpty {
-            heard = text
-            onHeard?(text, start)
+        if let report, !report.text.isEmpty {
+            heard = report.text
+            onHeard?(report)
             restartSilenceTimer(after: ListeningTiming.silenceAfterSpeech)
         }
         if isFinal {
@@ -173,17 +174,22 @@ final class SpeechInput {
     nonisolated private static func recognitionTask(
         _ recognizer: SFSpeechRecognizer,
         request: SFSpeechAudioBufferRecognitionRequest,
-        handler: @escaping @Sendable (String?, TimeInterval?, Bool, String?) -> Void
+        handler: @escaping @Sendable (SpeechReport?, Bool, String?) -> Void
     ) -> SFSpeechRecognitionTask {
         recognizer.recognitionTask(with: request) { result, error in
-            let text = result?.bestTranscription.formattedString
-            let start = result?.bestTranscription.segments.first?.timestamp
+            // When it arrived, as well as the recognizer's own first-word time: that one is not
+            // accurate until a result is final, and going by it typed one line twice.
+            let report = result.map {
+                SpeechReport(text: $0.bestTranscription.formattedString,
+                             firstWordTime: $0.bestTranscription.segments.first?.timestamp,
+                             arrived: ProcessInfo.processInfo.systemUptime)
+            }
             let isFinal = result?.isFinal ?? false
             var failure: String?
             if let error = error as NSError?, !isFinal, !Self.isQuietEnd(error) {
                 failure = error.localizedDescription
             }
-            handler(text, start, isFinal || (error != nil && failure == nil), failure)
+            handler(report, isFinal || (error != nil && failure == nil), failure)
         }
     }
 

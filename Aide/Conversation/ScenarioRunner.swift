@@ -174,8 +174,16 @@ enum ScenarioRunner {
             return draft.utf16.distance(from: draft.utf16.startIndex, to: index)
         }
         var spoken = Dictation(draft: draft, cursor: cursor)
-        for words in partials {
-            spoken.hear(words)
+        // Each report as the phone hands it on (`SpeechReport`), times and all.
+        for (index, words) in partials.enumerated() {
+            let arrived = turn.heardAt ?? []
+            let wordTimes = turn.wordTimes ?? []
+            if index < arrived.count {
+                spoken.hear(SpeechReport(text: words, firstWordTime: index < wordTimes.count ? wordTimes[index] : nil,
+                                         arrived: arrived[index]))
+            } else {
+                spoken.hear(words)
+            }
         }
         let done = spoken.stopped(sendsWhenDone: false)
         screen.box = done.box

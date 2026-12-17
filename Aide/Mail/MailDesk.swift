@@ -188,7 +188,8 @@ struct MailDesk {
             guard let billDesk else {
                 return MailOutput(text: "Reading bills from mail isn't set up in this build.")
             }
-            return await billDesk.reply()
+            // "which bills are due this week": only the bills due in the days he asked about.
+            return await billDesk.reply(due: BillDesk.askedDue(text, now: now(), calendar: calendar))
         case .send(let rest):
             return await draft(rest)
         }
@@ -210,6 +211,11 @@ struct MailDesk {
     }
 
     // MARK: Accounts
+
+    /// Whether any mail account is signed in and can be read now.
+    func canReadMail() async -> Bool {
+        await service.accounts().contains { !$0.needsSignIn }
+    }
 
     /// The accounts a request can use; a reply instead when none can be.
     func signedIn() async -> (live: [MailAccount], signedOut: [String], reply: MailOutput?) {

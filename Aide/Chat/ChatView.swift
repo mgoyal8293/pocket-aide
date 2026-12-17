@@ -613,9 +613,9 @@ struct ChatView: View {
         dictation = Dictation(draft: model.draft, cursor: cursor.location)
         Task {
             await speech.start(
-                onHeard: { heard, startsAt in
+                onHeard: { report in
                     guard var spoken = dictation else { return }
-                    spoken.hear(heard, startsAt: startsAt)
+                    spoken.hear(report)
                     dictation = spoken
                     cursor.place(spoken.cursorAfterWords)
                     model.draft = spoken.text

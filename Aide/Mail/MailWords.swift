@@ -67,6 +67,7 @@ enum MailWords {
         if isBills(text) { return .bills }
         if let search = search(text) { return .search(search) }
         if let summary = summary(text) { return summary }
+        if isBillsQuestion(text) { return .bills }
         if let rest = sendRest(raw) { return .send(rest) }
         return nil
     }
@@ -156,6 +157,32 @@ enum MailWords {
             "^(?:my )?(?:card )?bills? status$|^status of (?:my )?(?:card )?bills?$|^bills? from (?:my )?(?:mails?|e-?mails?|gmail)$",
         ]
         return patterns.contains { text.range(of: $0, options: .regularExpression) != nil }
+    }
+
+    /// A question about bills in his own words, however it is put: "can you check if any of
+    /// credit card bill that I have not paid in emails?", "any credit card bill pending?", "did I
+    /// pay my HDFC card", "unpaid bills in my mail", "which bills are due this week". It names a
+    /// card or bills together with mail, a bill, due, paid, unpaid or pending - and that makes it
+    /// about bills from mail, even when it names a card. Asking to see a card ("show my HDFC
+    /// card", "what is my Amex card number") stays with Documents, and saying he paid ("paid the
+    /// hdfc bill") or asking for a reminder is not a question about bills.
+    static func isBillsQuestion(_ text: String) -> Bool {
+        func has(_ pattern: String) -> Bool { text.range(of: pattern, options: .regularExpression) != nil }
+        // Saying, not asking: "paid the hdfc bill", "pay the bill", "add new card", "save card ...".
+        let saying = "^(?:i |i've |ive |i have |just )?(?:paid|pay|add|save|store|keep|scan|upload|import|delete|remove|move|set|create|make|cancel|mark|note|send|share|forward|whats ?app|text|message|e-?mail|mail)\\b"
+        guard !has(saying) else { return false }
+        // "When did we last pay the gas bill?" is a question for his notes, as Documents leaves it.
+        guard !has("\\bwhen (?:did|was|were)\\b|\\blast time\\b") else { return false }
+        // A card's own details are Documents' to show, behind Face ID.
+        guard !has("\\b(?:numbers?|cvv|cvc|pin|expiry|expires?|expiring|details?|reveal|limit)\\b") else { return false }
+        guard !has("\\b(?:gift|sim|memory|sd|business|visiting|report|greeting|greetings|birthday) cards?\\b") else { return false }
+        let card = has("\\bcards?\\b")
+        let bills = has("\\b(?:bills?|statements?)\\b")
+        let mail = has("\\b(?:mails?|e-?mails?|gmail|inbox)\\b")
+        let paidOrDue = has("\\b(?:due|dues|paid|unpaid|not paid|pay|payments?|pending|outstanding|overdue|status)\\b")
+        if card && (bills || mail || paidOrDue) { return true }
+        if bills && (mail || paidOrDue) { return true }
+        return mail && has("\\b(?:unpaid|overdue|outstanding)\\b")
     }
 
     // MARK: Send

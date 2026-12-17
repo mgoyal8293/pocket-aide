@@ -84,9 +84,100 @@ final class BillMailTests: XCTestCase {
                      "check bills from my mail", "are my card bills paid"] {
             XCTAssertEqual(MailWords.request(text), .bills, text)
         }
-        for text in ["show my bills", "save this in bills", "which card bill is due this week", "remind me to pay the bill"] {
+        for text in ["show my bills", "save this in bills", "remind me to pay the bill"] {
             XCTAssertNotEqual(MailWords.request(text), .bills, text)
         }
+    }
+
+    /// His words from the phone, and the same question put other ways: bills from mail, never
+    /// a missing document. Asking to see a card stays with Documents.
+    func testHisUnpaidCardBillQuestionAndItsParaphrasesAreBillsFromMail() {
+        for text in ["can you check if any of credit card bill that I have not paid in emails?",
+                     "any credit card bill pending?", "did I pay my HDFC card", "unpaid bills in my mail",
+                     "which bills are due this week", "check my email for card bills", "have I paid all my cards",
+                     "credit card dues pending?", "is my icici card bill paid or not", "which card bill is due this week",
+                     "kindly check card bill payment status in gmail", "any unpaid card bills?"] {
+            XCTAssertEqual(MailWords.request(text), .bills, text)
+        }
+        for text in ["show my HDFC card", "what is my Amex card number", "show my hdfc card number",
+                     "what's the cvv of my icici card", "hdfc card number", "give me my icici card details",
+                     "paid the hdfc bill", "add new card", "remind me to pay credit card bill tomorrow at 9am",
+                     "hdfc payment done mail came?", "what's due tomorrow", "show my bills", "water bill for November",
+                     "When did we last pay the gas bill?", "last time I paid the electricity bill"] {
+            XCTAssertNotEqual(MailWords.request(text), .bills, text)
+        }
+    }
+
+    func testDocumentsLeaveHisBillQuestionToMailButStillShowACard() throws {
+        let vault = try vault()
+        let clock = now
+        let documents = DocumentDesk(vault: vault, people: DocumentPeople(defaults: defaults), calendar: calendar,
+                                     locale: Locale(identifier: "en_IN"), now: { clock })
+        XCTAssertNil(documents.direct("can you check if any of credit card bill that I have not paid in emails?"))
+        XCTAssertNil(documents.direct("did I pay my HDFC card"))
+        let shown = try XCTUnwrap(documents.direct("show my HDFC card"))
+        XCTAssertTrue(shown.text.contains("HDFC Regalia"), shown.text)
+        XCTAssertFalse(shown.text.contains("4111"), shown.text)
+    }
+
+    func testEachCardBillIsListedWithBankLastFourAmountDueAndWhetherPaid() async throws {
+        let reminders = store()
+        let cards = try vault(cards: [("HDFC Regalia", "4111 1111 1111 4421"), ("HDFC Millennia", "5500 0000 0000 5678")])
+        let bills = desk([
+            stored("s1", subject: "Your credit card statement is ready",
+                   snippet: "Statement for card ending 4421. Total amount due ₹12,340. Payment due date 22 Dec 2026.", minutesAgo: 14400),
+            stored("s2", subject: "Your credit card statement is ready",
+                   snippet: "Statement for card ending 5678. Total amount due ₹8,200. Payment due date 25 Dec 2026.", minutesAgo: 14000),
+            stored("p2", subject: "Payment received", snippet: "We have received your payment of ₹3,000 towards your card ending 5678.",
+                   minutesAgo: 600),
+        ], vault: cards, reminders: reminders)
+        // Read on opening Friday; then he asks.
+        _ = await bills.check()
+        let reply = await bills.reply()
+        XCTAssertTrue(reply.text.contains("HDFC card ending 4421 - Rs 12,340 due 22 Dec: unpaid"), reply.text)
+        XCTAssertTrue(reply.text.contains("HDFC card ending 5678 - Rs 8,200 due 25 Dec: part paid - Rs 3,000 paid of Rs 8,200"), reply.text)
+        XCTAssertFalse(reply.text.contains("4111"), reply.text)
+        XCTAssertFalse(reply.text.contains("5500"), reply.text)
+        XCTAssertTrue(reply.spoken?.contains("1 card bill unpaid") == true, reply.spoken ?? "")
+    }
+
+    func testDueThisWeekOrTomorrowListsOnlyTheBillsDueThen() async throws {
+        let cards = try vault(cards: [("HDFC Regalia", "4111 1111 1111 4421"), ("HDFC Millennia", "5500 0000 0000 5678")])
+        let mail = [
+            stored("s1", subject: "Your credit card statement is ready",
+                   snippet: "Statement for card ending 4421. Total amount due ₹12,340. Payment due date 18 Jan 2027.", minutesAgo: 120),
+            stored("s2", subject: "Your credit card statement is ready",
+                   snippet: "Statement for card ending 5678. Total amount due ₹8,200. Payment due date 16 Dec 2026.", minutesAgo: 4320),
+        ]
+        let bills = desk(mail, vault: cards, reminders: store())
+        _ = await bills.check()
+        let week = await bills.reply(due: BillDesk.askedDue("which bills are due this week", now: now, calendar: calendar))
+        XCTAssertTrue(week.text.contains("Card bills due this week:"), week.text)
+        XCTAssertTrue(week.text.contains("ending 5678 - Rs 8,200 due 16 Dec: unpaid"), week.text)
+        XCTAssertFalse(week.text.contains("due 18 Jan: unpaid"), week.text)
+        let tomorrow = await bills.reply(due: BillDesk.askedDue("which card is due tomorrow", now: now, calendar: calendar))
+        XCTAssertTrue(tomorrow.text.contains("ending 5678"), tomorrow.text)
+        let today = await bills.reply(due: BillDesk.askedDue("which card bill is due today", now: now, calendar: calendar))
+        XCTAssertTrue(today.text.contains("No card bill in your mail is due today."), today.text)
+        XCTAssertNil(BillDesk.askedDue("any credit card bill pending?", now: now, calendar: calendar))
+        XCTAssertNil(BillDesk.askedDue("credit card dues pending?", now: now, calendar: calendar), "Dues owed, no days named")
+        let all = await bills.reply()
+        XCTAssertTrue(all.text.contains("due 18 Jan: unpaid") && all.text.contains("due 16 Dec: unpaid"), all.text)
+    }
+
+    func testNoBillFoundAndNoAccountSignedInAreSaidPlainly() async throws {
+        let empty = desk([], vault: try vault(), reminders: store())
+        let none = await empty.reply()
+        XCTAssertTrue(none.text.contains("No credit card bill found in your mail"), none.text)
+
+        let clock = now
+        let signedOut = BillDesk(service: MemoryMailService(accounts: [MailAccount(address: "first@example.com", needsSignIn: true)], messages: []),
+                                 vault: try vault(), reminders: store(), ledger: BillLedger(defaults: defaults, now: { clock }),
+                                 state: MailConversationState(), calendar: calendar, locale: Locale(identifier: "en_IN"),
+                                 now: { clock }, limits: .standard)
+        let out = await signedOut.reply()
+        XCTAssertTrue(out.text.contains("no mail account is signed in"), out.text)
+        XCTAssertTrue(out.text.contains("first@example.com"), out.text)
     }
 
     // MARK: Reminders from mail

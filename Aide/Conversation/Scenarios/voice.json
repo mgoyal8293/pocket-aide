@@ -97,6 +97,37 @@
       ]
     },
     {
+      "id": "R-060", "priority": "P1", "failedOnPhone": true, "title": "\"it typed the same line twice\": a line that grows after a short pause is typed once",
+      "phoneOnly": "What iOS speech-to-text really reports, and when. Here each report carries the first-word time the recognizer gives it - in partial results not accurate until final - jumping by more than a second while the line only grows, which the code before the fix read as a start over.",
+      "turns": [
+        {"dictate": ["it typed the", "it typed the same line", "it typed the same line twice"], "heardAt": [0.3, 0.6, 0.9], "wordTimes": [0.0, 0.0, 1.4], "box": "", "never": [],
+         "expect": {"box": "it typed the same line twice", "sent": false}}
+      ]
+    },
+    {
+      "id": "R-061", "priority": "P1", "title": "a pause that starts over with the same first words loses nothing",
+      "phoneOnly": "What iOS speech-to-text reports after his pause; here it starts over with only the new words.",
+      "turns": [
+        {"dictate": ["remind me to buy milk", "remind me", "remind me to", "remind me to call mom"], "heardAt": [1.0, 3.0, 3.2, 3.6], "box": "", "never": [],
+         "expect": {"box": "remind me to buy milk remind me to call mom", "sent": false}}
+      ]
+    },
+    {
+      "id": "R-062", "priority": "P1", "title": "a final result holding every word, and the same final again on stop, add nothing twice",
+      "phoneOnly": "Whether iOS sends a final result after a pause, and what it holds.",
+      "turns": [
+        {"dictate": ["buy milk", "and eggs", "Buy milk and eggs.", "Buy milk and eggs."], "heardAt": [0.5, 2.5, 2.8, 3.0], "box": "", "never": [],
+         "expect": {"box": "Buy milk and eggs.", "sent": false}}
+      ]
+    },
+    {
+      "id": "R-063", "priority": "P1", "title": "the mic types after what he typed and never overwrites it, across a pause",
+      "turns": [
+        {"dictate": ["about the plumber", "about the plumber tomorrow", "at 5", "at 5 pm"], "heardAt": [0.4, 0.9, 2.9, 3.2], "box": "Call Raju", "never": [],
+         "expect": {"box": "Call Raju about the plumber tomorrow at 5 pm", "sent": false}}
+      ]
+    },
+    {
       "id": "R-008", "priority": "P1", "title": "the mic types, he corrects nothing and taps send himself",
       "turns": [
         {"dictate": ["remind me to call the bank", "remind me to call the bank at 5 pm"], "box": "", "never": [],

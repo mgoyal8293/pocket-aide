@@ -455,9 +455,22 @@ final class AideSession {
                 return online
             }
         }
-        // "which card is due tomorrow": the cards' due days, before it can be read as a question
+        // "which card is due tomorrow": a question about bills, so with a mail account signed in
+        // the bills read from mail answer it (below). Without one, the due days saved on the
+        // cards answer it, saying mail could not be read - before it can be read as a question
         // about reminders.
-        if nothingAsked, let due = documents.cardsDue(message) {
+        let asksAboutBills = nothingAsked && MailWords.request(message) == .bills
+        var mailAnswersBills = false
+        if asksAboutBills, photoState.prompt == nil, messageState.prompt == nil, contactState.prompt == nil,
+           medicineState.prompt == nil {
+            mailAnswersBills = await mail.canReadMail()
+        }
+        if nothingAsked, !mailAnswersBills, let found = documents.cardsDue(message) {
+            var due = found
+            if asksAboutBills {
+                due.text = Self.billsWithoutMail + "\n" + due.text
+                due.spoken = Self.billsWithoutMail + " " + due.spoken
+            }
             notes.moveOn()
             photoState.moveOn()
             state.setTopic("documents")
@@ -714,6 +727,9 @@ final class AideSession {
         }
         return await toolTurn(message, startedFresh: startedFresh, onlineCalls: nil)
     }
+
+    /// Said before the cards' saved due days when he asked about bills and no mail can be read.
+    static let billsWithoutMail = "No mail account is signed in, so I can't check your bill mail - this is from the due days saved on your cards:"
 
     /// The line beside the spinner while the online model is asked, replaced by the answer.
     static let checkingLine = "Got it, checking..."

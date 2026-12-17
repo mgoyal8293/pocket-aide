@@ -45,20 +45,40 @@ enum SpeechSend {
     }
 }
 
+/// One result from the speech recognizer, as the phone gets it: the words so far, the time its
+/// recognizer gives the first word, and when the result arrived (seconds on the phone's steady
+/// clock). `Dictation` goes by the words and the arrival time only.
+struct SpeechReport: Equatable, Sendable {
+    var text: String
+    /// The first word's time in the audio, as reported: not accurate in partial results.
+    var firstWordTime: TimeInterval?
+    var arrived: TimeInterval
+}
+
 /// Words spoken into the message box. They go in at the cursor, after whatever is already in the
 /// box, which is never erased; they stay there to be read and corrected, and nothing is sent until
 /// he taps send (owner: "on mic press it should type only, no auto send ... I will send myself").
 ///
 /// The recognizer reports the words so far again and again. After a pause it may start over and
-/// report only the new words; the words from before the pause are kept, not replaced.
+/// report only the new words; the words from before the pause are kept, not replaced. A report
+/// that only repeats or extends the words already in the box - a partial result growing, a final
+/// result, the same final again when listening stops - never types them a second time.
 struct Dictation: Equatable, Sendable {
-    /// The box's text before the cursor, and after it, when the mic was tapped.
+    /// The box's text before the cursor, and after it, when the mic was tapped. The box takes no
+    /// typing while the mic listens, so these never change.
     let before: String
     let after: String
     /// Words heard before the recognizer started over.
     private(set) var kept = ""
     /// The words heard since it last started over.
     private(set) var latest = ""
+    /// When the latest words arrived, in seconds on any steady clock.
+    private(set) var latestAt: TimeInterval?
+
+    /// A gap this long between two reports, with no words heard in it, is a pause: the
+    /// recognizer may have started over. Reports arrive several times a second while he speaks,
+    /// and the recognizer starts over after about one to two seconds of silence.
+    static let pauseGap: TimeInterval = 0.8
 
     /// - Parameters:
     ///   - draft: what is in the box now.
@@ -81,19 +101,36 @@ struct Dictation: Equatable, Sendable {
         Self.joined(kept, latest)
     }
 
-    /// When, in the audio, the latest words begin, when the recognizer says.
-    private(set) var latestStart: TimeInterval?
+    /// One report as the recognizer gives it: only its words and when it arrived count. Its
+    /// first word's time is not used - in partial results it is not accurate until the result is
+    /// final, and going by it typed one growing line twice on the phone.
+    mutating func hear(_ report: SpeechReport) {
+        hear(report.text, at: report.arrived)
+    }
 
-    /// The recognizer's latest words, and when in the audio their first word was said.
-    mutating func hear(_ words: String, startsAt: TimeInterval? = nil) {
+    /// The recognizer's latest words, and when they arrived (seconds on a steady clock; nil when
+    /// not known).
+    mutating func hear(_ words: String, at time: TimeInterval? = nil) {
         let next = words.trimmingCharacters(in: .whitespacesAndNewlines)
+        // A blank result - the final one after a pause can be empty - takes nothing away.
         guard !next.isEmpty else { return }
-        if Self.startedOver(previous: latest, next: next, previousStart: latestStart, nextStart: startsAt) {
+        var gap: TimeInterval?
+        if let time, let latestAt { gap = time - latestAt }
+        // Every word since listening began, said again in one report (a final result holding the
+        // words from before the pause and after it): it replaces them all, never added to them.
+        if !kept.isEmpty, let rest = Self.dropping(kept, from: next), !rest.isEmpty {
+            kept = ""
+            latest = next
+            latestAt = time
+            return
+        }
+        if Self.startedOver(previous: latest, next: next, gap: gap) {
             kept = Self.joined(kept, latest)
         }
         latest = next
-        latestStart = startsAt
+        latestAt = time
     }
+
 
     /// The box's text now: what was before the cursor, the words heard, then what was after it.
     var text: String {
@@ -124,23 +161,65 @@ struct Dictation: Equatable, Sendable {
         throughWords.utf16.count
     }
 
-    /// Whether the recognizer started over after a pause, rather than revising the same words.
+    /// Whether the recognizer started over after a pause, rather than revising or extending the
+    /// same words.
     ///
-    /// When it gives times: the new words begin more than a second later in the audio than the
-    /// last ones did - a revision ("I need" becoming "Hi need milk") begins where they began. Either
-    /// way: the new words are fewer, and less than half of the last words are still at their start
-    /// ("remind me to buy milk", a pause, then "remind" - the same first word, but started over).
-    static func startedOver(previous: String, next: String,
-                            previousStart: TimeInterval? = nil, nextStart: TimeInterval? = nil) -> Bool {
+    /// - The same words, or the same words and more ("it typed the same line" then "it typed the
+    ///   same line twice"): the line growing - never a start over, whatever the gap.
+    /// - After a pause (`gap` of `pauseGap` or more): a start over when only the old line's first
+    ///   words come again ("remind me to buy milk", a pause, "remind me") or when fewer than half
+    ///   of the old words are still there in order. A revision keeps most of them, whether it is
+    ///   longer ("I need" to "Hi need milk") or shorter ("remind me at five thirty" to "Remind me
+    ///   at 5:30."). Only the last word dropped ("call the bank at" to "call the bank") is a
+    ///   revision too: a new line rarely repeats all but one word of the last.
+    /// - Otherwise: the new words are fewer, and less than half of the last words are still at
+    ///   their start ("remind me to buy milk", then "remind" - the same first word, started over).
+    static func startedOver(previous: String, next: String, gap: TimeInterval? = nil) -> Bool {
         guard !previous.isEmpty else { return false }
-        if let previousStart, let nextStart, nextStart - previousStart > 1 {
-            return true
-        }
         let old = words(previous)
         let new = words(next)
+        guard !old.isEmpty, !new.isEmpty else { return false }
+        if new.count >= old.count, Array(new.prefix(old.count)) == old {
+            return false
+        }
+        if let gap, gap >= pauseGap {
+            if new.count < old.count, Array(old.prefix(new.count)) == new {
+                return old.count - new.count > 1 || new.count < 2
+            }
+            return inOrder(old, new) * 2 < old.count
+        }
         guard new.count < old.count else { return false }
         let shared = zip(old, new).prefix { $0 == $1 }.count
         return shared * 2 < old.count
+    }
+
+    /// How many of `old`'s words appear in `new` in the same order.
+    private static func inOrder(_ old: [String], _ new: [String]) -> Int {
+        var table = Array(repeating: Array(repeating: 0, count: new.count + 1), count: old.count + 1)
+        for i in stride(from: old.count - 1, through: 0, by: -1) {
+            for j in stride(from: new.count - 1, through: 0, by: -1) {
+                table[i][j] = old[i] == new[j] ? table[i + 1][j + 1] + 1 : max(table[i + 1][j], table[i][j + 1])
+            }
+        }
+        return table[0][0]
+    }
+
+    /// `text` without the words of `prefix` at its start (punctuation and case aside), as the
+    /// recognizer wrote the rest; nil when `text` does not start with them.
+    static func dropping(_ prefix: String, from text: String) -> String? {
+        let wanted = words(prefix)
+        guard !wanted.isEmpty else { return text }
+        var pieces = text.split(whereSeparator: { $0.isWhitespace }).map(String.init)
+        var matched = 0
+        while matched < wanted.count, let first = pieces.first {
+            pieces.removeFirst()
+            let word = String(first.lowercased().filter { !$0.isPunctuation })
+            if word.isEmpty { continue }
+            guard word == wanted[matched] else { return nil }
+            matched += 1
+        }
+        guard matched == wanted.count else { return nil }
+        return pieces.joined(separator: " ")
     }
 
     /// "On mic press, it" -> ["on", "mic", "press", "it"].

@@ -176,9 +176,12 @@ final class MailWordsTests: XCTestCase {
     func testOtherRequestsAreNotMail() {
         for text in ["remind me to check mail at 6pm", "which reminders I missed", "save this in bills",
                      "show the screenshots from yesterday", "what's Rahul's email?", "note: mail the papers",
-                     "which card bill is due this week", "show my notes", "email", "news"] {
+                     "show my notes", "email", "news", "When did we last pay the gas bill?"] {
             XCTAssertNil(MailWords.request(text), text)
         }
+        // A question about a card's bill being due is about bills from mail (Documents answers it
+        // from the cards' saved due days only when no mail account can be read).
+        XCTAssertEqual(MailWords.request("which card bill is due this week"), .bills)
     }
 }
 
