@@ -92,6 +92,10 @@ enum ToolRegistry {
         var online: OnlineBrain?
         /// Why the on-device model cannot answer now, or nil when it can. Nil in tests.
         var modelNotice: @Sendable () -> String? = { nil }
+        /// Reads pictures of his sheet of cards. Nil by default: see `sheetPictures`.
+        var sheetReader: (any SheetPictureReading)?
+        /// Pictures of a sheet of cards handed from the chat to Documents, in memory only.
+        var sheetInbox = SheetImportInbox()
 
         static func live() -> Dependencies {
             let notes = FileNoteStore.live()
@@ -104,7 +108,7 @@ enum ToolRegistry {
                 vault: vault, notes: notes, medicines: medicines, noteImages: noteImages, defaults: .standard,
                 settingsDomain: Bundle.main.bundleIdentifier ?? "io.github.mgoyal8293.pocketaide",
                 extraFolders: [FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]])
-            return Dependencies(
+            var live = Dependencies(
                 reminderStore: TimedReminderStore(base: EventKitReminderStore(), limits: waits),
                 calendar: .autoupdatingCurrent,
                 locale: .autoupdatingCurrent,
@@ -135,6 +139,14 @@ enum ToolRegistry {
                 online: OnlineBrain.live(),
                 modelNotice: { ModelStatus(SystemLanguageModel.default.availability).notice }
             )
+            live.sheetReader = VisionSheetReader()
+            return live
+        }
+
+        /// Reads pictures of his sheet into rows of cells: Vision's table reader on the phone, or,
+        /// when none is set (tests and scenarios), the picture reader's text split into cells.
+        var sheetPictures: any SheetPictureReading {
+            sheetReader ?? TextSheetReader(reader: pictureReader)
         }
 
         /// Finding documents from the chat.

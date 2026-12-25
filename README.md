@@ -434,6 +434,23 @@ over the old one).
   **Documents > + > Import rows from a CSV**. Each column is matched to a field (change any you
   like); every row is confirmed like a scan. Rows that look like email passwords are skipped with a
   line saying so, and PIN or password columns are never read.
+- **Cards from pictures of your sheet.** **Documents > + > Cards from pictures of a sheet**, then pick
+  the 2-3 screenshots of your Google Sheet (in any order). Or send them in the chat - with "save all
+  cards from these pictures" or with no words - and tap **Check and save the cards**. The pictures are
+  read on the phone only; nothing read from them goes online, to the on-device model, into the chat or a
+  note. You get one list: how many cards were found and how many need fixing, numbers masked to the
+  last 4 and CVVs hidden until Face ID. Columns are worked out from the heading row in any order and
+  under any usual name (the CSV import's rules), carried over to a screenshot with no heading row, or
+  worked out from the values; change any you like. A row in two screenshots is one card; a row cut
+  off at the edge is joined only when the other screenshot has it whole, else flagged. A number that
+  fails its check digit or has the wrong length, an expiry that is not a month and year, or a CVV of
+  the wrong length is flagged and not saved until you fix it or leave it out - no digit is ever
+  changed for you. CVV and expiry have no check digit, so open a row to compare it with its picture.
+  One **Yes** saves the good rows (untick any); a card already in Documents (same full number, one
+  Face ID to compare) is not added again, and you are offered to fill in only what it is missing.
+  The screenshots are not kept; delete them from Photos yourself, as the numbers in them are not
+  protected there. **The CSV import stays, and reads more reliably than a picture** - use it when you
+  can save the sheet as CSV.
 - **Encrypted backup to iCloud Drive.** **...** > **Backup**: pick a folder in iCloud Drive once and
   set a passphrase. Friday says it plainly there and here: **a forgotten passphrase cannot be
   recovered - not by Friday, not by Apple.** Keep it in your password manager or on paper. Every
@@ -718,7 +735,7 @@ Code layout:
 | `Aide/Contacts` | Contacts: the store over the Contacts framework, the reader for "save Rahul ...", the check that every field is in the owner's words, finding, Undo, the system contact card for Edit, and `ContactLookup` - find contacts by name with their numbers, for features that reach someone |
 | `Aide/Messages` | Sending a WhatsApp or a text: the reader for "WhatsApp Rahul ..." and "text mom ...", the wa.me link and the international number for it, the several-matches question, and the system message composer |
 | `Aide/Photos` | Photos: the store over PhotoKit (one change block per command, no way to delete a photo), the reader for "move the last 5 screenshots to Receipts", picking by date, kind, album or count, the Yes card, Undo, and reading pictures from the photo picker |
-| `Aide/Documents` | Documents: the kinds and fields, the vault (Secure Enclave-sealed numbers, files with complete protection), the number, date and amount finders and the never-invent check, reading scans and PDFs, the typo-tolerant request reader, the chat replies with masked numbers, Reveal, Share and Copy, card due reminders, the CSV import, and the Documents screens |
+| `Aide/Documents` | Documents: the kinds and fields, the vault (Secure Enclave-sealed numbers, files with complete protection), the number, date and amount finders and the never-invent check, reading scans and PDFs, the typo-tolerant request reader, the chat replies with masked numbers, Reveal, Share and Copy, card due reminders, the CSV import, cards from pictures of a sheet (Vision's table reader on the phone, the layout of read words into rows and columns, the checks and the one-Yes save), and the Documents screens |
 | `Aide/Backup` | The encrypted backup: PBKDF2 and AES-GCM, the picked iCloud Drive folder, the incremental backup, restore, the device list and the wipe of a removed install, and the Backup screen |
 | `AideTests` | Unit tests (nothing in them needs the model or the network); `AideTests/Feeds` holds the sample RSS, Atom and HTML pages the news tests read |
 

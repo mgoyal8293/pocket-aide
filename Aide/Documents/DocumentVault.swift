@@ -119,6 +119,21 @@ final class DocumentVault: @unchecked Sendable {
         return secrets
     }
 
+    /// The full numbers of several documents after one Face ID, by id: to tell whether a card
+    /// about to be added is already saved.
+    func reveal(_ ids: [UUID], reason: String) async throws -> [UUID: [String: String]] {
+        let sealed = lock.withLock { ids.compactMap { id in (try? Data(contentsOf: revealURL(id))).map { (id, $0) } } }
+        guard !sealed.isEmpty else { return [:] }
+        let opened = try await box.open(sealed.map(\.1), reason: reason)
+        var secrets: [UUID: [String: String]] = [:]
+        for (index, data) in opened.enumerated() where index < sealed.count {
+            if let values = try? JSONDecoder().decode([String: String].self, from: data) {
+                secrets[sealed[index].0] = values
+            }
+        }
+        return secrets
+    }
+
     /// The backup's sealed copy of a document's numbers, or nil when there is none yet.
     func backupSecrets(_ id: UUID) -> Data? {
         lock.withLock { try? Data(contentsOf: backupURL(id)) }

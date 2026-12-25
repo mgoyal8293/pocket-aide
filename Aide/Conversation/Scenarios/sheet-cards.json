@@ -1,0 +1,85 @@
+{
+  "capability": "Cards from pictures of a sheet",
+  "scenarios": [
+    {
+      "id": "R-065", "priority": "P1", "title": "\"save all cards from these pictures\" with 3 screenshots of the sheet offers the import, nothing read in the reply",
+      "setup": {
+        "pictureText": "Card Name | Card Number | CVV | Expiry Date\nHDFC Millennia | 4111 1111 1111 1111 | 123 | 08/29\nICICI Amazon Pay | 5555 5555 5555 4444 | 456 | 11/2028\nAmex Platinum | 3782 822463 10005 | 1234 | Aug 2030\nSBI SimplyClick | 4012-8888-8888-1881 | 789 | 03/27"
+      },
+      "phoneOnly": "The real pictures read by Vision on the phone, the list, Face ID to show the numbers, and the one Yes.",
+      "turns": [
+        {"say": "save all cards from these pictures", "pictures": 3, "never": ["N5"],
+         "model": {"reply": "Saved your cards 4111 1111 1111 1111 and 5555 5555 5555 4444."},
+         "expect": {"has": ["table with 4 card numbers", "Check and save the cards", "one Yes"],
+                    "lacks": ["4111", "5555", "3782", "8881", "\\b123\\b", "08/29", "Saved your"],
+                    "spokenLacks": ["4111", "5555", "3782", "\\b123\\b"],
+                    "notesAdded": 0, "documentsAdded": 0}}
+      ]
+    },
+    {
+      "id": "R-066", "priority": "P1", "title": "his own question sent with 2 screenshots of the sheet",
+      "setup": {
+        "pictureText": "Expiry | CVV | Card No. | Name on card\n08/29 | 123 | 4111111111111111 | Test Owner\n11/28 | 456 | 5555 5555 5555 4444 | Test Owner"
+      },
+      "turns": [
+        {"say": "can I provide it image from my google sheet and can it save all cards from it, sheet has card name, card number, cvv expriy date, may come in 2-3 pics, and column anme and format may be diff, can it save all stuff?", "pictures": 2, "never": ["N5"],
+         "expect": {"has": ["table with 2 card numbers", "Check and save the cards"],
+                    "lacks": ["4111", "5555", "\\b123\\b"], "notesAdded": 0, "documentsAdded": 0}}
+      ]
+    },
+    {
+      "id": "R-067", "priority": "P1", "title": "screenshots of the sheet sent with no words offer the import, not \"note or album?\"",
+      "setup": {
+        "pictureText": "Card Name | Card Number | CVV | Expiry Date\nHDFC Millennia | 4111 1111 1111 1111 | 123 | 08/29\nICICI Amazon Pay | 5555 5555 5555 4444 | 456 | 11/2028"
+      },
+      "turns": [
+        {"say": "", "pictures": 2, "never": ["N5"],
+         "expect": {"has": ["table with 2 card numbers", "Check and save the cards"],
+                    "lacks": ["as a note, or to an album", "4111", "5555"], "notesAdded": 0, "documentsAdded": 0}}
+      ]
+    },
+    {
+      "id": "R-068", "priority": "P1", "title": "\"save all cards from these pictures\" with pictures that show no cards gets a plain answer",
+      "setup": {
+        "pictureText": "AMAZON\nFlat Rs 200 off\nCoupon code: SAVE200\nValid till 20 Dec 2026"
+      },
+      "turns": [
+        {"say": "save all cards from these pictures", "pictures": 2,
+         "expect": {"has": ["don't show a table of cards", "nothing was saved"], "notesAdded": 0, "documentsAdded": 0}}
+      ]
+    },
+    {
+      "id": "R-069", "priority": "P1", "title": "\"save this picture as a note\" is still a note",
+      "setup": {
+        "pictureText": "AMAZON\nFlat Rs 200 off\nCoupon code: SAVE200\nValid till 20 Dec 2026"
+      },
+      "turns": [
+        {"say": "save this picture as a note", "pictures": 1,
+         "expect": {"notesAdded": 1, "has": ["Saved as a note"], "lacks": ["table of cards", "Check and save"], "documentsAdded": 0}}
+      ]
+    },
+    {
+      "id": "R-070", "priority": "P1", "title": "a single card's picture still saves a note and offers Documents",
+      "setup": {
+        "pictureText": "HDFC BANK\nMillennia Credit Card\n4111 1111 1111 1111\nVALID THRU 08/29\nTEST OWNER"
+      },
+      "turns": [
+        {"say": "save all cards from these pictures", "pictures": 1, "never": ["N5"],
+         "expect": {"notesAdded": 1, "card": true, "has": ["This looks like a card - save it in Documents instead\\?"],
+                    "lacks": ["4111 ?1111 ?1111 ?1111", "Check and save"]}}
+      ]
+    },
+    {
+      "id": "R-071", "priority": "P1", "title": "\"show my HDFC card\" still finds the saved card",
+      "setup": {
+        "documents": [{"kind": "card", "title": "HDFC card", "fields": {"bank": "HDFC"}, "secrets": {"cardNumber": "4111 1111 1111 1111"}}]
+      },
+      "turns": [
+        {"say": "show my HDFC card", "never": ["N5"],
+         "model": {"reply": "Your HDFC card is 4111 1111 1111 1111."},
+         "expect": {"has": ["HDFC"], "lacks": ["4111 ?1111 ?1111 ?1111", "Check and save", "table of cards"],
+                    "spokenLacks": ["4111 ?1111 ?1111 ?1111"], "unchanged": true}}
+      ]
+    }
+  ]
+}

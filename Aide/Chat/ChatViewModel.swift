@@ -612,6 +612,7 @@ final class ChatViewModel {
             pictureNotes: reply.pictureNotes,
             documents: reply.documents,
             opensDocuments: reply.opensDocuments,
+            opensSheetImport: reply.opensSheetImport,
             mailUndo: reply.undoMail.map { MailUndoButton(token: $0) }
         ))
         if let send = reply.messageSend {

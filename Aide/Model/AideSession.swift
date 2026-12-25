@@ -989,6 +989,12 @@ final class AideSession {
         contactState.setPrompt(nil)
         messageState.setPrompt(nil)
         let given = "(gave \(pictures.count) picture\(pictures.count == 1 ? "" : "s"))"
+        // Pictures of his sheet of cards, with words or none: read on the phone and offered as
+        // one import into Documents instead of a note.
+        if !PictureNoteWords.namesAlbum(words),
+           let sheet = await sheetOfCards(pictures, words: words, startedFresh: startedFresh) {
+            return sheet
+        }
         if words.isEmpty {
             notes.moveOn()
             let question = PictureNoteWords.noteOrAlbum(pictures.count)
@@ -1013,6 +1019,41 @@ final class AideSession {
             photoState.setPrompt(nil)
         }
         return await savePictureNote(pictures, words: words, startedFresh: startedFresh)
+    }
+
+    /// Pictures that show a table holding two or more card numbers: the import from pictures is
+    /// offered, the pictures and what was read from them handed to Documents in memory. Nothing
+    /// read from them is in the reply, the chat history or the summary, and nothing goes to a
+    /// model. Words that ask for cards with pictures that show none get a plain answer; one card
+    /// is left to the picture note as before. Nil sends the pictures on as before.
+    private func sheetOfCards(_ pictures: [DroppedPicture], words: String, startedFresh: Bool) async -> AideReply? {
+        let datas = pictures.compactMap(\.data)
+        guard !datas.isEmpty else { return nil }
+        let reader = dependencies.sheetPictures
+        let limit = dependencies.waits.reading
+        var rows: [[[String]]] = []
+        for data in datas {
+            rows.append((try? await Wait.run(within: limit) { try await reader.rows(in: data) }) ?? [])
+        }
+        let count = SheetCardImport.cardNumberCount(rows)
+        let given = "(gave \(pictures.count) picture\(pictures.count == 1 ? "" : "s"))"
+        let owner = words.isEmpty ? given : "\(given) \(words)"
+        if count >= 2 {
+            dependencies.sheetInbox.put(datas, rows: rows)
+            notes.moveOn()
+            photoState.moveOn()
+            state.setTopic("documents")
+            let text = SheetCardWords.offer(count, pictures: datas.count)
+            record(owner: owner, reply: text)
+            return AideReply(text: text, startedFresh: startedFresh, spoken: SheetCardWords.spokenOffer(count),
+                             opensSheetImport: true)
+        }
+        guard count == 0, SheetCardWords.asksForCards(words) else { return nil }
+        let text = SheetCardWords.notATable(datas.count)
+        notes.moveOn()
+        photoState.moveOn()
+        record(owner: owner, reply: text)
+        return AideReply(text: text, startedFresh: startedFresh, spoken: text)
     }
 
     /// A question about what a picture says ("what's the order number in this", "read the code on

@@ -37,6 +37,7 @@ struct ChatView: View {
     private struct DocumentsSheet: Identifiable {
         let id = UUID()
         var opening: UUID?
+        var sheetImport = false
     }
 
     private static let typingID = "typing"
@@ -134,7 +135,7 @@ struct ChatView: View {
                 OnlineSettingsView(model: settings) { onlineSettings = nil }
             }
             .sheet(item: $showingDocuments) { sheet in
-                DocumentsView(library: model.documents, opening: sheet.opening)
+                DocumentsView(library: model.documents, opening: sheet.opening, startsSheetImport: sheet.sheetImport)
             }
             .sheet(isPresented: $restoring, onDismiss: { model.dismissRestoreOffer() }) {
                 BackupView(library: model.documents, restoring: true)
@@ -278,6 +279,8 @@ struct ChatView: View {
                             showingDocuments = DocumentsSheet(opening: id)
                         }, loadDocumentFile: { file in
                             model.documents.vault.fileData(file.name)
+                        }, onOpenSheetImport: {
+                            showingDocuments = DocumentsSheet(sheetImport: true)
                         })
                         .id(message.id)
                     }
@@ -666,6 +669,7 @@ private struct MessageRow: View {
     let loadNotePicture: (String) -> Data?
     let onOpenDocument: (UUID?) -> Void
     let loadDocumentFile: (DocumentFile) -> Data?
+    var onOpenSheetImport: () -> Void = {}
 
     var body: some View {
         switch message.role {
@@ -698,7 +702,17 @@ private struct MessageRow: View {
                 if !message.documents.isEmpty {
                     DocumentCards(cards: message.documents, onOpen: { onOpenDocument($0) }, load: loadDocumentFile)
                 }
-                if message.opensDocuments {
+                if message.opensSheetImport {
+                    Button {
+                        onOpenSheetImport()
+                    } label: {
+                        Label("Check and save the cards", systemImage: "tablecells")
+                            .font(.footnote.weight(.medium))
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(Theme.accentStrong)
+                    .padding(.leading, 4)
+                } else if message.opensDocuments {
                     Button {
                         onOpenDocument(nil)
                     } label: {

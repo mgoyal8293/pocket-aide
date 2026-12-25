@@ -63,6 +63,8 @@ struct ChatMessage: Identifiable, Equatable {
     var documents: [DocumentCard] = []
     /// An "Open Documents" button under the reply.
     var opensDocuments = false
+    /// A "Check and save the cards" button that opens the import of the pictures of a sheet.
+    var opensSheetImport = false
     /// Undo under a reply that moved mail to Trash or archived it.
     var mailUndo: MailUndoButton?
 }
@@ -143,6 +145,8 @@ struct AideReply: Equatable, Sendable {
     var answeredYes = false
     /// The mail cleanup a typed "undo" straight after this reply reverses.
     var undoMail: UUID?
+    /// Whether the reply offers the import of the pictures of a sheet of cards.
+    var opensSheetImport = false
 }
 
 extension AideReply {

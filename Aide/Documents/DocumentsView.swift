@@ -11,6 +11,8 @@ struct DocumentsView: View {
     @Bindable var library: DocumentLibrary
     /// A document to open straight away (tapped in the chat).
     var opening: UUID?
+    /// Open the import of the pictures of a sheet of cards given in the chat.
+    var startsSheetImport = false
     @Environment(\.dismiss) private var dismiss
     @State private var path: [UUID] = []
     @State private var scanning = false
@@ -20,6 +22,8 @@ struct DocumentsView: View {
     @State private var showingBackup = false
     @State private var showingFamily = false
     @State private var csv: CSVSheet?
+    @State private var pickingSheet = false
+    @State private var sheetImport: SheetImportModel?
 
     private enum ImportMode {
         case files, csv
@@ -68,7 +72,7 @@ struct DocumentsView: View {
                 }
                 if library.documents.isEmpty {
                     Section {
-                        Text("No documents yet. Tap + to scan one with the camera, pick pictures or PDFs (your Adobe Scan files too), paste one, or import rows from your sheet saved as CSV.")
+                        Text("No documents yet. Tap + to scan one with the camera, pick pictures or PDFs (your Adobe Scan files too), paste one, import rows from your sheet saved as CSV, or save every card from pictures of the sheet.")
                             .foregroundStyle(Theme.textSecondary)
                     }
                 }
@@ -134,6 +138,24 @@ struct DocumentsView: View {
             .onChange(of: pickedPhotos) { _, items in
                 guard !items.isEmpty else { return }
                 pickedPhotos = []
+                if pickingSheet {
+                    pickingSheet = false
+                    Task {
+                        // Held in memory for the list only: no copy is written anywhere.
+                        var datas: [Data] = []
+                        for item in items {
+                            if let data = try? await item.loadTransferable(type: Data.self) {
+                                datas.append(data)
+                            }
+                        }
+                        guard !datas.isEmpty else {
+                            library.status = "Those pictures couldn't be opened."
+                            return
+                        }
+                        sheetImport = SheetImportModel(library: library, pictures: datas)
+                    }
+                    return
+                }
                 Task {
                     var batch: [(files: [PendingFile], pasted: String, name: String?)] = []
                     for item in items {
@@ -153,12 +175,21 @@ struct DocumentsView: View {
             .sheet(item: $csv) { sheet in
                 CSVImportView(library: library, table: sheet.table)
             }
+            .sheet(item: $sheetImport) { model in
+                SheetImportView(model: model)
+            }
         }
         .tint(Theme.accent)
         .onAppear {
             library.reload()
+            if let line = SheetImportJournal.interrupted(library.dependencies.appDefaults) {
+                library.status = line
+            }
             if let opening, library.document(opening) != nil {
                 path = [opening]
+            }
+            if startsSheetImport, let given = library.dependencies.sheetInbox.take() {
+                sheetImport = SheetImportModel(library: library, pictures: given.pictures, rows: given.rows)
             }
         }
     }
@@ -178,6 +209,7 @@ struct DocumentsView: View {
                 Label("Pick PDFs or pictures", systemImage: "folder")
             }
             Button {
+                pickingSheet = false
                 choosingPhotos = true
             } label: {
                 Label("Pick from Photos", systemImage: "photo.on.rectangle")
@@ -191,6 +223,12 @@ struct DocumentsView: View {
                 importMode = .csv
             } label: {
                 Label("Import rows from a CSV", systemImage: "tablecells")
+            }
+            Button {
+                pickingSheet = true
+                choosingPhotos = true
+            } label: {
+                Label("Cards from pictures of a sheet", systemImage: "photo.stack")
             }
         } label: {
             Image(systemName: "plus")
